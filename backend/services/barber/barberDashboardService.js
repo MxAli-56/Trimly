@@ -11,8 +11,11 @@ export const getBarberDailyTimeline = async (barberUserId, dateString) => {
     await barberProfileRepository.findProfileByUserId(barberUserId);
   if (!profile) throw new Error("PROFILE_NOT_FOUND");
 
+  // 1. Owner unavailability check (Gemini's logic - Perfect)
   if (profile.unavailableFrom && profile.unavailableTo) {
-    const fromStr = new Date(profile.unavailableFrom).toISOString().slice(0, 10);
+    const fromStr = new Date(profile.unavailableFrom)
+      .toISOString()
+      .slice(0, 10);
     const toStr = new Date(profile.unavailableTo).toISOString().slice(0, 10);
 
     if (dateString >= fromStr && dateString <= toStr) {
@@ -31,7 +34,6 @@ export const getBarberDailyTimeline = async (barberUserId, dateString) => {
 
   const [year, month, day] = dateString.split("-").map(Number);
   const dateObj = new Date(Date.UTC(year, month - 1, day));
-
   const days = [
     "SUNDAY",
     "MONDAY",
@@ -61,43 +63,96 @@ export const getBarberDailyTimeline = async (barberUserId, dateString) => {
     dateString,
   );
 
-  const timeline = [];
+  // --- NEW EVENT-BASED LOGIC STARTS HERE ---
+  const parseTime = (timeStr) => {
+    const [h, m] = timeStr.split(":").map(Number);
+    return h * 60 + m;
+  };
+
+  const formatTime = (mins) => {
+    return `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+  };
+
   const [startHour, startMin] = schedule.startTime.split(":").map(Number);
   const [endHour, endMin] = schedule.endTime.split(":").map(Number);
-
-  let currentMin = startHour * 60 + startMin;
+  const startLimit = startHour * 60 + startMin;
   const endLimit = endHour * 60 + endMin;
 
-  while (currentMin < endLimit) {
-    const timeStr = `${String(Math.floor(currentMin / 60)).padStart(2, "0")}:${String(currentMin % 60).padStart(2, "0")}`;
+  const sortedBookings = [...bookings].sort(
+    (a, b) => parseTime(a.startTime) - parseTime(b.startTime),
+  );
+  const sortedLeaves = [...dayLeaves].sort(
+    (a, b) => parseTime(a.startTime) - parseTime(b.startTime),
+  );
 
-    const isOnLeave = dayLeaves.some(
-      (l) => timeStr >= l.startTime && timeStr < l.endTime,
-    );
-    const booking = bookings.find(
-      (b) => timeStr >= b.startTime && timeStr < b.endTime,
-    );
+  // Merge bookings + leaves into one sorted events list
+  const events = [
+    ...sortedBookings.map((b) => ({
+      start: parseTime(b.startTime),
+      end: parseTime(b.endTime),
+      render: () => ({
+        time: formatTime(parseTime(b.startTime)),
+        status: b.statusId.name,
+        bookingId: b._id,
+        customerName: b.customerId?.name || "Customer",
+        customerPhoto: b.customerId?.profilePhoto || null,
+        services: b.services.map((s) => s.name).join(", "),
+        endTime: b.endTime,
+      }),
+    })),
+    ...sortedLeaves.map((l) => ({
+      start: parseTime(l.startTime),
+      end: parseTime(l.endTime),
+      render: () => ({
+        time: formatTime(parseTime(l.startTime)),
+        status: "ON_LEAVE",
+      }),
+    })),
+  ];
+  events.sort((a, b) => a.start - b.start);
 
-    if (isOnLeave) {
-      timeline.push({ time: timeStr, status: "ON_LEAVE" });
-    } else if (booking) {
-      timeline.push({
-        time: timeStr,
-        status: booking.statusId.name,
-        bookingId: booking._id,
-        customerName: booking.customerId?.name || "Customer",
-        customerPhoto: booking.customerId?.profilePhoto || null,
-        services: booking.services.map((s) => s.name).join(", "),
-        endTime: booking.endTime,
-      });
-      const [bh, bm] = booking.endTime.split(":").map(Number);
-      currentMin = bh * 60 + bm;
+  const timeline = [];
+  let cursor = startLimit;
+  let eventIdx = 0;
+
+  // Loop through the day
+  while (cursor < endLimit) {
+    const nextEvent = events[eventIdx];
+
+    // Skip events that have already ended
+    if (nextEvent && cursor >= nextEvent.end) {
+      eventIdx++;
       continue;
-    } else {
-      timeline.push({ time: timeStr, status: "AVAILABLE" });
     }
-    currentMin += 30;
+
+    if (nextEvent && cursor >= nextEvent.start) {
+      // Show the booking/leave at its actual start time
+      timeline.push(nextEvent.render());
+      cursor = nextEvent.end;
+      eventIdx++;
+    } else if (nextEvent && cursor < nextEvent.start) {
+      // Gap before next event: show hour-aligned AVAILABLE slot
+      const roundedCursor =
+        cursor % 60 === 0 ? cursor : Math.ceil(cursor / 60) * 60;
+
+      if (roundedCursor >= nextEvent.start) {
+        // Not enough room for a full-hour slot, just move to the event
+        cursor = nextEvent.start;
+        continue;
+      }
+
+      timeline.push({ time: formatTime(roundedCursor), status: "AVAILABLE" });
+      // Jump exactly to the next event start time
+      cursor = Math.min(nextEvent.start, roundedCursor + 60);
+    } else {
+      // No more events: fill remainder with hourly AVAILABLE slots
+      const roundedCursor =
+        cursor % 60 === 0 ? cursor : Math.ceil(cursor / 60) * 60;
+      timeline.push({ time: formatTime(roundedCursor), status: "AVAILABLE" });
+      cursor = roundedCursor + 60;
+    }
   }
+  // --- NEW EVENT-BASED LOGIC ENDS HERE ---
 
   return {
     date: dateString,
