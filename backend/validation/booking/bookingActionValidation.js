@@ -20,7 +20,15 @@ export const offPeakActionSchema = Joi.object({
     otherwise: Joi.string().allow(null, ""),
   }),
 });
-
+export const startServiceSchema = Joi.object({
+  customerPresent: Joi.boolean()
+    .valid(true)
+    .required()
+    .messages({
+      "any.required": "Please confirm that the customer is present",
+      "any.only": "Customer must be present before starting the service",
+    }),
+});
 export const barberRescheduleSchema = Joi.object({
   newStartTime: Joi.string().pattern(timePattern).required(),
   newEndTime: Joi.string().pattern(timePattern).required(),

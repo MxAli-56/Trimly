@@ -1,0 +1,469 @@
+
+import React, { useState } from 'react';
+import {
+    View,
+    Text,
+    Image,
+    TouchableOpacity,
+    StyleSheet,
+    StatusBar,
+    ScrollView,
+    ActivityIndicator,
+    Alert,
+} from 'react-native';
+
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+
+import Colors from '../../constants/Colors';
+import useBarberAppointmentsStore from '../../store/useBarberAppointmentsStore';
+
+export default function ServiceInProgressScreen({ route, navigation }) {
+    const { booking } = route.params;
+    console.log('Service booking:', JSON.stringify(booking, null, 2));
+    const {
+        startService,
+        completeService,
+        fetchAppointments,
+        actionId,
+    } = useBarberAppointmentsStore();
+
+    const isAlreadyInProgress =
+        booking.status === 'IN_PROGRESS' ||
+        booking.statusId?.name === 'IN_PROGRESS';
+
+    const [serviceStarted, setServiceStarted] = useState(
+        isAlreadyInProgress
+    );
+
+    const [customerPresent, setCustomerPresent] = useState(false);
+    const [starting, setStarting] = useState(false);
+    const [completing, setCompleting] = useState(false);
+
+    const isBusy =
+        starting || completing || actionId === booking._id;
+
+    const handleStart = async () => {
+        if (!customerPresent) {
+            Alert.alert(
+                'Confirmation Required',
+                'Please confirm that the customer is present.'
+            );
+            return;
+        }
+
+        setStarting(true);
+
+        const result = await startService(booking._id);
+
+        setStarting(false);
+
+        if (!result.success) {
+            Alert.alert(
+                'Error',
+                result.message || 'Could not start service.'
+            );
+            return;
+        }
+
+        setServiceStarted(true);
+
+        Alert.alert(
+            'Service Started',
+            'The service has started successfully.'
+        );
+    };
+
+    const handleComplete = async () => {
+        setCompleting(true);
+
+        const result = await completeService(booking._id);
+
+        if (!result.success) {
+            setCompleting(false);
+
+            Alert.alert(
+                'Error',
+                result.message || 'Could not complete booking.'
+            );
+            return;
+        }
+
+        await fetchAppointments();
+
+        setCompleting(false);
+
+        Alert.alert(
+            'Service Completed',
+            'The booking has been completed successfully.',
+            [
+                {
+                    text: 'OK',
+                    onPress: () => navigation.goBack(),
+                },
+            ]
+        );
+    };
+
+    const services =
+        booking.services
+            ?.map((s) => s.name || s.serviceId?.name)
+            .filter(Boolean)
+            .join(', ') ||
+        booking.service?.name ||
+        'Service';
+
+    const customer = booking.customer || {};
+    const formatTime = (time) => {
+        if (!time) return 'Not available';
+
+        // Handle 24-hour time strings such as "14:30" or "14:30:00"
+        if (/^\d{2}:\d{2}(:\d{2})?$/.test(time)) {
+            const [hours, minutes] = time.split(':');
+            const hour = Number(hours);
+            const period = hour >= 12 ? 'PM' : 'AM';
+            const formattedHour = hour % 12 || 12;
+
+            return `${String(formattedHour).padStart(2, '0')}:${minutes} ${period}`;
+        }
+
+        // Handle ISO date strings
+        const date = new Date(time);
+
+        if (Number.isNaN(date.getTime())) return 'Not available';
+
+        return date.toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true,
+        });
+    };
+    return (
+        <SafeAreaView style={styles.safeArea}>
+            <StatusBar
+                barStyle="light-content"
+                backgroundColor={Colors.primary}
+            />
+
+            <View style={styles.header}>
+                <TouchableOpacity onPress={() => navigation.goBack()}>
+                    <Ionicons
+                        name="arrow-back"
+                        size={24}
+                        color={Colors.white}
+                    />
+                </TouchableOpacity>
+
+                <Text style={styles.headerTitle}>Service Details</Text>
+
+                <View style={{ width: 24 }} />
+            </View>
+
+            <ScrollView contentContainerStyle={styles.content}>
+                {/* Service Status */}
+                <View style={styles.statusCard}>
+                    <Ionicons
+                        name={serviceStarted ? 'cut-outline' : 'person-outline'}
+                        size={30}
+                        color={Colors.accent}
+                    />
+
+                    <Text style={styles.statusTitle}>
+                        {serviceStarted
+                            ? 'Service in Progress'
+                            : 'Ready to Start?'}
+                    </Text>
+
+                    <Text style={styles.statusSubtitle}>
+                        {serviceStarted
+                            ? 'Complete the service when you are finished.'
+                            : 'Confirm that the customer is physically present before starting.'}
+                    </Text>
+                </View>
+
+                {/* Customer and Booking Details */}
+                <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Customer Details</Text>
+
+                    <View style={styles.customerRow}>
+                        {customer.profilePhoto ? (
+                            <Image
+                                source={{ uri: customer.profilePhoto }}
+                                style={styles.avatar}
+                            />
+                        ) : (
+                            <View
+                                style={[
+                                    styles.avatar,
+                                    styles.avatarFallback,
+                                ]}
+                            >
+                                <Ionicons
+                                    name="person"
+                                    size={24}
+                                    color={Colors.textMuted}
+                                />
+                            </View>
+                        )}
+
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.customerName}>
+                                {customer.name || 'Customer'}
+                            </Text>
+
+                            <Text style={styles.muted}>Customer</Text>
+                        </View>
+                    </View>
+
+                    <View style={styles.divider} />
+
+                    <Text style={styles.sectionTitle}>Booking Details</Text>
+
+                    <DetailRow label="Service" value={services} />
+
+                    <DetailRow
+                        label="Appointment"
+                        value={booking.appointmentCode || 'Not available'}
+                    />
+
+                    <DetailRow
+                        label="Time"
+                        value={formatTime(booking.startTime)}
+                    />
+
+                    <DetailRow
+                        label="Duration"
+                        value={`${booking.durationMinutes || 30} minutes`}
+                    />
+
+                    <DetailRow
+                        label="Total Amount"
+                        value={`PKR ${booking.price ?? booking.totalAmount ?? 0}`}
+                    />
+                </View>
+
+                {/* Customer Presence Confirmation */}
+                {!serviceStarted && (
+                    <TouchableOpacity
+                        style={styles.confirmationRow}
+                        onPress={() =>
+                            setCustomerPresent((prev) => !prev)
+                        }
+                        activeOpacity={0.8}
+                        disabled={isBusy}
+                    >
+                        <Ionicons
+                            name={
+                                customerPresent
+                                    ? 'checkbox'
+                                    : 'square-outline'
+                            }
+                            size={23}
+                            color={
+                                customerPresent
+                                    ? Colors.accent
+                                    : Colors.textMuted
+                            }
+                        />
+
+                        <Text style={styles.confirmationText}>
+                            I confirm that the customer is present.
+                        </Text>
+                    </TouchableOpacity>
+                )}
+
+                {/* Action Button */}
+                <TouchableOpacity
+                    style={[
+                        styles.completeButton,
+                        ((!serviceStarted && !customerPresent) || isBusy) &&
+                        styles.disabled,
+                    ]}
+                    onPress={
+                        serviceStarted
+                            ? handleComplete
+                            : handleStart
+                    }
+                    disabled={
+                        isBusy ||
+                        (!serviceStarted && !customerPresent)
+                    }
+                >
+                    {isBusy ? (
+                        <ActivityIndicator color={Colors.primary} />
+                    ) : (
+                        <>
+                            <Ionicons
+                                name={
+                                    serviceStarted
+                                        ? 'checkmark-done'
+                                        : 'play'
+                                }
+                                size={19}
+                                color={Colors.primary}
+                            />
+
+                            <Text style={styles.completeButtonText}>
+                                {serviceStarted
+                                    ? 'Complete Booking'
+                                    : 'Start Service'}
+                            </Text>
+                        </>
+                    )}
+                </TouchableOpacity>
+            </ScrollView>
+        </SafeAreaView>
+    );
+}
+
+function DetailRow({ label, value }) {
+    return (
+        <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>{label}</Text>
+            <Text style={styles.detailValue}>{String(value)}</Text>
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    safeArea: {
+        flex: 1,
+        backgroundColor: Colors.background,
+    },
+    header: {
+        height: 56,
+        paddingHorizontal: 18,
+        backgroundColor: Colors.primary,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    headerTitle: {
+        color: Colors.white,
+        fontSize: 17,
+        fontWeight: '700',
+    },
+    content: {
+        padding: 16,
+        paddingBottom: 30,
+    },
+    statusCard: {
+        backgroundColor: Colors.surface,
+        borderRadius: 16,
+        padding: 22,
+        alignItems: 'center',
+        marginBottom: 16,
+        borderWidth: 1,
+        borderColor: Colors.border,
+    },
+    statusTitle: {
+        color: Colors.text,
+        fontSize: 20,
+        fontWeight: '700',
+        marginTop: 12,
+    },
+    statusSubtitle: {
+        color: Colors.textSecondary,
+        fontSize: 12,
+        marginTop: 5,
+        textAlign: 'center',
+    },
+    card: {
+        backgroundColor: Colors.surface,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: Colors.border,
+        padding: 16,
+    },
+    sectionTitle: {
+        color: Colors.text,
+        fontSize: 16,
+        fontWeight: '700',
+        marginBottom: 14,
+    },
+    customerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        marginBottom: 8,
+    },
+    avatar: {
+        width: 48,
+        height: 48,
+        borderRadius: 24,
+    },
+    avatarFallback: {
+        backgroundColor: Colors.surfaceSecondary,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    customerName: {
+        color: Colors.text,
+        fontSize: 15,
+        fontWeight: '700',
+    },
+    muted: {
+        color: Colors.textSecondary,
+        fontSize: 12,
+        marginTop: 3,
+    },
+    divider: {
+        height: 1,
+        backgroundColor: Colors.border,
+        marginVertical: 16,
+    },
+    detailRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        paddingVertical: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: Colors.border,
+        gap: 12,
+    },
+    detailLabel: {
+        color: Colors.textSecondary,
+        fontSize: 13,
+    },
+    detailValue: {
+        color: Colors.text,
+        fontSize: 13,
+        fontWeight: '600',
+        flexShrink: 1,
+        textAlign: 'right',
+    },
+    confirmationRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: Colors.surface,
+        borderWidth: 1,
+        borderColor: Colors.border,
+        borderRadius: 13,
+        padding: 15,
+        marginTop: 16,
+        gap: 10,
+    },
+    confirmationText: {
+        color: Colors.text,
+        fontSize: 13,
+        fontWeight: '600',
+        flex: 1,
+    },
+    completeButton: {
+        backgroundColor: Colors.accent,
+        borderRadius: 13,
+        paddingVertical: 16,
+        marginTop: 20,
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: 8,
+    },
+    completeButtonText: {
+        color: Colors.primary,
+        fontSize: 15,
+        fontWeight: '800',
+    },
+    disabled: {
+        opacity: 0.6,
+    },
+});

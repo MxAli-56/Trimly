@@ -9,8 +9,13 @@ import {
 
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Colors from '../../constants/Colors';
+import useNotificationStore from '../../store/useNotificationStore';
 
 const BarberHeader = ({ navigation }) => {
+  const unreadCount = useNotificationStore(
+    (state) => state.unreadCount
+  );
+
   return (
     <View style={styles.header}>
       <View style={styles.brandRow}>
@@ -29,16 +34,25 @@ const BarberHeader = ({ navigation }) => {
           <Text style={styles.roleBadgeText}>BARBER PORTAL</Text>
         </View>
 
+        {/* Notifications */}
         <TouchableOpacity
-          style={styles.headerAvatar}
-          onPress={() => navigation.navigate('Profile')}
+          style={styles.notificationButton}
+          onPress={() => navigation.navigate('Notifications')}
           activeOpacity={0.8}
         >
           <Ionicons
-            name="person-outline"
-            size={16}
+            name="notifications-outline"
+            size={22}
             color={Colors.accent}
           />
+
+          {unreadCount > 0 && (
+            <View style={styles.notificationBadge}>
+              <Text style={styles.notificationBadgeText}>
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </Text>
+            </View>
+          )}
         </TouchableOpacity>
       </View>
     </View>
@@ -58,10 +72,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderDark,
   },
+
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
+
   brandTitle: {
     color: Colors.white,
     fontSize: 20,
@@ -69,6 +85,7 @@ const styles = StyleSheet.create({
     marginLeft: 7,
     fontFamily: 'serif',
   },
+
   brandDot: {
     width: 5,
     height: 5,
@@ -76,10 +93,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.accent,
     marginLeft: 5,
   },
+
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
   },
+
   roleBadge: {
     backgroundColor: Colors.surfaceDark,
     borderWidth: 1,
@@ -87,14 +106,43 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 8,
-    marginRight: 10,
+    marginRight: 8,
   },
+
   roleBadgeText: {
     color: Colors.accent,
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 0.6,
   },
+
+  notificationButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 6,
+  },
+
+  notificationBadge: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 9,
+    backgroundColor: Colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+
+  notificationBadgeText: {
+    color: Colors.primary,
+    fontSize: 9,
+    fontWeight: '800',
+  },
+
   headerAvatar: {
     width: 32,
     height: 32,

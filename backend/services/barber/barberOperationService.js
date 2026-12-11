@@ -8,19 +8,32 @@ const getStatus = async (name) => {
   return status;
 };
 
-export const startService = async (barberUserId, bookingId) => {
+export const startService = async (
+  barberUserId,
+  bookingId,
+  customerPresent,
+) => {
   const booking = await bookingRepository.findBookingByIdAndBarber(
     bookingId,
     barberUserId,
   );
+
   if (!booking) throw new Error("BOOKING_NOT_FOUND");
 
   if (booking.statusId.name !== "CONFIRMED") {
-    throw new Error("INVALID_STATE"); // Sirf CONFIRMED booking start ho sakti hai
+    throw new Error("INVALID_STATE");
+  }
+
+  if (customerPresent !== true) {
+    throw new Error("CUSTOMER_NOT_PRESENT");
   }
 
   const inProgressStatus = await getStatus("IN_PROGRESS");
-  await bookingRepository.updateBookingStatus(bookingId, inProgressStatus._id);
+
+  await bookingRepository.updateBookingStatus(
+    bookingId,
+    inProgressStatus._id,
+  );
 
   return {
     bookingId,

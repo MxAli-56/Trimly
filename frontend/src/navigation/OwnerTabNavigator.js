@@ -1,7 +1,7 @@
-
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import Colors from '../constants/Colors';
@@ -31,44 +31,35 @@ import BarberScheduleModal from '../screens/Owner/Staff/BarberScheduleModal';
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
+const ICONS = { Hub: 'grid', Profile: 'person', Staff: 'people' };
+
 const OwnerTabs = () => {
+  const insets = useSafeAreaInsets();
+
   return (
     <Tab.Navigator
       initialRouteName="Hub"
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: Colors.secondary,
+        tabBarActiveTintColor: Colors.accent,
         tabBarInactiveTintColor: Colors.textMuted,
         tabBarStyle: {
-          backgroundColor: Colors.surface,
-          borderTopColor: Colors.border,
-          height: 65,
-          paddingTop: 8,
-          paddingBottom: 8,
+          backgroundColor: Colors.primary,
+          borderTopColor: Colors.borderDark,
+          height: 64 + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: insets.bottom + 6,
         },
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '600',
-        },
-        tabBarIcon: ({ color, size }) => {
-          let iconName;
-
-          if (route.name === 'Hub') {
-            iconName = 'grid-outline';
-          } else if (route.name === 'Profile') {
-            iconName = 'person-outline';
-          } else if (route.name === 'Staff') {
-            iconName = 'people-outline';
-          }
-
-          return (
-            <Ionicons
-              name={iconName}
-              size={size}
-              color={color}
-            />
-          );
-        },
+        tabBarLabelPosition: 'below-icon',
+        tabBarAllowFontScaling: false,
+        tabBarLabelStyle: { fontSize: 11, lineHeight: 15, fontWeight: '600' },
+        tabBarIcon: ({ color, focused }) => (
+          <Ionicons
+            name={focused ? ICONS[route.name] : `${ICONS[route.name]}-outline`}
+            size={22}
+            color={color}
+          />
+        ),
       })}
     >
       <Tab.Screen name="Hub" component={OwnerHubScreen} />
@@ -78,70 +69,28 @@ const OwnerTabs = () => {
   );
 };
 
-const OwnerTabNavigator = () => {
-  return (
-    <Stack.Navigator
-      initialRouteName="OwnerTabs"
-      screenOptions={{
-        headerShown: false,
-      }}
-    >
-      {/* Main tabs */}
-      <Stack.Screen name="OwnerTabs" component={OwnerTabs} />
+const OwnerTabNavigator = () => (
+  <Stack.Navigator initialRouteName="OwnerTabs" screenOptions={{ headerShown: false }}>
+    {/* Main tabs */}
+    <Stack.Screen name="OwnerTabs" component={OwnerTabs} />
 
-      {/* Hub navigation */}
-      <Stack.Screen
-        name="OwnerAppointments"
-        component={OwnerAppointmentsScreen}
-      />
-      <Stack.Screen
-        name="OwnerAppointmentDetails"
-        component={OwnerAppointmentsDetailsScreen}
-      />
-      <Stack.Screen
-        name="OwnerAnalytics"
-        component={OwnerAnalyticsScreen}
-      />
-      <Stack.Screen
-        name="OwnerReviews"
-        component={OwnerReviewsScreen}
-      />
-      <Stack.Screen
-        name="OwnerWalkIn"
-        component={OwnerWalkInScreen}
-      />
-      <Stack.Screen
-        name="OwnerStoreHours"
-        component={OwnerStoreHoursScreen}
-      />
+    {/* Hub navigation */}
+    <Stack.Screen name="OwnerAppointments" component={OwnerAppointmentsScreen} />
+    <Stack.Screen name="OwnerAppointmentDetails" component={OwnerAppointmentsDetailsScreen} />
+    <Stack.Screen name="OwnerAnalytics" component={OwnerAnalyticsScreen} />
+    <Stack.Screen name="OwnerReviews" component={OwnerReviewsScreen} />
+    <Stack.Screen name="OwnerWalkIn" component={OwnerWalkInScreen} />
+    <Stack.Screen name="OwnerStoreHours" component={OwnerStoreHoursScreen} />
 
-      {/* Profile navigation */}
-      <Stack.Screen
-        name="OwnerServices"
-        component={OwnerServicesScreen}
-      />
+    {/* Profile navigation */}
+    <Stack.Screen name="OwnerServices" component={OwnerServicesScreen} />
 
-      {/* Staff Management navigation */}
-      <Stack.Screen
-        name="OwnerBarberDetails"
-        component={OwnerBarberDetailsScreen}
-      />
-      <Stack.Screen
-        name="OwnerBarberBookings"
-        component={OwnerBarberBookingsScreen}
-      />
-      <Stack.Screen
-        name="OwnerAddBarber"
-        component={AddBarberModal}
-        options={{ presentation: 'modal' }}
-      />
-      <Stack.Screen
-        name="OwnerBarberSchedule"
-        component={BarberScheduleModal}
-        options={{ presentation: 'modal' }}
-      />
-    </Stack.Navigator>
-  );
-};
+    {/* Staff management navigation */}
+    <Stack.Screen name="OwnerBarberDetails" component={OwnerBarberDetailsScreen} />
+    <Stack.Screen name="OwnerBarberBookings" component={OwnerBarberBookingsScreen} />
+    <Stack.Screen name="OwnerAddBarber" component={AddBarberModal} options={{ presentation: 'modal' }} />
+    <Stack.Screen name="OwnerBarberSchedule" component={BarberScheduleModal} options={{ presentation: 'modal' }} />
+  </Stack.Navigator>
+);
 
 export default OwnerTabNavigator;

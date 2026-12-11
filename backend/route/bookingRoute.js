@@ -31,7 +31,7 @@ import { validateBody, validateParams } from "../middleware/validateBody.js"; //
 import { ROLES } from "../config/role.js";
 
 import { createBookingSchema, offPeakBookingSchema } from "../validation/booking/createBookingValidation.js";
-import { rejectBookingSchema, offPeakActionSchema, barberRescheduleSchema, respondRescheduleSchema } from "../validation/booking/bookingActionValidation.js";
+import { rejectBookingSchema, offPeakActionSchema, barberRescheduleSchema, respondRescheduleSchema, startServiceSchema } from "../validation/booking/bookingActionValidation.js";
 import { bookingIdParamSchema, queueIdParamSchema } from "../validation/booking/paramValidation.js"; // Import param validations
 
 const router = express.Router();
@@ -75,7 +75,13 @@ router.patch("/:bookingId/accept", requiredRoles(ROLES.BARBER), validateParams(b
 router.patch("/:bookingId/reject", requiredRoles(ROLES.BARBER), validateParams(bookingIdParamSchema), validateBody(rejectBookingSchema), rejectBarberBooking);
 router.patch("/:bookingId/off-peak-respond", requiredRoles(ROLES.BARBER), validateParams(bookingIdParamSchema), validateBody(offPeakActionSchema), respondToOffPeakBookingHandler);
 router.patch("/:bookingId/barber-reschedule", requiredRoles(ROLES.BARBER), validateParams(bookingIdParamSchema), validateBody(barberRescheduleSchema), barberRequestReschedule);
-router.patch("/:bookingId/start", requiredRoles(ROLES.BARBER), validateParams(bookingIdParamSchema), startBarberBooking);
+router.patch(
+  "/:bookingId/start",
+  requiredRoles(ROLES.BARBER),
+  validateParams(bookingIdParamSchema),
+  validateBody(startServiceSchema),
+  startBarberBooking,
+);
 router.patch("/:bookingId/complete", requiredRoles(ROLES.BARBER), validateParams(bookingIdParamSchema), completeBarberBooking);
 router.patch("/:bookingId/no-show", requiredRoles(ROLES.BARBER), validateParams(bookingIdParamSchema), markBookingNoShow);
 

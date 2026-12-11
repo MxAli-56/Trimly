@@ -48,6 +48,18 @@ const bookingSchema = new mongoose.Schema(
         "Please enter a valid time format (HH:MM)",
       ],
     },
+    actualStartTime: {
+      type: Date,
+      default: null,
+    },
+    actualEndTime: {
+      type: Date,
+      default: null,
+    },
+    customerPresent: {
+      type: Boolean,
+      default: false,
+    },
     rescheduleProposedStartTime: { type: String, default: null },
     rescheduleProposedEndTime: { type: String, default: null },
     holdExpiresAt: {

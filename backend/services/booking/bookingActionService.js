@@ -4,6 +4,11 @@ import Status from "../../model/statusModel.js";
 import {
   notifyBookingConfirmed,
 } from "../notification/notificationService.js";
+import { randomBytes } from "node:crypto";
+
+const generateAppointmentCode = () => {
+  return `TRM-${randomBytes(4).toString("hex").toUpperCase()}`;
+};
 const getStatus = async (name, type = "BOOKING") => {
   const status = await Status.findOne({ name, type, deletedAt: null });
   if (!status) throw new Error(`STATUS_NOT_FOUND_${name}`);
@@ -29,16 +34,21 @@ export const acceptBooking = async (barberUserId, bookingId) => {
   if (!booking.holdExpiresAt || new Date(booking.holdExpiresAt) <= new Date()) {
     const expiredStatus = await getStatus("EXPIRED");
 
-    await Booking.findByIdAndUpdate(
-      bookingId,
+    await Booking.findOneAndUpdate(
       {
-        statusId: expiredStatus._id,
-        isActive: false,
-        holdExpiresAt: null,
+        _id: bookingId,
+        barberId: barberUserId,
+        statusId: pendingStatus._id,
+        deletedAt: null,
       },
       {
-        returnDocument: "after",
+        $set: {
+          statusId: expiredStatus._id,
+          isActive: false,
+          holdExpiresAt: null,
+        },
       },
+      { new: true }
     );
 
     throw new Error("TIMER_EXPIRED");
@@ -47,16 +57,29 @@ export const acceptBooking = async (barberUserId, bookingId) => {
   const pendingCustomerStatus = await getStatus("PENDING_CUSTOMER");
   const newHoldExpiresAt = new Date(Date.now() + 3 * 60 * 1000);
 
-  const updatedBooking = await Booking.findByIdAndUpdate(
-    bookingId,
+  const updatedBooking = await Booking.findOneAndUpdate(
     {
-      statusId: pendingCustomerStatus._id,
-      holdExpiresAt: newHoldExpiresAt,
+      _id: bookingId,
+      barberId: barberUserId,
+      statusId: pendingStatus._id,
+      deletedAt: null,
+      holdExpiresAt: { $gt: new Date() },
     },
     {
-      returnDocument: "after",
+      $set: {
+        statusId: pendingCustomerStatus._id,
+        holdExpiresAt: newHoldExpiresAt,
+      },
     },
+    {
+      new: true,
+      runValidators: true,
+    }
   );
+
+  if (!updatedBooking) {
+    throw new Error("INVALID_STATE");
+  }
 
   return {
     bookingId: updatedBooking._id,
@@ -108,6 +131,7 @@ export const rejectBooking = async (barberUserId, bookingId, reason) => {
 // ==========================================
 // PAY BOOKING DEPOSIT
 // ==========================================
+
 export const payDeposit = async (customerId, bookingId) => {
   const booking = await Booking.findOne({
     _id: bookingId,
@@ -126,14 +150,21 @@ export const payDeposit = async (customerId, bookingId) => {
   if (!booking.holdExpiresAt || new Date(booking.holdExpiresAt) <= new Date()) {
     const expiredStatus = await getStatus("EXPIRED");
 
-    await Booking.findByIdAndUpdate(
-      bookingId,
+    await Booking.findOneAndUpdate(
       {
-        statusId: expiredStatus._id,
-        isActive: false,
-        holdExpiresAt: null,
+        _id: bookingId,
+        customerId,
+        statusId: pendingCustomerStatus._id,
+        deletedAt: null,
       },
-      { returnDocument: "after" }
+      {
+        $set: {
+          statusId: expiredStatus._id,
+          isActive: false,
+          holdExpiresAt: null,
+        },
+      },
+      { new: true }
     );
 
     throw new Error("TIMER_EXPIRED");
@@ -141,20 +172,51 @@ export const payDeposit = async (customerId, bookingId) => {
 
   const confirmedStatus = await getStatus("CONFIRMED");
 
-  const updatedBooking = await Booking.findByIdAndUpdate(
-    bookingId,
-    {
-      statusId: confirmedStatus._id,
-      holdExpiresAt: null,
-    },
-    {
-      returnDocument: "after",
+  let updatedBooking;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      updatedBooking = await Booking.findOneAndUpdate(
+        {
+          _id: bookingId,
+          customerId,
+          statusId: pendingCustomerStatus._id,
+          appointmentCode: null,
+          holdExpiresAt: { $gt: new Date() },
+          deletedAt: null,
+        },
+        {
+          $set: {
+            statusId: confirmedStatus._id,
+            appointmentCode: generateAppointmentCode(),
+            holdExpiresAt: null,
+          },
+        },
+        {
+          new: true,
+          runValidators: true,
+        }
+      );
+
+      break;
+    } catch (error) {
+      if (error.code !== 11000 || attempt === 2) {
+        throw error;
+      }
     }
-  );
+  }
+
+  if (!updatedBooking) {
+    throw new Error("INVALID_STATE");
+  }
 
   // Notify customer and barber.
   // Notification errors must not undo successful confirmation.
-  await notifyBookingConfirmed(updatedBooking);
+  try {
+    await notifyBookingConfirmed(updatedBooking);
+  } catch (error) {
+    console.error("Booking confirmation notification failed:", error);
+  }
 
   return {
     bookingId: updatedBooking._id,

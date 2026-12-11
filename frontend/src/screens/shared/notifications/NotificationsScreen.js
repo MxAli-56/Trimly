@@ -1,33 +1,28 @@
-
-import React, { useCallback, useEffect } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  ActivityIndicator,
-  RefreshControl,
-  StyleSheet,
-} from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, StatusBar } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import useNotificationStore from '../../../store/useNotificationStore';
 import Colors from '../../../constants/Colors';
 
+const INITIAL_VISIBLE_COUNT = 5;
+
+// Time for today's items, date for older ones
+const formatWhen = (value) => {
+  const date = new Date(value);
+  if (date.toDateString() === new Date().toDateString()) {
+    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  }
+  return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+};
+
 const NotificationsScreen = ({ navigation }) => {
+  const [showAll, setShowAll] = useState(false);
   const {
-    notifications,
-    unreadCount,
-    notificationsLoading,
-    notificationsRefreshing,
-    loadingMore,
-    notificationError,
-    fetchNotifications,
-    fetchUnreadCount,
-    refreshNotifications,
-    loadMoreNotifications,
-    markAsRead,
-    markAllAsRead,
+    notifications, unreadCount, notificationsLoading, notificationsRefreshing, loadingMore,
+    notificationError, fetchNotifications, fetchUnreadCount, refreshNotifications,
+    loadMoreNotifications, markAsRead, markAllAsRead,
   } = useNotificationStore();
 
   useEffect(() => {
@@ -35,291 +30,143 @@ const NotificationsScreen = ({ navigation }) => {
     fetchUnreadCount();
   }, []);
 
-  const handleNotificationPress = async (item) => {
-    if (!item.isRead) {
-      await markAsRead(item._id);
-    }
-
-    // Booking navigation will be connected after
-    // confirming the booking detail route.
-  };
-
-  const handleMarkAllAsRead = async () => {
-    await markAllAsRead();
-  };
-
   const renderNotification = ({ item }) => (
     <TouchableOpacity
-      style={[
-        styles.notificationCard,
-        !item.isRead && styles.unreadCard,
-      ]}
-      activeOpacity={0.75}
-      onPress={() => handleNotificationPress(item)}
+      style={[styles.card, !item.isRead && styles.unreadCard]}
+      activeOpacity={0.8}
+      // Booking navigation can be connected later.
+      onPress={() => !item.isRead && markAsRead(item._id)}
     >
-      <View style={styles.iconContainer}>
+      <View style={[styles.icon, !item.isRead && styles.unreadIcon]}>
         <Ionicons
-          name={
-            item.type === 'BOOKING_CONFIRMED'
-              ? 'checkmark-circle-outline'
-              : 'notifications-outline'
-          }
-          size={25}
-          color={Colors.accent}
+          name={item.type === 'BOOKING_CONFIRMED' ? 'checkmark-circle-outline' : 'notifications-outline'}
+          size={21}
+          color={item.isRead ? Colors.textMuted : Colors.primary}
         />
       </View>
 
-      <View style={styles.notificationContent}>
+      <View style={styles.flex}>
         <View style={styles.titleRow}>
-          <Text style={styles.notificationTitle}>
-            {item.title}
-          </Text>
-
-          {!item.isRead && <View style={styles.unreadDot} />}
+          <Text style={[styles.title, !item.isRead && styles.unreadTitle]}>{item.title}</Text>
+          <Text style={styles.when}>{formatWhen(item.createdAt)}</Text>
         </View>
-
-        <Text style={styles.notificationMessage}>
-          {item.message}
-        </Text>
-
-        <Text style={styles.notificationDate}>
-          {new Date(item.createdAt).toLocaleString()}
-        </Text>
+        <Text style={styles.message}>{item.message}</Text>
+        {!item.isRead && (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>New</Text>
+          </View>
+        )}
       </View>
     </TouchableOpacity>
   );
 
-  const renderFooter = () => {
-    if (!loadingMore) return null;
+  const renderFooter = () => (
+    <View>
+      {loadingMore && <ActivityIndicator color={Colors.secondary} style={styles.footerLoader} />}
+      {notifications.length > INITIAL_VISIBLE_COUNT && (
+        <TouchableOpacity style={styles.more} onPress={() => setShowAll((prev) => !prev)}>
+          <Text style={styles.link}>{showAll ? 'See less' : 'See more'}</Text>
+          <Ionicons name={showAll ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.textGold} />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+
+  const renderBody = () => {
+    if (notificationsLoading && notifications.length === 0) {
+      return <ActivityIndicator size="large" color={Colors.secondary} style={styles.flex} />;
+    }
+
+    if (notificationError && notifications.length === 0) {
+      return (
+        <View style={styles.center}>
+          <Text style={styles.error}>{notificationError}</Text>
+          <TouchableOpacity onPress={() => fetchNotifications(1, false)}>
+            <Text style={styles.link}>Try again</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
 
     return (
-      <ActivityIndicator
-        size="small"
-        color={Colors.accent}
-        style={styles.footerLoader}
+      <FlatList
+        data={showAll ? notifications : notifications.slice(0, INITIAL_VISIBLE_COUNT)}
+        keyExtractor={(item) => item._id}
+        renderItem={renderNotification}
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={notificationsRefreshing}
+            onRefresh={refreshNotifications}
+            tintColor={Colors.secondary}
+            colors={[Colors.secondary]}
+          />
+        }
+        onEndReached={showAll ? loadMoreNotifications : undefined}
+        onEndReachedThreshold={0.4}
+        ListEmptyComponent={
+          <View style={styles.center}>
+            <Ionicons name="notifications-off-outline" size={40} color={Colors.textMuted} />
+            <Text style={styles.emptyTitle}>No notifications yet</Text>
+          </View>
+        }
+        ListFooterComponent={renderFooter}
       />
     );
   };
 
-  if (notificationsLoading && notifications.length === 0) {
-    return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color={Colors.accent} />
-      </View>
-    );
-  }
-
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Notifications</Text>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
 
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()} hitSlop={10}>
+          <Ionicons name="arrow-back" size={23} color={Colors.white} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Notifications</Text>
         {unreadCount > 0 && (
-          <TouchableOpacity onPress={handleMarkAllAsRead}>
-            <Text style={styles.markAllText}>Mark all as read</Text>
+          <TouchableOpacity onPress={() => markAllAsRead()} hitSlop={10}>
+            <Text style={styles.readAll}>Read all</Text>
           </TouchableOpacity>
         )}
       </View>
 
-      {notificationError && notifications.length === 0 ? (
-        <View style={styles.centerContainer}>
-          <Text style={styles.errorText}>{notificationError}</Text>
-
-          <TouchableOpacity
-            onPress={() => fetchNotifications(1, false)}
-          >
-            <Text style={styles.retryText}>Try Again</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <FlatList
-          data={notifications}
-          keyExtractor={(item) => item._id}
-          renderItem={renderNotification}
-          contentContainerStyle={
-            notifications.length === 0
-              ? styles.emptyList
-              : styles.listContent
-          }
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={notificationsRefreshing}
-              onRefresh={refreshNotifications}
-              tintColor={Colors.accent}
-            />
-          }
-          onEndReached={loadMoreNotifications}
-          onEndReachedThreshold={0.4}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons
-                name="notifications-off-outline"
-                size={55}
-                color={Colors.textMuted}
-              />
-
-              <Text style={styles.emptyTitle}>
-                No notifications yet
-              </Text>
-
-              <Text style={styles.emptyMessage}>
-                Your booking updates and reminders will appear here.
-              </Text>
-            </View>
-          }
-          ListFooterComponent={renderFooter}
-        />
-      )}
-    </View>
+      <View style={styles.body}>{renderBody()}</View>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.primary,
-  },
+  safeArea: { flex: 1, backgroundColor: Colors.primary },
+  body: { flex: 1, backgroundColor: Colors.background },
+  flex: { flex: 1 },
 
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 55,
-    paddingBottom: 18,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderDark,
-  },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 16 },
+  back: { marginRight: 14 },
+  headerTitle: { flex: 1, color: Colors.white, fontSize: 21, fontWeight: '700', fontFamily: 'serif' },
+  readAll: { color: Colors.accent, fontSize: 13, fontWeight: '700' },
 
-  headerTitle: {
-    fontSize: 23,
-    fontWeight: '700',
-    color: Colors.text,
-  },
+  list: { flexGrow: 1, padding: 16 },
+  card: { flexDirection: 'row', backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, padding: 14, marginBottom: 10 },
+  unreadCard: { backgroundColor: '#FBEBCB', borderColor: Colors.accent, borderWidth: 1.5 },
+  unreadIcon: { backgroundColor: Colors.accent },
+  badge: { alignSelf: 'flex-start', backgroundColor: Colors.primary, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, marginTop: 8 },
+  badgeText: { color: Colors.accent, fontSize: 11, fontWeight: '700' },
+  icon: { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.surfaceSecondary, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  title: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '500' },
+  unreadTitle: { fontWeight: '800' },
+  when: { color: Colors.textMuted, fontSize: 11 },
+  message: { color: Colors.textSecondary, fontSize: 13, lineHeight: 19, marginTop: 4 },
 
-  markAllText: {
-    color: Colors.accent,
-    fontSize: 12,
-    fontWeight: '600',
-  },
+  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 14 },
+  link: { color: Colors.textGold, fontSize: 13, fontWeight: '700' },
+  footerLoader: { paddingVertical: 15 },
 
-  listContent: {
-    padding: 16,
-    paddingBottom: 25,
-  },
-
-  notificationCard: {
-    flexDirection: 'row',
-    padding: 15,
-    marginBottom: 12,
-    borderRadius: 12,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.borderDark,
-  },
-
-  unreadCard: {
-    borderColor: Colors.accent,
-    backgroundColor: '#211C17',
-  },
-
-  iconContainer: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#30251A',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-
-  notificationContent: {
-    flex: 1,
-  },
-
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  notificationTitle: {
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '700',
-    flex: 1,
-  },
-
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.accent,
-    marginLeft: 8,
-  },
-
-  notificationMessage: {
-    color: Colors.textMuted,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 6,
-  },
-
-  notificationDate: {
-    color: Colors.textMuted,
-    fontSize: 10,
-    marginTop: 9,
-  },
-
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 25,
-  },
-
-  emptyList: {
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
-
-  emptyContainer: {
-    alignItems: 'center',
-    paddingHorizontal: 30,
-  },
-
-  emptyTitle: {
-    color: Colors.text,
-    fontSize: 17,
-    fontWeight: '700',
-    marginTop: 15,
-  },
-
-  emptyMessage: {
-    color: Colors.textMuted,
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 7,
-    lineHeight: 20,
-  },
-
-  errorText: {
-    color: '#E57373',
-    textAlign: 'center',
-    fontSize: 13,
-  },
-
-  retryText: {
-    color: Colors.accent,
-    marginTop: 12,
-    fontWeight: '600',
-  },
-
-  footerLoader: {
-    paddingVertical: 15,
-  },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
+  emptyTitle: { color: Colors.text, fontSize: 16, fontWeight: '700', marginTop: 12 },
+  error: { color: '#B33A3A', fontSize: 13, textAlign: 'center', marginBottom: 12 },
 });
 
 export default NotificationsScreen;

@@ -97,7 +97,7 @@ const barberService = {
   startBooking: async (bookingId, token) => {
     const response = await api.patch(
       `/api/bookings/${bookingId}/start`,
-      {},
+      { customerPresent: true },
       authHeader(token)
     );
 

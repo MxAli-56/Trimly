@@ -54,7 +54,7 @@ const getBookingStartTime = (booking) => {
 };
 
 // Normalize backend booking for the existing UI
-const normalizeBooking = (booking) => {
+const normalizeBooking = (booking, fallbackStatus = '') => {
   const services = Array.isArray(booking.services)
     ? booking.services
     : [];
@@ -64,8 +64,8 @@ const normalizeBooking = (booking) => {
   const status =
     booking.statusId?.name ||
     booking.status?.name ||
-    booking.status ||
-    '';
+    (typeof booking.status === 'string' ? booking.status : '') ||
+    fallbackStatus;
 
   const serviceName =
     services.map((service) => service.name).filter(Boolean).join(', ') ||
@@ -152,9 +152,14 @@ const useBarberAppointmentsStore = create((set, get) => ({
       const upcoming = extractBookings(upcomingResponse);
       const completed = extractBookings(completedResponse);
 
-      const normalized = [...upcoming, ...completed]
-        .map(normalizeBooking)
-        .filter((booking) => booking._id);
+      const normalized = [
+        ...upcoming.map((booking) =>
+          normalizeBooking(booking)
+        ),
+        ...completed.map((booking) =>
+          normalizeBooking(booking, 'COMPLETED')
+        ),
+      ].filter((booking) => booking._id);
 
       // Remove duplicate bookings
       const uniqueAppointments = [
@@ -193,10 +198,10 @@ const useBarberAppointmentsStore = create((set, get) => ({
       appointments: state.appointments.map((appointment) =>
         appointment._id === id
           ? {
-              ...appointment,
-              ...(updatedBooking || {}),
-              status,
-            }
+            ...appointment,
+            ...(updatedBooking || {}),
+            status,
+          }
           : appointment
       ),
     })),
@@ -223,8 +228,8 @@ const useBarberAppointmentsStore = create((set, get) => ({
       get()._setStatus(
         id,
         updatedBooking?.statusId?.name ||
-          updatedBooking?.status ||
-          'ACCEPTED',
+        updatedBooking?.status ||
+        'ACCEPTED',
         updatedBooking
       );
 
@@ -257,16 +262,7 @@ const useBarberAppointmentsStore = create((set, get) => ({
     try {
       const response = await barberService.startBooking(id, token);
 
-      const updatedBooking =
-        response?.data?.booking || response?.data;
-
-      get()._setStatus(
-        id,
-        updatedBooking?.statusId?.name ||
-          updatedBooking?.status ||
-          'IN_PROGRESS',
-        updatedBooking
-      );
+      get()._setStatus(id, 'IN_PROGRESS');
 
       await get().fetchAppointments();
 
@@ -303,8 +299,8 @@ const useBarberAppointmentsStore = create((set, get) => ({
       get()._setStatus(
         id,
         updatedBooking?.statusId?.name ||
-          updatedBooking?.status ||
-          'COMPLETED',
+        updatedBooking?.status ||
+        'COMPLETED',
         updatedBooking
       );
 

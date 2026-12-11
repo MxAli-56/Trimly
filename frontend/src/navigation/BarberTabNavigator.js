@@ -1,8 +1,8 @@
-
-import React, { useEffect } from 'react';
+import React from 'react';
 
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import ChatStackNavigator from './ChatStackNavigator';
@@ -17,208 +17,115 @@ import BarberReviewsScreen from '../screens/Barber/BarberReviewsScreen';
 import NotificationsScreen from '../screens/shared/notifications/NotificationsScreen';
 
 import Colors from '../constants/Colors';
+import useUnreadChats, { inboxOptions } from '../hooks/useUnreadChats';
 import LeaveModal from '../components/Barber/LeaveModal';
 import EditCustomerProfileScreen from '../screens/Customer/Profile/EditCustomerProfileScreen';
-
-import useNotificationStore from '../store/useNotificationStore';
+import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
+import ServiceInProgressScreen from '../screens/Barber/ServiceInProgressScreen';
 
 const Tab = createBottomTabNavigator();
 const ProfileStack = createNativeStackNavigator();
 const AppointmentStack = createNativeStackNavigator();
 const RootStack = createNativeStackNavigator();
 
-// Profile Stack
-const BarberProfileStackNavigator = () => {
-  return (
-    <ProfileStack.Navigator screenOptions={{ headerShown: false }}>
-      <ProfileStack.Screen
-        name="BarberProfile"
-        component={BarberProfileScreen}
-      />
-
-      <ProfileStack.Screen
-        name="EditCustomerProfile"
-        component={EditCustomerProfileScreen}
-      />
-
-      <ProfileStack.Screen
-        name="UpdatePassword"
-        component={UpdatePasswordScreen}
-      />
-    </ProfileStack.Navigator>
-  );
+// Short labels so nothing gets cut with five tabs.
+// Route names stay the same, so navigation is not affected.
+const TABS = {
+  Dashboard: { label: 'Home', icon: 'grid' },
+  Appointments: { label: 'Bookings', icon: 'calendar' },
+  Schedule: { label: 'Schedule', icon: 'time' },
+  Profile: { label: 'Profile', icon: 'person' },
+  Inbox: { label: 'Inbox', icon: 'chatbubble' },
 };
+
+// Profile Stack
+const BarberProfileStackNavigator = () => (
+  <ProfileStack.Navigator screenOptions={{ headerShown: false }}>
+    <ProfileStack.Screen name="BarberProfile" component={BarberProfileScreen} />
+    <ProfileStack.Screen name="EditCustomerProfile" component={EditCustomerProfileScreen} />
+    <ProfileStack.Screen name="UpdatePassword" component={UpdatePasswordScreen} />
+  </ProfileStack.Navigator>
+);
 
 // Appointments Stack
-const BarberAppointmentsStackNavigator = () => {
-  return (
-    <AppointmentStack.Navigator screenOptions={{ headerShown: false }}>
-      <AppointmentStack.Screen
-        name="BarberAppointments"
-        component={BarberAppointmentsScreen}
-      />
-
-      <AppointmentStack.Screen
-        name="AppointmentDetails"
-        component={AppointmentDetailsScreen}
-      />
-    </AppointmentStack.Navigator>
-  );
-};
+const BarberAppointmentsStackNavigator = () => (
+  <AppointmentStack.Navigator screenOptions={{ headerShown: false }}>
+    <AppointmentStack.Screen name="BarberAppointments" component={BarberAppointmentsScreen} />
+    <AppointmentStack.Screen name="AppointmentDetails" component={AppointmentDetailsScreen} />
+    <AppointmentStack.Screen name="ServiceInProgress" component={ServiceInProgressScreen} />
+  </AppointmentStack.Navigator>
+);
 
 // Bottom Tab Navigator
 const BarberTabNavigator = () => {
-  const unreadCount = useNotificationStore(
-    (state) => state.unreadCount
-  );
-
-  const fetchUnreadCount = useNotificationStore(
-    (state) => state.fetchUnreadCount
-  );
-
-  useEffect(() => {
-    fetchUnreadCount();
-  }, [fetchUnreadCount]);
+  const insets = useSafeAreaInsets();
+  const unread = useUnreadChats();
 
   return (
     <Tab.Navigator
       initialRouteName="Dashboard"
-      screenOptions={({ route }) => ({
-        headerShown: false,
+      screenOptions={({ route }) => {
+        const focusedRoute = getFocusedRouteNameFromRoute(route);
 
-        tabBarActiveTintColor: Colors.accent,
-        tabBarInactiveTintColor: Colors.textMuted,
+        const hideTabBar =
+          route.name === 'Inbox' &&
+          focusedRoute === 'ChatScreen';
 
-        tabBarStyle: {
-          backgroundColor: Colors.primary,
-          borderTopColor: Colors.borderDark,
-          height: 65,
-          paddingTop: 8,
-          paddingBottom: 8,
-        },
+        return {
+          headerShown: false,
+          tabBarActiveTintColor: Colors.accent,
+          tabBarInactiveTintColor: Colors.textMuted,
 
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-        },
+          tabBarStyle: {
+            display: hideTabBar ? 'none' : 'flex',
+            backgroundColor: Colors.primary,
+            borderTopColor: Colors.borderDark,
+            height: 64 + insets.bottom,
+            paddingTop: 6,
+            paddingBottom: insets.bottom + 6,
+          },
 
-        tabBarBadge:
-          route.name === 'Notifications' && unreadCount > 0
-            ? unreadCount > 99
-              ? '99+'
-              : unreadCount
-            : undefined,
+          tabBarLabel: TABS[route.name].label,
+          tabBarLabelPosition: 'below-icon',
+          tabBarAllowFontScaling: false,
+          tabBarLabelStyle: {
+            fontSize: 11,
+            lineHeight: 15,
+            fontWeight: '600',
+          },
 
-        tabBarBadgeStyle: {
-          backgroundColor: Colors.accent,
-          color: Colors.primary,
-          fontSize: 10,
-          fontWeight: '700',
-        },
-
-        tabBarIcon: ({ color, size }) => {
-          let iconName;
-
-          switch (route.name) {
-            case 'Dashboard':
-              iconName = 'grid-outline';
-              break;
-
-            case 'Appointments':
-              iconName = 'calendar-outline';
-              break;
-
-            case 'Schedule':
-              iconName = 'time-outline';
-              break;
-
-            case 'Profile':
-              iconName = 'person-outline';
-              break;
-
-            case 'Inbox':
-              iconName = 'chatbubble-outline';
-              break;
-
-            case 'Notifications':
-              iconName = 'notifications-outline';
-              break;
-
-            default:
-              iconName = 'ellipse-outline';
-          }
-
-          return (
+          tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={iconName}
-              size={size}
+              name={
+                focused
+                  ? TABS[route.name].icon
+                  : `${TABS[route.name].icon}-outline`
+              }
+              size={22}
               color={color}
             />
-          );
-        },
-      })}
+          ),
+        };
+      }}
     >
-      <Tab.Screen
-        name="Dashboard"
-        component={BarberDashboardScreen}
-      />
-
-      <Tab.Screen
-        name="Appointments"
-        component={BarberAppointmentsStackNavigator}
-      />
-
-      <Tab.Screen
-        name="Schedule"
-        component={BarberScheduleScreen}
-      />
-
-      <Tab.Screen
-        name="Profile"
-        component={BarberProfileStackNavigator}
-      />
-
-      <Tab.Screen
-        name="Inbox"
-        component={ChatStackNavigator}
-      />
-
-      <Tab.Screen
-        name="Notifications"
-        component={NotificationsScreen}
-      />
+      <Tab.Screen name="Dashboard" component={BarberDashboardScreen} />
+      <Tab.Screen name="Appointments" component={BarberAppointmentsStackNavigator} />
+      <Tab.Screen name="Schedule" component={BarberScheduleScreen} />
+      <Tab.Screen name="Profile" component={BarberProfileStackNavigator} />
+      <Tab.Screen name="Inbox" component={ChatStackNavigator} options={inboxOptions(unread)} />
     </Tab.Navigator>
   );
 };
 
 // Root Stack Navigator
-const BarberNavigator = () => {
-  return (
-    <RootStack.Navigator screenOptions={{ headerShown: false }}>
-      <RootStack.Screen
-        name="BarberTabs"
-        component={BarberTabNavigator}
-      />
-
-      <RootStack.Screen
-        name="BookingRequestDetails"
-        component={BookingRequestDetailsScreen}
-      />
-
-      <RootStack.Screen
-        name="LeaveModal"
-        component={LeaveModal}
-        options={{
-          presentation: 'modal',
-        }}
-      />
-
-      <RootStack.Screen
-        name="Reviews"
-        component={BarberReviewsScreen}
-      />
-    </RootStack.Navigator>
-  );
-};
+const BarberNavigator = () => (
+  <RootStack.Navigator screenOptions={{ headerShown: false }}>
+    <RootStack.Screen name="BarberTabs" component={BarberTabNavigator} />
+    <RootStack.Screen name="Notifications" component={NotificationsScreen} />
+    <RootStack.Screen name="BookingRequestDetails" component={BookingRequestDetailsScreen} />
+    <RootStack.Screen name="LeaveModal" component={LeaveModal} options={{ presentation: 'modal' }} />
+    <RootStack.Screen name="Reviews" component={BarberReviewsScreen} />
+  </RootStack.Navigator>
+);
 
 export default BarberNavigator;

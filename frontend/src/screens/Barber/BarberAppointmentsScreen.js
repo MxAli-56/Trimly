@@ -164,13 +164,15 @@ export default function BarberAppointmentsScreen({ navigation }) {
     actionId,
     fetchAppointments,
     confirmAppointment,
-    startService,
-    completeService,
   } = useBarberAppointmentsStore();
 
   const [tab, setTab] = useState('upcoming');
   const [refreshing, setRefreshing] = useState(false);
-
+  const openServiceScreen = (item) => {
+    navigation.navigate('ServiceInProgress', {
+      booking: item,
+    });
+  };
   useEffect(() => {
     fetchAppointments();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -245,7 +247,6 @@ export default function BarberAppointmentsScreen({ navigation }) {
 
     let config = null;
 
-    // Initial booking request.
     if (
       item.status === 'PENDING' ||
       item.status === 'PENDING_BARBER_APPROVAL'
@@ -259,17 +260,16 @@ export default function BarberAppointmentsScreen({ navigation }) {
       config = {
         icon: 'play',
         label: 'Start Service',
-        onPress: () => startService(item._id),
+        onPress: () => openServiceScreen(item),
       };
     } else if (item.status === 'IN_PROGRESS') {
       config = {
-        icon: 'checkmark-done',
-        label: 'Complete',
-        onPress: () => completeService(item._id),
+        icon: 'play',
+        label: 'Continue Service',
+        onPress: () => openServiceScreen(item),
       };
     }
 
-    // No action for statuses that require customer payment or response.
     if (!config) return null;
 
     return (

@@ -383,11 +383,11 @@ export const createOffPeakBookingHandler = async (req, res) => {
         .status(404)
         .json({ success: false, message: "Barber or service not found." });
 
-        if (error.message === "BARBER_UNAVAILABLE_ON_DATE")
-          return res.status(400).json({
-            success: false,
-            message: "Barber is unavailable on the selected date.",
-          });
+    if (error.message === "BARBER_UNAVAILABLE_ON_DATE")
+      return res.status(400).json({
+        success: false,
+        message: "Barber is unavailable on the selected date.",
+      });
 
     return res
       .status(500)
@@ -493,7 +493,9 @@ export const startBarberBooking = async (req, res) => {
     const result = await barberOperationService.startService(
       barberUserId,
       req.params.bookingId,
+      req.body.customerPresent,
     );
+
     return res
       .status(200)
       .json({ success: true, message: result.message, data: result });
@@ -503,10 +505,19 @@ export const startBarberBooking = async (req, res) => {
         success: false,
         message: "Booking not found or doesn't belong to you",
       });
+
     if (error.message === "INVALID_STATE")
-      return res
-        .status(400)
-        .json({ success: false, message: "Booking is not in CONFIRMED state" });
+      return res.status(400).json({
+        success: false,
+        message: "Booking is not in CONFIRMED state",
+      });
+
+    if (error.message === "CUSTOMER_NOT_PRESENT")
+      return res.status(400).json({
+        success: false,
+        message: "Please confirm that the customer is present",
+      });
+
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });

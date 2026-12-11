@@ -118,17 +118,7 @@ const ChatScreen = ({ route, navigation }) => {
 
         loadChat();
     }, [bookingId]);
-    useEffect(() => {
-        navigation.getParent()?.setOptions({
-            tabBarStyle: { display: 'none' },
-        });
 
-        return () => {
-            navigation.getParent()?.setOptions({
-                tabBarStyle: undefined,
-            });
-        };
-    }, [navigation]);
     const handleSendMessage = async () => {
         const text = messageText.trim();
 

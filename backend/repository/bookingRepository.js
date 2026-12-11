@@ -11,6 +11,35 @@ const TERMINAL_BOOKING_STATUSES = [
   "NO_SHOW",
 ];
 
+export const startBooking = async (
+  bookingId,
+  barberUserId,
+  confirmedStatusId,
+  inProgressStatusId,
+) => {
+  return Booking.findOneAndUpdate(
+    {
+      _id: bookingId,
+      barberId: barberUserId,
+      statusId: confirmedStatusId,
+      deletedAt: null,
+    },
+    {
+      $set: {
+        statusId: inProgressStatusId,
+        actualStartTime: new Date(),
+        customerPresent: true,
+        isActive: true,
+      },
+    },
+    {
+      new: true,
+      runValidators: true,
+    },
+  )
+    .populate("statusId", "name type")
+    .lean();
+};
 // Find initial booking status
 export const findBookingStatus = async (name, type) => {
   return Status.findOne({
@@ -312,8 +341,8 @@ export const findBookingCancellationDetails = async (bookingId, customerId) => {
   })
     .select(
       "appointmentCode bookingDate startTime endTime " +
-        "statusId cancelReason totalAmount depositAmount " +
-        "branchId barberId updatedAt",
+      "statusId cancelReason totalAmount depositAmount " +
+      "branchId barberId updatedAt",
     )
     .populate("statusId", "name type description")
     .populate("branchId", "name address")
@@ -469,16 +498,29 @@ export const findUpcomingBookingsByBarber = async (
 ) => {
   const today = new Date(`${todayDateStr}T00:00:00.000Z`);
 
+  const inProgressStatus = await Status.findOne({
+    name: "IN_PROGRESS",
+    type: "BOOKING",
+    deletedAt: null,
+  }).select("_id").lean();
+
   const filter = {
     barberId: barberUserId,
     deletedAt: null,
-    statusId: { $in: statusIds },
     $or: [
-      { bookingDate: { $gt: today } },
       {
-        bookingDate: today,
-        startTime: { $gte: currentTimeStr },
+        statusId: { $in: statusIds },
+        $or: [
+          { bookingDate: { $gt: today } },
+          {
+            bookingDate: today,
+            startTime: { $gte: currentTimeStr },
+          },
+        ],
       },
+      ...(inProgressStatus
+        ? [{ statusId: inProgressStatus._id }]
+        : []),
     ],
   };
 
@@ -511,7 +553,8 @@ export const findCompletedBookingsByBarber = async (
   const completedStatus = await Status.findOne({
     name: "COMPLETED",
     type: "BOOKING",
-  });
+    deletedAt: null,
+  }).lean();
 
   if (!completedStatus) {
     return {
@@ -532,6 +575,8 @@ export const findCompletedBookingsByBarber = async (
   const [bookings, total] = await Promise.all([
     Booking.find(filter)
       .populate("customerId", "name profilePhoto")
+      .populate("statusId", "name type")
+      .populate("branchId", "name address")
       .sort({ bookingDate: -1, startTime: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
