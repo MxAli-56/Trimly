@@ -3,6 +3,7 @@ import * as barberProfileRepository from "../../repository/barberProfileReposito
 import * as serviceRepository from "../../repository/serviceRepository.js";
 import * as barberScheduleRepository from "../../repository/barberScheduleRepository.js";
 import * as bookingRepository from "../../repository/bookingRepository.js";
+import * as barberBreakRepository from "../../repository/barberBreakRepository.js";
 
 const BUFFER_MINUTES = 15;
 const SLOT_INTERVAL_MINUTES = 15;
@@ -249,6 +250,11 @@ export const getBarberAvailability = async (barberId, query = {}) => {
     dateEnd,
   );
 
+  const rawBreaks = await barberBreakRepository.findBreaksByDate(
+    barber._id,
+    date,
+  );
+
   const nowDate = new Date();
   const activeBookings = rawBookings.filter((b) =>
     isBookingBlocking(b, nowDate),
@@ -299,6 +305,15 @@ export const getBarberAvailability = async (barberId, query = {}) => {
     if (hasConflict) {
       continue;
     }
+
+    // NEW: Check against Dynamic Breaks
+  const hasBreakConflict = rawBreaks.some((brk) => {
+    const brkStart = toMinutes(brk.startTime);
+    const brkEnd = toMinutes(brk.endTime);
+    return start < brkEnd && blockedEnd > brkStart;
+  });
+
+  if (hasBreakConflict) continue; // Skip slot if it falls during break
 
     availableSlots.push({
       startTime: toTime(start),
