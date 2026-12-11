@@ -143,7 +143,6 @@ export const requestBookingWithTimer = async (customerId, payload) => {
   let booking;
   try {
     booking = await bookingRepository.createPendingBooking({
-      appointmentCode: `TRM-${Math.random().toString(36).substring(2, 14).toUpperCase()}`,
       customerId,
       barberId: barber.userId,
       branchId: barber.currentBranchId,
@@ -182,7 +181,6 @@ export const requestBookingWithTimer = async (customerId, payload) => {
       .to(`barber:${String(booking.barberId)}`)
       .emit("booking:new-request", {
         bookingId: String(booking._id),
-        appointmentCode: booking.appointmentCode,
         customer: {
           id: String(customerId),
           name: notificationBooking?.customerId?.name || "Customer",
@@ -209,7 +207,6 @@ export const requestBookingWithTimer = async (customerId, payload) => {
 
   return {
     bookingId: booking._id,
-    appointmentCode: booking.appointmentCode,
     customerId,
     barberId: barber.userId,
     branchId: barber.currentBranchId,
