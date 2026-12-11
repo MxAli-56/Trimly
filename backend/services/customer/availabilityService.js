@@ -281,6 +281,13 @@ export const getBarberAvailability = async (barberId, query = {}) => {
     }
   }
 
+  for (const brk of rawBreaks) {
+    const breakEnd = toMinutes(brk.endTime);
+    if (breakEnd >= workStart && breakEnd + totalBlockedDuration <= workEnd) {
+      candidateStarts.add(breakEnd);
+    }
+  }
+
   const sortedStarts = Array.from(candidateStarts).sort((a, b) => a - b);
   const availableSlots = [];
 

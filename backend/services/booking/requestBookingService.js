@@ -2,6 +2,7 @@
 import * as bookingRepository from "../../repository/bookingRepository.js";
 import * as barberProfileRepository from "../../repository/barberProfileRepository.js";
 import * as serviceRepository from "../../repository/serviceRepository.js";
+import * as barberBreakRepository from "../../repository/barberBreakRepository.js";
 import Status from "../../model/statusModel.js";
 import mongoose from "mongoose";
 import { getIO } from "../../config/socket.js";
@@ -83,6 +84,28 @@ export const requestBookingWithTimer = async (customerId, payload) => {
 
   const bookingDate = new Date(`${date}T00:00:00.000Z`);
   const bookingDateEnd = new Date(bookingDate.getTime() + 24 * 60 * 60 * 1000);
+
+  // Pehle se calculate shuda values
+  const bookingStartMin = startHour * 60 + startMin;
+  const bookingEndMin = endTotalMin;
+
+  const dayBreaks = await barberBreakRepository.findBreaksByDate(
+    barber._id,
+    date,
+  );
+
+  const isDuringBreak = dayBreaks.some((brk) => {
+    const [bStartH, bStartM] = brk.startTime.split(":").map(Number);
+    const [bEndH, bEndM] = brk.endTime.split(":").map(Number);
+    const breakStartMin = bStartH * 60 + bStartM;
+    const breakEndMin = bEndH * 60 + bEndM;
+
+    return bookingStartMin < breakEndMin && bookingEndMin > breakStartMin;
+  });
+
+  if (isDuringBreak) {
+    throw new Error("BARBER_ON_BREAK");
+  }
 
   const conflicts = await bookingRepository.findOverlappingBookings({
     barberUserId: barber.userId,

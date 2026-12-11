@@ -86,6 +86,17 @@ export const createCustomerBooking = async (req, res) => {
       });
     }
 
+    if (error.message === "BARBER_ON_BREAK") {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: "BARBER_ON_BREAK",
+          message:
+            "Barber is currently on a scheduled break. Please choose another time.",
+        },
+      });
+    }
+
     if (error.message === "BARBER_UNAVAILABLE_ON_DATE") {
       return res.status(400).json({
         success: false,
