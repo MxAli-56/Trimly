@@ -32,6 +32,11 @@ const barberProfileSchema = new mongoose.Schema(
     specialties: [{ type: String, trim: true }],
 
     isAvailable: { type: Boolean, default: false },
+    dailyBreakMinutes: {
+      type: Number,
+      default: 60,
+      min: [15, "Minimum daily break budget is 15 mins"],
+    },
     unavailableFrom: { type: Date, default: null },
     unavailableTo: { type: Date, default: null },
     unavailabilityReason: { type: String, default: null, trim: true },
