@@ -3,19 +3,24 @@ import React, { useEffect } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { getBarberSocket } from '../services/barberSocket';
+import useNotificationStore from '../store/useNotificationStore';
 
 import LoginScreen from '../screens/Auth/LoginScreen';
 import SplashScreen from '../screens/Auth/SplashScreen';
 import RegistrationScreen from '../screens/Auth/RegistrationScreen';
-
-import CustomerTabNavigator from './CustomerTabNavigator';
-import OwnerProfileScreen from '../screens/Owner/OwnerProfileScreen';
 import VerificationScreen from '../screens/Auth/VerificationScreen';
 
-import useAuthStore from '../store/useAuthStore';
+import CustomerTabNavigator from './CustomerTabNavigator';
 import BarberTabNavigator from './BarberTabNavigator';
+import OwnerTabNavigator from './OwnerTabNavigator';
+
+import useAuthStore from '../store/useAuthStore';
+import PaymentScreen from '../screens/Customer/Bookings/PaymentScreen';
+import BookingConfirmationScreen from '../screens/Customer/Bookings/BookingConfirmationScreen';
 
 const Stack = createNativeStackNavigator();
+
 
 const RootNavigator = () => {
   const {
@@ -29,6 +34,35 @@ const RootNavigator = () => {
     restoreSession();
   }, [restoreSession]);
 
+  // Listen for real-time notifications
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const socket = getBarberSocket();
+
+    if (!socket) {
+      console.log('Notification socket not available.');
+      return;
+    }
+
+    const handleNewNotification = (response) => {
+      if (!response?.success || !response?.data) return;
+
+      useNotificationStore
+        .getState()
+        .addNotification(response.data);
+
+      console.log('New notification received:', response.data);
+    };
+
+    socket.on('new_notification', handleNewNotification);
+
+    return () => {
+      socket.off('new_notification', handleNewNotification);
+    };
+  }, [isAuthenticated]);
+
+  // Conditional rendering comes AFTER all hooks
   if (isInitializing) {
     return (
       <View style={styles.loadingContainer}>
@@ -60,31 +94,24 @@ const RootNavigator = () => {
             <Stack.Screen name="Registration" component={RegistrationScreen} />
             <Stack.Screen name="Verification" component={VerificationScreen} />
             <Stack.Screen name="Login" component={LoginScreen} />
-
-            {/* Password recovery screens will be added next */}
           </>
         ) : (
           <>
+            <Stack.Screen name="Customer" component={CustomerTabNavigator} />
+            <Stack.Screen name="Payment" component={PaymentScreen} />
             <Stack.Screen
-              name="Customer"
-              component={CustomerTabNavigator}
+              name="BookingConfirmation"
+              component={BookingConfirmationScreen}
             />
-
-            <Stack.Screen
-              name="Barber"
-              component={BarberTabNavigator}
-            />
-
-            <Stack.Screen
-              name="Owner"
-              component={OwnerProfileScreen}
-            />
+            <Stack.Screen name="Barber" component={BarberTabNavigator} />
+            <Stack.Screen name="Owner" component={OwnerTabNavigator} />
           </>
         )}
       </Stack.Navigator>
     </NavigationContainer>
   );
 };
+
 
 const styles = StyleSheet.create({
   loadingContainer: {
