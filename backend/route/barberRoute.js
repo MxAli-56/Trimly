@@ -12,6 +12,7 @@ import {
   GetCompletedBookings,
   RequestScheduleUpdate,
   GetScheduleRequests,
+  TakeBreak,
 } from "../controller/barberController.js";
 
 import authenticate from "../middleware/Auth.js";
@@ -25,6 +26,7 @@ import { addLeaveSchema } from "../validation/barber/leaveValidation.js";
 import { timelineQuerySchema, paginationQuerySchema } from "../validation/barber/queryValidation.js";
 import { leaveIdParamSchema } from "../validation/barber/paramsValidation.js";
 import { updateProfileSchema } from "../validation/barber/profileValidation.js";
+import { takeBreakSchema } from "../validation/barber/breakValidation.js";
 import { createScheduleRequestSchema } from "../validation/schedule/scheduleRequestValidation.js";
 import { getBarberBookingRequestDetails } from "../controller/bookingController.js";
 
@@ -65,5 +67,8 @@ router.get("/dashboard/timeline", validateQuery(timelineQuerySchema), GetDailyTi
 router.get("/appointments/today", GetTodayAppointments);
 router.get("/bookings/upcoming", validateQuery(paginationQuerySchema), GetUpcomingBookings);
 router.get("/bookings/completed", validateQuery(paginationQuerySchema), GetCompletedBookings);
+
+// Barber Break
+router.post("/break", validateBody(takeBreakSchema), TakeBreak);
 
 export default router;

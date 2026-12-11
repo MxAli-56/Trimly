@@ -3,6 +3,7 @@ import * as barberAvailabilityService from "../services/barber/barberAvailabilit
 import * as barberDashboardService from "../services/barber/barberDashboardService.js";
 import * as barberProfileService from "../services/barber/barberProfileService.js";
 import * as scheduleRequestService from "../services/barber/barberScheduleRequestService.js";
+import * as barberBreakService from "../services/barber/barberBreakService.js";
 
 export const GetSchedule = async (req, res) => {
   try {
@@ -197,12 +198,10 @@ export const GetTodayAppointments = async (req, res) => {
       data: result,
     });
   } catch (error) {
-    return res
-      .status(500)
-      .json({
-        success: false,
-        error: { code: "SERVER_ERROR", message: "Internal server error" },
-      });
+    return res.status(500).json({
+      success: false,
+      error: { code: "SERVER_ERROR", message: "Internal server error" },
+    });
   }
 };
 
@@ -243,13 +242,11 @@ export const RequestScheduleUpdate = async (req, res) => {
       req.user.id,
       req.body.schedule,
     );
-    return res
-      .status(201)
-      .json({
-        success: true,
-        message: "Request submitted for owner approval",
-        data: request,
-      });
+    return res.status(201).json({
+      success: true,
+      message: "Request submitted for owner approval",
+      data: request,
+    });
   } catch (error) {
     console.error("========== SCHEDULE REQUEST ERROR ==========");
     console.error(error);
@@ -278,6 +275,34 @@ export const GetScheduleRequests = async (req, res) => {
     );
     return res.status(200).json({ success: true, data: requests });
   } catch (error) {
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+};
+
+export const TakeBreak = async (req, res) => {
+  try {
+    const result = await barberBreakService.takeBreak(req.user.id, req.body);
+    return res
+      .status(201)
+      .json({ success: true, message: result.message, data: result });
+  } catch (error) {
+    if (error.message === "PROFILE_NOT_FOUND")
+      return res
+        .status(404)
+        .json({ success: false, message: "Profile not found" });
+    if (error.message === "BREAK_LIMIT_EXCEEDED")
+      return res
+        .status(400)
+        .json({ success: false, message: "Daily break limit exceeded" });
+    if (error.message === "ACTIVE_BOOKING_EXISTS")
+      return res
+        .status(400)
+        .json({
+          success: false,
+          message: "Cannot take break during active booking",
+        });
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
