@@ -4,6 +4,7 @@ import * as barberProfileRepository from "../../repository/barberProfileReposito
 import * as barberScheduleRepository from "../../repository/barberScheduleRepository.js";
 import * as barberLeaveRepository from "../../repository/barberLeaveRepository.js";
 import * as bookingRepository from "../../repository/bookingRepository.js";
+import * as barberBreakRepository from "../../repository/barberBreakRepository.js";
 import { calculateCustomerRiskScore } from "../customer/riskStoreService.js";
 
 export const getBarberDailyTimeline = async (barberUserId, dateString) => {
@@ -11,7 +12,6 @@ export const getBarberDailyTimeline = async (barberUserId, dateString) => {
     await barberProfileRepository.findProfileByUserId(barberUserId);
   if (!profile) throw new Error("PROFILE_NOT_FOUND");
 
-  // 1. Owner unavailability check (Gemini's logic - Perfect)
   if (profile.unavailableFrom && profile.unavailableTo) {
     const fromStr = new Date(profile.unavailableFrom)
       .toISOString()
@@ -56,6 +56,11 @@ export const getBarberDailyTimeline = async (barberUserId, dateString) => {
   const leaves = await barberLeaveRepository.findLeavesByProfileId(profile._id);
   const dayLeaves = leaves.filter(
     (l) => new Date(l.leaveDate).toISOString().split("T")[0] === dateString,
+  );
+
+  const breaks = await barberBreakRepository.findBreaksByDate(
+    profile._id,
+    dateString,
   );
 
   const bookings = await bookingRepository.findActiveBookingsForDay(
@@ -106,6 +111,16 @@ export const getBarberDailyTimeline = async (barberUserId, dateString) => {
       render: () => ({
         time: formatTime(parseTime(l.startTime)),
         status: "ON_LEAVE",
+      }),
+    })),
+    ...breaks.map((brk) => ({
+      start: parseTime(brk.startTime),
+      end: parseTime(brk.endTime),
+      render: () => ({
+        time: formatTime(parseTime(brk.startTime)),
+        status: "ON_BREAK",
+        reason: brk.reason,
+        endTime: brk.endTime,
       }),
     })),
   ];
