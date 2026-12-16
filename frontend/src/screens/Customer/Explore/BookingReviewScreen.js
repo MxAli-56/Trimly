@@ -1,4 +1,5 @@
 
+import QueueStatus from './QueueStatus';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +15,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 import Colors from '../../../constants/Colors';
+import { statusOf } from '../../../m5/contract';
 import bookingService from '../../../services/bookingService';
 import useAuthStore from '../../../store/useAuthStore';
 import formatDuration from '../../../utils/formatDuration';
@@ -34,8 +36,10 @@ const BookingReviewScreen = ({ navigation, route }) => {
     Array.isArray(initialServices) ? initialServices : []
   );
 
+  const sending = React.useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successModalVisible, setSuccessModalVisible] = useState(false);
+  const [queue, setQueue] = useState(null);
   const [bookingConfirmation, setBookingConfirmation] = useState(null);
 
   const totalAmount = useMemo(
@@ -123,7 +127,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
   };
 
   const handleConfirmBooking = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || sending.current) return;
 
     if (!token) {
       Alert.alert(
@@ -168,6 +172,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
     };
 
     try {
+      sending.current = true;
       setIsSubmitting(true);
 
       const response = await bookingService.createBooking(
@@ -180,6 +185,10 @@ const BookingReviewScreen = ({ navigation, route }) => {
       const queueResult = response?.data;
 
       if (queueResult?.queued) {
+        if (queueResult.queueId) {
+          setQueue(queueResult);
+          return;
+        }
         Alert.alert(
           'Added to queue',
           queueResult.message ||
@@ -195,14 +204,16 @@ const BookingReviewScreen = ({ navigation, route }) => {
         response?.booking ||
         response;
 
+      if (!booking?.bookingId && !booking?._id) {
+        Alert.alert('Check your bookings', 'The server did not return a booking ID. Check your appointments before trying again.',
+          [{ text: 'View bookings', onPress: navigateToBookings }]);
+        return;
+      }
       setBookingConfirmation({
         appointmentCode:
-          booking?.appointmentCode || 'Not available',
+          booking?.appointmentCode || 'Available after confirmation',
 
-        status:
-          booking?.status ||
-          booking?.statusId?.name ||
-          'PENDING',
+        status: statusOf(booking),
       });
 
       setSuccessModalVisible(true);
@@ -210,18 +221,23 @@ const BookingReviewScreen = ({ navigation, route }) => {
       const statusCode = error.response?.status;
 
       const message =
-        error.response?.data?.message ||
+        error.response?.data?.error?.message || error.response?.data?.message ||
         'Unable to submit your booking. Please try again.';
 
-      if (statusCode === 409) {
+      if (!error.response || statusCode >= 500) {
+        Alert.alert('Booking status uncertain', 'Check your bookings before submitting another request.',
+          [{ text: 'View bookings', onPress: navigateToBookings }]);
+      } else if (statusCode === 409) {
         Alert.alert(
           'Time slot unavailable',
-          'This appointment slot is no longer available. Please go back and choose another time.'
+          message,
+          [{ text: 'Refresh available times', onPress: () => navigation.goBack() }]
         );
       } else {
         Alert.alert('Booking failed', message);
       }
     } finally {
+      sending.current = false;
       setIsSubmitting(false);
     }
   };
@@ -474,8 +490,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
 
           <Text style={styles.noteText}>
             Your booking will remain pending until the barber
-            accepts your request. You will receive an appointment
-            code after successful submission.
+            accepts your request. Your appointment code becomes available after confirmation.
           </Text>
         </View>
       </ScrollView>
@@ -524,6 +539,10 @@ const BookingReviewScreen = ({ navigation, route }) => {
         </Pressable>
       </View>
 
+      {queue && <QueueStatus token={token} entry={queue} close={() => {
+        setQueue(null);
+        navigateToBookings();
+      }} />}
       {/* Booking success modal */}
       <Modal
         visible={successModalVisible}

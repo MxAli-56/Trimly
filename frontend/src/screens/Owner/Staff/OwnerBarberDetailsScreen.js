@@ -17,6 +17,7 @@ import {
 } from '@react-navigation/native';
 import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
+import AvailabilityTools from './AvailabilityTools';
 import { StaffTools } from './StaffTools';
 import ownerStaffService from '../../../services/ownerStaffService';
 
@@ -351,8 +352,11 @@ const OwnerBarberDetailsScreen = () => {
         <Ionicons name="chevron-forward" size={18} color={Colors.white} />
       </Pressable>
       {!!barber && !error && !loading && (
+        <>
+        <AvailabilityTools id={barberProfileId} token={token} refresh={() => fetchDetails(true)} />
         <StaffTools key={barberProfileId} person={barber} id={barberProfileId}
           refresh={() => fetchDetails(true)} onRemoved={() => navigation.goBack()} />
+        </>
       )}
     </ScrollView>
   );

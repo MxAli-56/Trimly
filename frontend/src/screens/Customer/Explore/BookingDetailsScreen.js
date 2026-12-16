@@ -1,6 +1,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AppState,
   ActivityIndicator,
   Pressable,
   ScrollView,
@@ -10,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import { useIsFocused } from '@react-navigation/native';
 import Colors from '../../../constants/Colors';
 import bookingService from '../../../services/bookingService';
 import useAuthStore from '../../../store/useAuthStore';
@@ -77,8 +79,19 @@ const hasValidServices =
   const selectedBarberId =
     selectedBarber?.barberProfileId || selectedBarber?._id;
 
+  const focused = useIsFocused();
+  const [refresh, setRefresh] = useState(0);
+  const retry = () => setRefresh(value => value + 1);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') retry();
+    });
+    return () => sub.remove();
+  }, []);
+
   // Fetch barbers belonging to the selected salon.
   useEffect(() => {
+    if (!focused) return;
     let active = true;
 
     const fetchBarbers = async () => {
@@ -125,7 +138,7 @@ const hasValidServices =
         if (!active) return;
 
         setBarberError(
-          error.response?.data?.message ||
+          error.response?.data?.error?.message || error.response?.data?.message ||
             'Unable to load barbers. Please try again.'
         );
       } finally {
@@ -140,10 +153,11 @@ const hasValidServices =
     return () => {
       active = false;
     };
-  }, [branchId, token]);
+  }, [branchId, token, focused, refresh]);
 
   // Fetch available dates for the selected barber and services.
   useEffect(() => {
+    if (!focused) return;
     let active = true;
 
     const fetchDates = async () => {
@@ -192,7 +206,7 @@ const hasValidServices =
         if (!active) return;
 
         setDateError(
-          error.response?.data?.message ||
+          error.response?.data?.error?.message || error.response?.data?.message ||
             'Unable to load available dates. Please try again.'
         );
       } finally {
@@ -208,6 +222,7 @@ const hasValidServices =
       active = false;
     };
   }, [
+    focused, refresh, branchId,
     selectedBarberId,
     selectedBarber?.isAvailable,
     hasValidServices,
@@ -217,6 +232,7 @@ const hasValidServices =
 
   // Fetch available time slots for the selected date.
   useEffect(() => {
+    if (!focused) return;
     let active = true;
 
     const fetchSlots = async () => {
@@ -263,7 +279,7 @@ const hasValidServices =
         if (!active) return;
 
         setSlotError(
-          error.response?.data?.message ||
+          error.response?.data?.error?.message || error.response?.data?.message ||
             'Unable to load available time slots. Please try another date.'
         );
       } finally {
@@ -279,6 +295,7 @@ const hasValidServices =
       active = false;
     };
   }, [
+    focused, refresh, branchId,
     selectedBarberId,
     selectedDate,
     selectedBarber?.isAvailable,
@@ -310,7 +327,8 @@ const hasValidServices =
     'Barber';
 
   const handleBarberSelect = (barber) => {
-    if (barber?.isAvailable === false) return;
+    if (barber?.isAvailable === false ||
+      (barber.barberProfileId || barber._id) === selectedBarberId) return;
 
     setSelectedBarber(barber);
     setSelectedDate('');
@@ -322,6 +340,7 @@ const hasValidServices =
   };
 
   const handleDateSelect = (date) => {
+    if (date === selectedDate) return;
     setSelectedDate(date);
     setSelectedSlot(null);
     setAvailableSlots([]);
@@ -361,6 +380,7 @@ const hasValidServices =
     Number(amount || 0).toLocaleString();
 
   const canContinue =
+    !loadingBarbers && !loadingDates && !loadingSlots && !barberError && !dateError && !slotError &&
     hasValidServices &&
     !!selectedBarberId &&
     selectedBarber?.isAvailable !== false &&
@@ -456,7 +476,9 @@ const hasValidServices =
               style={styles.loader}
             />
           ) : barberError ? (
-            <Text style={styles.emptyText}>{barberError}</Text>
+            <Pressable accessibilityRole="button" onPress={retry}>
+              <Text style={styles.emptyText}>{barberError} · Tap to retry</Text>
+            </Pressable>
           ) : barbers.length === 0 ? (
             <Text style={styles.emptyText}>
               No barbers were found at this salon.
@@ -582,7 +604,9 @@ const hasValidServices =
               style={styles.loader}
             />
           ) : dateError ? (
-            <Text style={styles.emptyText}>{dateError}</Text>
+            <Pressable accessibilityRole="button" onPress={retry}>
+              <Text style={styles.emptyText}>{dateError} · Tap to retry</Text>
+            </Pressable>
           ) : availableDates.length === 0 ? (
             <Text style={styles.emptyText}>
               No available dates found for this barber and service
@@ -667,7 +691,9 @@ const hasValidServices =
               style={styles.loader}
             />
           ) : slotError ? (
-            <Text style={styles.emptyText}>{slotError}</Text>
+            <Pressable accessibilityRole="button" onPress={retry}>
+              <Text style={styles.emptyText}>{slotError} · Tap to retry</Text>
+            </Pressable>
           ) : availableSlots.length === 0 ? (
             <Text style={styles.emptyText}>
               No available time slots for this date.
