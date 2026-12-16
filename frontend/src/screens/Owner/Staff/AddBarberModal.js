@@ -30,13 +30,18 @@ const AddBarberModal = () => {
 
     const cleanedPhone = phoneNumber.trim().replace(/\s+/g, '');
 
-    if (!/^\+?[0-9]{11,13}$/.test(cleanedPhone)) {
-      setError('Enter a valid phone number with 11–13 digits.');
+    if (!/^(03[0-9]{9}|\+923[0-9]{9})$/.test(cleanedPhone)) {
+      setError('Enter a valid number: 03XXXXXXXXX or +923XXXXXXXXX.');
       return;
     }
 
+    // Backend expects exactly 11 local digits, as a string.
+    const localPhone = cleanedPhone.startsWith('+92')
+      ? `0${cleanedPhone.slice(3)}`
+      : cleanedPhone;
+
     const result = await addBarber({
-      phoneNumber: cleanedPhone,
+      phoneNumber: localPhone,
     });
 
     if (!result.success) {

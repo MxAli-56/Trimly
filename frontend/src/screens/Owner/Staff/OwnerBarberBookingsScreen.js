@@ -213,7 +213,7 @@ const getStatusColor = (value) => {
             size={16}
             color={Colors.textMuted}
           />
-          <Text style={styles.detailText}>{formatDate(item.date)}</Text>
+          <Text style={styles.detailText}>{formatDate(item.bookingDate ?? item.date)}</Text>
         </View>
 
         {(item.startTime || item.time) && (
