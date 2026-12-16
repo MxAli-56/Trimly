@@ -1,5 +1,6 @@
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 
 import useAuthStore from '../../../store/useAuthStore';
 import ownerStaffService from '../../../services/ownerStaffService';
@@ -10,7 +11,8 @@ const getErrorMessage = (error) =>
   error?.message ||
   'Something went wrong. Please try again.';
 
-const useOwnerStaff = () => {
+const useOwnerStaff = (listEnabled = false, search = '') => {
+  const sequence = useRef(0);
   const token = useAuthStore((state) => state.token);
 
   const [barbers, setBarbers] = useState([]);
@@ -26,6 +28,7 @@ const useOwnerStaff = () => {
 
   const fetchBarbers = useCallback(
     async (pageNumber = 1, isRefresh = false) => {
+      const current = ++sequence.current;
       if (!token) {
         setError('Authentication required.');
         setLoading(false);
@@ -45,7 +48,9 @@ const useOwnerStaff = () => {
         const response = await ownerStaffService.getBarbers(token, {
           page: pageNumber,
           limit,
+          ...(search.trim() && { search: search.trim() }),
         });
+        if (current !== sequence.current) return;
 
         const result = response?.data;
 
@@ -54,18 +59,25 @@ const useOwnerStaff = () => {
         setTotal(result?.total || 0);
         setTotalPages(result?.totalPages || 1);
       } catch (err) {
-        setError(getErrorMessage(err));
+        if (current === sequence.current) setError(getErrorMessage(err));
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (current === sequence.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [token, limit]
+    [token, limit, search]
   );
 
-  useEffect(() => {
-    fetchBarbers(1);
-  }, [fetchBarbers]);
+  useFocusEffect(useCallback(() => {
+    if (!listEnabled) return;
+    const timer = setTimeout(() => fetchBarbers(1), search ? 300 : 0);
+    return () => {
+      clearTimeout(timer);
+      sequence.current++;
+    };
+  }, [fetchBarbers, listEnabled, search]));
 
   const refreshBarbers = useCallback(() => {
     return fetchBarbers(page, true);
@@ -90,7 +102,6 @@ const useOwnerStaff = () => {
 
         const response = await ownerStaffService.addBarber(token, payload);
 
-        await fetchBarbers(1, true);
 
         return {
           success: true,
@@ -106,7 +117,7 @@ const useOwnerStaff = () => {
         setActionLoading(false);
       }
     },
-    [token, fetchBarbers]
+    [token]
   );
 
   const removeBarber = useCallback(
@@ -163,14 +174,15 @@ const useOwnerStaff = () => {
   );
 
   const setBarberSchedule = useCallback(
-    async (barberProfileId, payload) => {
+    async (barberProfileId, payload, existing = false) => {
       try {
         setActionLoading(true);
 
         const response = await ownerStaffService.setBarberSchedule(
           token,
           barberProfileId,
-          payload
+          payload,
+          existing
         );
 
         return {

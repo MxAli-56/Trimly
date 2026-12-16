@@ -111,6 +111,7 @@ const OwnerBarberBookingsScreen = ({ navigation }) => {
     if (Number.isNaN(parsedDate.getTime())) return 'Date unavailable';
 
     return parsedDate.toLocaleDateString('en-GB', {
+      timeZone: 'Asia/Karachi',
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -167,7 +168,7 @@ const getStatusColor = (value) => {
           .join(', ')
       : item.service?.name || 'Service details unavailable';
 
-   const bookingStatus = getStatusName(item.status);
+    const bookingStatus = getStatusName(item.status ?? item.statusId);
 
     return (
       <View style={styles.bookingCard}>

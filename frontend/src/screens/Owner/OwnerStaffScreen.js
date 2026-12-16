@@ -14,10 +14,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
 import Colors from '../../constants/Colors';
+import { StaffTools } from './Staff/StaffTools';
 import useOwnerStaff from '../Owner/Staff/useOwnerStaff';
 
 const OwnerStaffScreen = () => {
   const navigation = useNavigation();
+  const [search, setSearch] = useState('');
 
   const {
     barbers,
@@ -29,21 +31,7 @@ const OwnerStaffScreen = () => {
     totalPages,
     refreshBarbers,
     goToPage,
-  } = useOwnerStaff();
-
-  const [search, setSearch] = useState('');
-
-  const filteredBarbers = barbers.filter((barber) => {
-    const query = search.trim().toLowerCase();
-
-    if (!query) return true;
-
-    return (
-      barber.name?.toLowerCase().includes(query) ||
-      barber.phone?.toLowerCase().includes(query) ||
-      barber.email?.toLowerCase().includes(query)
-    );
-  });
+  } = useOwnerStaff(true, search);
 
   const renderBarber = ({ item }) => (
     <Pressable
@@ -130,6 +118,7 @@ const OwnerStaffScreen = () => {
         </Pressable>
       </View>
 
+      <StaffTools refresh={refreshBarbers} />
       <View style={styles.summaryCard}>
         <View style={styles.summaryIcon}>
           <Ionicons name="people-outline" size={22} color={Colors.secondary} />
@@ -165,12 +154,12 @@ const OwnerStaffScreen = () => {
 
   return (
     <View style={styles.container}>
-      {loading && !refreshing ? (
+      {loading && !refreshing && !search ? (
         <View style={styles.centerState}>
           <ActivityIndicator size="large" color={Colors.secondary} />
           <Text style={styles.stateText}>Loading your team...</Text>
         </View>
-      ) : error && barbers.length === 0 ? (
+      ) : error && barbers.length === 0 && !search ? (
         <View style={styles.centerState}>
           <Ionicons name="alert-circle-outline" size={38} color={Colors.error} />
           <Text style={styles.errorText}>{error}</Text>
@@ -180,10 +169,11 @@ const OwnerStaffScreen = () => {
         </View>
       ) : (
         <FlatList
-          data={filteredBarbers}
+          keyboardShouldPersistTaps="handled"
+          data={loading || error ? [] : barbers}
           keyExtractor={(item) => item._id}
           renderItem={renderBarber}
-          ListHeaderComponent={renderHeader}
+          ListHeaderComponent={renderHeader()}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -193,8 +183,11 @@ const OwnerStaffScreen = () => {
               tintColor={Colors.secondary}
             />
           }
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
+          ListEmptyComponent={loading ? <ActivityIndicator color={Colors.secondary} /> : error ? (
+            <Pressable style={styles.emptyState} onPress={refreshBarbers}>
+              <Text style={styles.errorText}>{error} · Tap to retry</Text>
+            </Pressable>
+          ) : <View style={styles.emptyState}>
               <Ionicons name="people-outline" size={42} color={Colors.textMuted} />
               <Text style={styles.emptyTitle}>
                 {search ? 'No matching barbers' : 'No barbers yet'}
@@ -207,7 +200,7 @@ const OwnerStaffScreen = () => {
             </View>
           }
           ListFooterComponent={
-            totalPages > 1 && !search ? (
+            totalPages > 1 ? (
               <View style={styles.pagination}>
                 <Pressable
                   disabled={page <= 1}

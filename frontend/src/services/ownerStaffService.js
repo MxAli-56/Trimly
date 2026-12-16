@@ -59,8 +59,9 @@ const ownerStaffService = {
     return response.data;
   },
 
-  setBarberSchedule: async (token, barberProfileId, payload) => {
-    const response = await api.post(
+  setBarberSchedule: async (token, barberProfileId, payload, existing = false) => {
+    const method = existing ? 'put' : 'post';
+    const response = await api[method](
       `/api/owner/barbers/${barberProfileId}/schedule`,
       payload,
       authConfig(token)

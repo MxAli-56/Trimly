@@ -17,6 +17,7 @@ import {
 } from '@react-navigation/native';
 import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
+import { StaffTools } from './StaffTools';
 import ownerStaffService from '../../../services/ownerStaffService';
 
 const formatDay = (day) => {
@@ -349,6 +350,10 @@ const OwnerBarberDetailsScreen = () => {
         <Text style={styles.bookingsButtonText}>View Barber Bookings</Text>
         <Ionicons name="chevron-forward" size={18} color={Colors.white} />
       </Pressable>
+      {!!barber && !error && !loading && (
+        <StaffTools key={barberProfileId} person={barber} id={barberProfileId}
+          refresh={() => fetchDetails(true)} onRemoved={() => navigation.goBack()} />
+      )}
     </ScrollView>
   );
 };

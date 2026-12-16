@@ -46,6 +46,7 @@ const BarberScheduleModal = ({ navigation }) => {
     actionLoading,
   } = useOwnerStaff();
 
+  const [existing, setExisting] = useState(false);
   const [schedule, setSchedule] = useState(createEmptySchedule);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -66,9 +67,12 @@ const BarberScheduleModal = ({ navigation }) => {
       setLoadError('');
 
       const response = await getBarberSchedule(barberProfileId);
+      if (!response?.success) throw new Error(response?.message || 'Unable to read schedule.');
       const existingSchedule = response?.data?.schedule || response?.data;
 
-      if (Array.isArray(existingSchedule) && existingSchedule.length > 0) {
+      if (!Array.isArray(existingSchedule)) throw new Error('Unable to verify the current schedule.');
+      setExisting(existingSchedule.length > 0);
+      if (existingSchedule.length > 0) {
         const mappedSchedule = createEmptySchedule().map((defaultDay) => {
           const savedDay = existingSchedule.find(
             (item) => item.dayOfWeek === defaultDay.dayOfWeek
@@ -81,7 +85,7 @@ const BarberScheduleModal = ({ navigation }) => {
                 breakStart: savedDay.breakStart || '',
                 breakEnd: savedDay.breakEnd || '',
               }
-            : defaultDay;
+            : { ...defaultDay, isWorkingDay: false };
         });
 
         setSchedule(mappedSchedule);
@@ -90,7 +94,7 @@ const BarberScheduleModal = ({ navigation }) => {
       setLoadError(
         error.response?.data?.error?.message ||
           error.response?.data?.message ||
-          'Could not load the barber schedule.'
+          error.message || 'Could not load the barber schedule.'
       );
     } finally {
       setLoading(false);
@@ -150,6 +154,7 @@ const BarberScheduleModal = ({ navigation }) => {
   };
 
   const handleSave = async () => {
+    if (loading || loadError || actionLoading) return;
     const validationError = validateSchedule();
 
     if (validationError) {
@@ -169,15 +174,17 @@ const BarberScheduleModal = ({ navigation }) => {
         })),
       };
 
-      const response = await setBarberSchedule(barberProfileId, payload);
+      const response = await setBarberSchedule(barberProfileId, payload, existing);
 
       if (!response?.success) {
         throw new Error(response?.message || 'Could not save schedule.');
       }
 
       Alert.alert(
-        'Schedule updated',
-        response.message || 'Barber schedule saved successfully.',
+        existing ? 'Schedule change requested' : 'Schedule saved',
+        response.data?.effectiveDate
+          ? 'Effective ' + String(response.data.effectiveDate).slice(0, 10)
+          : response.data?.message || response.message,
         [{ text: 'Done', onPress: () => navigation.goBack() }]
       );
     } catch (error) {
@@ -306,7 +313,7 @@ const BarberScheduleModal = ({ navigation }) => {
         <Pressable
           style={[
             styles.saveButton,
-            actionLoading && styles.disabledButton,
+            (actionLoading || !!loadError) && styles.disabledButton,
           ]}
           onPress={handleSave}
           disabled={actionLoading || !!loadError}
