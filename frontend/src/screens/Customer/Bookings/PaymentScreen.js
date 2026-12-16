@@ -6,6 +6,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 
 import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
+import { statusOf, messageOf } from '../../../m5/contract';
 import bookingService from '../../../services/bookingService';
 
 const ERROR = '#B33A3A';
@@ -58,6 +59,8 @@ const PaymentScreen = () => {
   const [expiry, setExpiry] = useState('');
   const [cvv, setCvv] = useState('');
   const [errors, setErrors] = useState({});
+  const lock = React.useRef(false);
+  const [uncertain, setUncertain] = useState(false);
   const [paying, setPaying] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(null);
 
@@ -110,7 +113,8 @@ const PaymentScreen = () => {
       return;
     }
 
-    const status = String(booking.status || booking.statusId?.name || '').toUpperCase();
+    if (lock.current || uncertain) return;
+    const status = statusOf(booking);
     if (status !== 'PENDING_CUSTOMER') {
       Alert.alert('Payment Unavailable', 'Your booking is not waiting for payment. Please refresh your bookings.');
       return;
@@ -121,11 +125,14 @@ const PaymentScreen = () => {
     }
     if (!validate()) return;
 
+    lock.current = true;
     setPaying(true);
     try {
       const response = await bookingService.payForBooking(bookingId, token);
-      if (!response?.success) throw new Error(response?.message || 'Payment failed.');
-
+      if (response?.success !== true || response.data?.bookingId !== bookingId ||
+          statusOf(response.data) !== 'CONFIRMED') {
+        throw new Error('Check payment status in My Bookings.');
+      }
       const appointmentCode = response?.data?.appointmentCode;
 
       // Do not retain demo card details.
@@ -136,8 +143,13 @@ const PaymentScreen = () => {
 
       navigation.replace('BookingConfirmation', { bookingId, appointmentCode, booking });
     } catch (error) {
-      Alert.alert('Payment Failed', error.response?.data?.message || error.message || 'Unable to complete payment. Please try again.');
+      if (!error.response || error.response.status >= 500 || error.response.status === 409) {
+        setUncertain(true);
+        Alert.alert('Check payment status', 'Refresh My Bookings before attempting another payment.',
+          [{text:'View bookings', onPress:() => navigation.goBack()}], {cancelable:false});
+      } else Alert.alert('Payment Failed', messageOf(error));
     } finally {
+      lock.current = false;
       setPaying(false);
     }
   };
@@ -206,9 +218,12 @@ const PaymentScreen = () => {
             <Row label="Date" value={formatDate(booking.date || booking.bookingDate)} />
             <Row label="Time" value={formatTime(booking.startTime) || '-'} />
             <View style={styles.divider} />
-            <Row label="Total" value={money(totalAmount)} />
+            {Number(booking.discountAmount) > 0 && (
+            <Row label="Rewards discount" value={'−' + money(booking.discountAmount)} />
+          )}
+          <Row label="Total" value={money(totalAmount)} />
             <Row label="Remaining at the salon" value={money(totalAmount - depositAmount)} />
-            <Row label="Deposit (30%)" value={money(depositAmount)} bold />
+            <Row label="Deposit" value={money(depositAmount)} bold />
           </View>
 
           {/* Card details */}
@@ -273,7 +288,7 @@ const PaymentScreen = () => {
 
         {/* Pay bar */}
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-          <TouchableOpacity style={[styles.payButton, (paying || paymentExpired) && styles.disabled]} onPress={handlePayment} disabled={paying || paymentExpired} activeOpacity={0.85}>
+          <TouchableOpacity style={[styles.payButton, (paying || uncertain || paymentExpired) && styles.disabled]} onPress={handlePayment} disabled={paying || uncertain || paymentExpired} activeOpacity={0.85}>
             {paying ? (
               <ActivityIndicator color={Colors.accent} />
             ) : (

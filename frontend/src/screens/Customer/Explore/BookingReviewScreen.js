@@ -15,7 +15,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 import Colors from '../../../constants/Colors';
-import { statusOf } from '../../../m5/contract';
+import PointsQuote from './PointsQuote';
+import { statusOf, supports } from '../../../m5/contract';
 import bookingService from '../../../services/bookingService';
 import useAuthStore from '../../../store/useAuthStore';
 import formatDuration from '../../../utils/formatDuration';
@@ -36,6 +37,8 @@ const BookingReviewScreen = ({ navigation, route }) => {
     Array.isArray(initialServices) ? initialServices : []
   );
 
+  const [quote, setQuote] = useState(null);
+  const [quotePending, setQuotePending] = useState(false);
   const sending = React.useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successModalVisible, setSuccessModalVisible] = useState(false);
@@ -97,6 +100,8 @@ const BookingReviewScreen = ({ navigation, route }) => {
   };
 
   const removeService = (serviceId) => {
+    setQuote(null);
+    setQuotePending(false);
     setSelectedServices((current) =>
       current.filter(
         (service) =>
@@ -127,7 +132,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
   };
 
   const handleConfirmBooking = async () => {
-    if (isSubmitting || sending.current) return;
+    if (quotePending || isSubmitting || sending.current) return;
 
     if (!token) {
       Alert.alert(
@@ -164,7 +169,14 @@ const BookingReviewScreen = ({ navigation, route }) => {
       return;
     }
 
+    if (quote && !(Date.parse(quote.expiresAt) > Date.now())) {
+      setQuote(null);
+      setQuotePending(true);
+      Alert.alert('Discount expired', 'Check your discount again before submitting.');
+      return;
+    }
     const bookingData = {
+      ...(quote && {quoteId: quote.quoteId, redeemPoints: quote.pointsToRedeem}),
       barberProfileId,
       serviceIds,
       date: selectedDate,
@@ -211,7 +223,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
       }
       setBookingConfirmation({
         appointmentCode:
-          booking?.appointmentCode || 'Available after confirmation',
+          (statusOf(booking) === 'CONFIRMED' && booking?.appointmentCode) || 'Available after confirmation',
 
         status: statusOf(booking),
       });
@@ -224,7 +236,11 @@ const BookingReviewScreen = ({ navigation, route }) => {
         error.response?.data?.error?.message || error.response?.data?.message ||
         'Unable to submit your booking. Please try again.';
 
-      if (!error.response || statusCode >= 500) {
+      if (['QUOTE_EXPIRED', 'INSUFFICIENT_POINTS'].includes(error.response?.data?.error?.code)) {
+        setQuote(null);
+        setQuotePending(true);
+        Alert.alert('Check your points', message);
+      } else if (!error.response || statusCode >= 500) {
         Alert.alert('Booking status uncertain', 'Check your bookings before submitting another request.',
           [{ text: 'View bookings', onPress: navigateToBookings }]);
       } else if (statusCode === 409) {
@@ -481,6 +497,9 @@ const BookingReviewScreen = ({ navigation, route }) => {
           </View>
         </View>
 
+        {supports('redemption') && <PointsQuote key={serviceIds.join(',')} token={token}
+          selection={{barberProfileId, serviceIds, date:selectedDate, startTime:selectedSlot?.startTime}}
+          quote={quote} onQuote={setQuote} pending={setQuotePending} disabled={isSubmitting} />}
         <View style={styles.note}>
           <Ionicons
             name="information-circle-outline"
@@ -500,7 +519,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
         <View>
           <Text style={styles.bottomLabel}>TOTAL AMOUNT</Text>
           <Text style={styles.bottomPrice}>
-            Rs. {formatAmount(totalAmount)}
+            Rs. {formatAmount(quote?.totalAmount ?? totalAmount)}
           </Text>
         </View>
 
@@ -508,13 +527,13 @@ const BookingReviewScreen = ({ navigation, route }) => {
           style={[
             styles.confirmButton,
             (
-              selectedServices.length === 0 ||
+              selectedServices.length === 0 || quotePending ||
               isSubmitting
             ) && styles.disabledButton,
           ]}
           disabled={
-            selectedServices.length === 0 ||
-            isSubmitting
+            selectedServices.length === 0 || quotePending ||
+              isSubmitting
           }
           onPress={handleConfirmBooking}
         >

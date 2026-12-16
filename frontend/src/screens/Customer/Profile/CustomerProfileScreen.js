@@ -16,6 +16,7 @@ import {
   MaterialCommunityIcons,
 } from '@expo/vector-icons';
 
+import Rewards from './Rewards';
 import useAuthStore from '../../../store/useAuthStore';
 import Colors from '../../../constants/Colors';
 
@@ -107,7 +108,7 @@ const ProfileModal = ({ visible, title, message, onClose, icon }) => (
 
 const CustomerProfileScreen = () => {
   const navigation = useNavigation();
-  const { user, logout } = useAuthStore();
+  const { user, logout, token } = useAuthStore();
 
   const openFavorites = () => {
     navigation.getParent()?.navigate('Explore', {
@@ -127,12 +128,6 @@ const CustomerProfileScreen = () => {
     .join('');
 
   const modalContent = {
-    rewards: {
-      title: 'Trimly Rewards',
-      message:
-        'Your loyalty journey starts here. You will be able to view your earned points and rewards here.',
-      icon: 'gift-outline',
-    },
     saved: {
       title: 'Saved Salons & Barbers',
       message:
@@ -306,15 +301,15 @@ const CustomerProfileScreen = () => {
             </View>
           </View>
 
-          <Text style={styles.rewardsMainText}>A little more</Text>
+          <Text style={styles.rewardsMainText}>Your points</Text>
 
           <Text style={styles.rewardsDescription}>
-            Earn rewards every time you visit your favourite salon.
+            See the points recorded for your visits.
           </Text>
 
           <View style={styles.rewardsBottom}>
             <Text style={styles.rewardsBottomText}>
-              Your loyalty journey starts here.
+              View balance and history
             </Text>
 
             <MaterialCommunityIcons
@@ -480,6 +475,7 @@ const CustomerProfileScreen = () => {
         </View>
       </ScrollView>
 
+      {activeModal === 'rewards' && token && <Rewards token={token} close={closeModal} />}
       {/* Information Modal */}
       <ProfileModal
         visible={!!currentModal}
