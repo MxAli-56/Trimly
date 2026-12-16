@@ -100,12 +100,12 @@ const ownerService = {
     );
   },
 
-  getServices: async (token) => {
+  getServices: async (token, page = 1) => {
     if (!token) throw new Error('Authentication token is missing.');
 
     const response = await api.get(OWNER_ENDPOINTS.getServices, {
       ...getAuthConfig(token),
-      params: { page: 1, limit: 100 },
+      params: { page, limit: 100 },
     });
 
     return response.data;

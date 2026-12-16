@@ -31,7 +31,8 @@ const useOwnerHub = () => {
       setSchedule(result.data || []);
     } catch (error) {
       setScheduleError(
-        error.response?.data?.message ||
+        error.response?.data?.error?.message ||
+          error.response?.data?.message ||
           error.message ||
           'Unable to load today\'s schedule.'
       );
@@ -51,7 +52,8 @@ const useOwnerHub = () => {
       setReviews(result.data || []);
     } catch (error) {
       setReviewsError(
-        error.response?.data?.message ||
+        error.response?.data?.error?.message ||
+          error.response?.data?.message ||
           error.message ||
           'Unable to load reviews.'
       );

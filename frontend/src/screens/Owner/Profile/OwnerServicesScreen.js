@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,18 +22,8 @@ import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
 import ownerService from '../../../services/ownerService';
 
-const categories = ['All', 'Hair', 'Beard', 'Packages'];
-const serviceCategories = categories.slice(1);
-
-const getServiceList = (response) => {
-  const data = response?.data?.data ?? response?.data;
-
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.services)) return data.services;
-  if (Array.isArray(data?.items)) return data.items;
-
-  return [];
-};
+import PriceHistory, { validAmount } from './PriceHistory';
+import { rowsOf, messageOf } from '../../../m5/contract';
 
 const getCategoryName = (category) => {
   if (typeof category === 'string') {
@@ -67,7 +57,12 @@ export default function OwnerServicesScreen() {
   const [serviceName, setServiceName] = useState('');
   const [servicePrice, setServicePrice] = useState('');
   const [serviceDuration, setServiceDuration] = useState('');
-  const [serviceCategory, setServiceCategory] = useState('Hair');
+  const [serviceCategory, setServiceCategory] = useState('');
+  const [serviceCategories, setCategories] = useState([]);
+  const [categoryError, setCategoryError] = useState('');
+  const [history, setHistory] = useState(null);
+  const generation = useRef(0);
+  const categories = ['All', ...new Set(services.map(s => getCategoryName(s.category)))];
 
   const [formErrors, setFormErrors] = useState({});
 
@@ -78,6 +73,7 @@ export default function OwnerServicesScreen() {
   const [updatingPrice, setUpdatingPrice] = useState(false);
 
   const fetchServices = useCallback(async (isRefresh = false) => {
+    const version = ++generation.current;
     if (!token) {
       setLoadError('Your session is unavailable. Please log in again.');
       setLoading(false);
@@ -94,22 +90,50 @@ export default function OwnerServicesScreen() {
     setLoadError('');
 
     try {
-      const response = await ownerService.getServices(token);
-      setServices(getServiceList(response));
+      const [catalog, categoryResult] = await Promise.allSettled([
+        ownerService.getServices(token), ownerService.getCategories(token),
+      ]);
+      if (version !== generation.current) return false;
+      let options = [];
+      try {
+        if (categoryResult.status === 'rejected') throw categoryResult.reason;
+        options = rowsOf(categoryResult.value.data, 'categories').filter(c => c?._id && c.name);
+        setCategoryError(options.length ? '' : 'No categories available. Pull down to refresh.');
+      } catch (err) {
+        setCategoryError(messageOf(err));
+      }
+      setCategories(options);
+      if (catalog.status === 'rejected') throw catalog.reason;
+      const data = catalog.value.data;
+      const items = [...rowsOf(data, 'services')];
+      for (let page = 2; page <= (data.totalPages || 1); page++) {
+        const next = await ownerService.getServices(token, page);
+        if (version !== generation.current) return false;
+        items.push(...rowsOf(next.data, 'services'));
+      }
+      setServices(items);
+      setActiveCategory(previous => items.some(s => getCategoryName(s.category) === previous)
+        ? previous : 'All');
+      return true;
     } catch (error) {
-      setLoadError(
-        error?.response?.data?.message ||
-          error?.message ||
-          'Unable to load services.'
-      );
+      if (version === generation.current) setLoadError(messageOf(error, 'Unable to load services.'));
+      return false;
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (version === generation.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [token]);
 
   useEffect(() => {
+    setServices([]);
+    setCategories([]);
+    setHistory(null);
+    setModalVisible(false);
+    setEditPriceVisible(false);
     fetchServices();
+    return () => { generation.current++; };
   }, [fetchServices]);
 
   const closeModal = () => {
@@ -119,35 +143,33 @@ export default function OwnerServicesScreen() {
     setServiceName('');
     setServicePrice('');
     setServiceDuration('');
-    setServiceCategory('Hair');
+    setServiceCategory('');
     setFormErrors({});
   };
 
   const validateForm = () => {
     const errors = {};
     const name = serviceName.trim();
-    const price = Number(servicePrice);
-    const duration = Number(serviceDuration);
 
     if (!name) {
       errors.name = 'Service name is required.';
-    } else if (name.length < 2 || name.length > 60) {
-      errors.name = 'Name must be between 2 and 60 characters.';
+    } else if (name.length < 3 || name.length > 100) {
+      errors.name = 'Name must be between 3 and 100 characters.';
     }
 
     if (!servicePrice.trim()) {
       errors.price = 'Price is required.';
-    } else if (!Number.isInteger(price) || price <= 0) {
-      errors.price = 'Enter a valid positive whole-number price.';
+    } else if (!validAmount(servicePrice, 50, 50000)) {
+      errors.price = 'Enter a whole price from Rs 50 to Rs 50,000.';
     }
 
     if (!serviceDuration.trim()) {
       errors.duration = 'Duration is required.';
-    } else if (!Number.isInteger(duration) || duration <= 0) {
-      errors.duration = 'Enter a valid duration in minutes.';
+    } else if (!validAmount(serviceDuration, 5, 240)) {
+      errors.duration = 'Enter 5–240 whole minutes.';
     }
 
-    if (!serviceCategories.includes(serviceCategory)) {
+    if (!serviceCategories.some(c => c._id === serviceCategory)) {
       errors.category = 'Select a valid category.';
     }
 
@@ -169,9 +191,9 @@ export default function OwnerServicesScreen() {
       await ownerService.createService(
         {
           name: serviceName.trim(),
-          category: serviceCategory,
+          categoryId: serviceCategory,
           price: Number(servicePrice),
-          duration: Number(serviceDuration),
+          durationMinutes: Number(serviceDuration),
         },
         token
       );
@@ -180,16 +202,19 @@ export default function OwnerServicesScreen() {
       setServiceName('');
       setServicePrice('');
       setServiceDuration('');
-      setServiceCategory('Hair');
+      setServiceCategory('');
       setFormErrors({});
 
-      await fetchServices();
-
+      const reloaded = await fetchServices();
+      if (!reloaded) {
+        Alert.alert('Change saved', 'Refresh the list to see your change. Do not submit it again.');
+        return;
+      }
       Alert.alert('Service added', 'Your service has been added successfully.');
     } catch (error) {
       Alert.alert(
         'Unable to add service',
-        error?.response?.data?.message ||
+        error?.response?.data?.error?.message || error?.response?.data?.message ||
           error?.message ||
           'Something went wrong. Please try again.'
       );
@@ -221,11 +246,15 @@ export default function OwnerServicesScreen() {
 
     const price = Number(editPrice);
 
-    if (!editPrice.trim() || !Number.isInteger(price) || price <= 0) {
-      setEditPriceError('Enter a valid positive whole-number price.');
+    if (!validAmount(editPrice, 50, 50000)) {
+      setEditPriceError('Enter a whole price from Rs 50 to Rs 50,000.');
       return;
     }
 
+    if (price === Number(editingService?.price ?? editingService?.basePrice)) {
+      setEditPriceError('The price has not changed.');
+      return;
+    }
     const serviceId = editingService?._id || editingService?.id;
 
     if (!serviceId) {
@@ -248,12 +277,15 @@ export default function OwnerServicesScreen() {
       setEditingService(null);
       setEditPrice('');
 
-      await fetchServices();
-
+      const reloaded = await fetchServices();
+      if (!reloaded) {
+        Alert.alert('Change saved', 'Refresh the list to see your change. Do not submit it again.');
+        return;
+      }
       Alert.alert('Price updated', 'The service price has been updated.');
     } catch (error) {
       setEditPriceError(
-        error?.response?.data?.message ||
+        error?.response?.data?.error?.message || error?.response?.data?.message ||
           error?.message ||
           'Unable to update the service price.'
       );
@@ -362,6 +394,10 @@ export default function OwnerServicesScreen() {
             <Text style={styles.editPriceButtonText}>Edit price</Text>
           </TouchableOpacity>
         </View>
+        <TouchableOpacity onPress={() => setHistory(service)} disabled={!service._id && !service.id}
+          style={{ paddingVertical: 12, alignSelf: 'flex-end' }}>
+          <Text style={styles.editPriceButtonText}>View price history</Text>
+        </TouchableOpacity>
       </View>
     );
   };
@@ -441,8 +477,12 @@ export default function OwnerServicesScreen() {
           </View>
 
           <TouchableOpacity
-            style={styles.addButton}
-            onPress={() => setModalVisible(true)}
+            style={[styles.addButton, (!serviceCategories.length || loading || refreshing || !!loadError) && { opacity: 0.45 }]}
+            disabled={!serviceCategories.length || loading || refreshing || !!loadError}
+            onPress={() => {
+              setServiceCategory(serviceCategories[0]._id);
+              setModalVisible(true);
+            }}
             activeOpacity={0.8}
           >
             <Ionicons name="add" size={18} color={Colors.white} />
@@ -481,6 +521,7 @@ export default function OwnerServicesScreen() {
           })}
         </ScrollView>
 
+        {!!categoryError && !loadError && <Text style={styles.stateError}>{categoryError}</Text>}
         {loading ? (
           <View style={styles.stateContainer}>
             <ActivityIndicator size="large" color={Colors.secondary} />
@@ -538,6 +579,7 @@ export default function OwnerServicesScreen() {
         </View>
       </ScrollView>
 
+      {!!history && <PriceHistory token={token} service={history} close={() => setHistory(null)} />}
       {/* Add Service Modal */}
       <Modal
         visible={modalVisible}
@@ -593,7 +635,7 @@ export default function OwnerServicesScreen() {
                 }}
                 placeholder="e.g. Premium Haircut"
                 placeholderTextColor={Colors.textMuted}
-                maxLength={60}
+                maxLength={100}
                 style={[
                   styles.input,
                   formErrors.name && styles.inputError,
@@ -606,12 +648,12 @@ export default function OwnerServicesScreen() {
               <Text style={styles.inputLabel}>CATEGORY</Text>
               <View style={styles.modalCategories}>
                 {serviceCategories.map((category) => {
-                  const selected = serviceCategory === category;
+                  const selected = serviceCategory === category._id;
 
                   return (
                     <TouchableOpacity
-                      key={category}
-                      onPress={() => setServiceCategory(category)}
+                      key={category._id}
+                      onPress={() => setServiceCategory(category._id)}
                       style={[
                         styles.modalCategory,
                         selected && styles.modalCategoryActive,
@@ -623,13 +665,14 @@ export default function OwnerServicesScreen() {
                           selected && styles.modalCategoryTextActive,
                         ]}
                       >
-                        {category}
+                        {category.name}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
 
+              {!!formErrors.category && <Text style={styles.errorText}>{formErrors.category}</Text>}
               <View style={styles.inputRow}>
                 <View style={styles.inputColumn}>
                   <Text style={styles.inputLabel}>PRICE (PKR)</Text>
@@ -789,7 +832,7 @@ export default function OwnerServicesScreen() {
                 styles.submitButton,
                 updatingPrice && styles.submitButtonDisabled,
               ]}
-              disabled={updatingPrice}
+              disabled={updatingPrice || Number(editPrice) === Number(editingService?.price ?? editingService?.basePrice)}
               onPress={handleUpdatePrice}
               activeOpacity={0.85}
             >
