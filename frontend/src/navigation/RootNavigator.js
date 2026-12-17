@@ -69,7 +69,6 @@ const RootNavigator = () => {
         .getState()
         .addNotification(response.data);
 
-      console.log('New notification received:', response.data);
     };
 
     socket.on('new_notification', handleNewNotification);

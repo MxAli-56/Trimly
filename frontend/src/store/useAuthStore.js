@@ -404,6 +404,8 @@ const useAuthStore = create((set, get) => ({
       set({
         token: newAccessToken,
       });
+      // A live socket keeps its connection; a later reconnect uses this token.
+      connectBarberSocket(newAccessToken);
 
       return {
         success: true,
