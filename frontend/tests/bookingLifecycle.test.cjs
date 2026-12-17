@@ -48,7 +48,7 @@ function barberServer(status = 'PENDING_BARBER', extra = {}) {
   const server = {
     status, calls: [], extra,
     row: id => ({ bookingId: id, status: server.status, date: '2099-01-05', startTime: '10:00',
-      totalDuration: 30, appointmentCode: 'SECRET-1',
+      endTime: '10:45', totalDuration: 30, appointmentCode: 'SECRET-1',
       holdExpiresAt: new Date(Date.now() + 60000).toISOString(), ...server.extra }),
   };
   const write = (name, next) => async (id, ...rest) => {
@@ -162,7 +162,7 @@ test('no-show and time proposals answer without data and are verified by reading
     ['PROPOSE', 'PENDING_BARBER', 'PENDING_CUSTOMER_RESCHEDULE']]) {
     const server = barberServer(from);
     server.fail = next => { server.status = next; return { success: true, message: 'ok' }; };
-    const result = await actions(server).barberAction(name, ID, 't', { newStartTime: '11:00', newEndTime: '11:30' });
+    const result = await actions(server).barberAction(name, ID, 't', { newStartTime: '11:00', newEndTime: '11:45' });
     assert.equal(result.status, to);
     assert.equal(result.success, true);
   }
@@ -331,6 +331,8 @@ test('break limits are validated and the saved values verified', async () => {
       put: async (url, body) => { sent.push(body); return { data: { success: true, data: saved } }; } } },
     'services/statisticsService': { __esModule: true, default: {} },
     'components/shared/Panel': { ui: {} },
+    'screens/Owner/SalonPicker': { __esModule: true, default: 'SalonPicker' },
+    'store/useOwnerSalonStore': { __esModule: true, default: () => '', activeSalonId: () => '' },
     react: require('react'),
     'react-native': {},
   });
@@ -965,4 +967,120 @@ test('11b: the newly routed types still refuse bad ids, other accounts and uncle
     const fallback = routeOrInbox({ type, bookingId: ID }, ['CUSTOMER', 'BARBER'], 'u');
     assert.doesNotMatch(JSON.stringify(fallback), new RegExp(ID));
   }
+});
+
+// ---------- Step 12: frontend against the current server ----------
+test('12: a suggested time keeps the stored interval, cleanup included', () => {
+  const { proposalFor } = loader({ 'components/shared/Panel': {}, react: require('react'), 'react-native': {} })(
+    'components/Barber/ProposeTimePanel');
+  const row = { date: '2099-01-05', startTime: '10:00', endTime: '10:45', totalDuration: 30 };
+  assert.deepEqual(proposalFor(row, '11:00'), { newStartTime: '11:00', newEndTime: '11:45' });
+  assert.equal(proposalFor({ ...row, endTime: undefined }, '11:00'), null);
+  assert.equal(proposalFor({ ...row, endTime: '10:15' }, '11:00'), null);
+  assert.equal(proposalFor(row, '23:30'), null);
+  const today = { ...row, date: '2099-01-05' };
+  assert.equal(proposalFor(today, '09:00', Date.parse('2099-01-05T09:30:00+05:00')), null);
+});
+
+test('12: a proposal that drops the cleanup time is not sent', async () => {
+  const server = barberServer('PENDING_BARBER');
+  const result = await actions(server).barberAction('PROPOSE', ID, 't', { newStartTime: '11:00', newEndTime: '11:30' });
+  assert.equal(result.success, false);
+  assert.equal(writes(server), 0);
+});
+
+test('12: a code or an off-peak booking counts as already paid', () => {
+  const { paidEvidence } = loader()('utils/responseUtils');
+  assert.equal(paidEvidence({ appointmentCode: 'A1' }), true);
+  assert.equal(paidEvidence({ isOffPeakBooking: true }), true);
+  assert.equal(paidEvidence({ status: 'PENDING_CUSTOMER', appointmentCode: null, depositPreviouslyRecorded: true }), true);
+  assert.equal(paidEvidence({ status: 'PENDING_CUSTOMER' }), false);
+});
+
+test('12: pending requests older than the newest notification page are recovered', async () => {
+  const server = barberServer('PENDING_BARBER_APPROVAL');
+  const older = 'c'.repeat(24);
+  const pages = [];
+  const reads = [];
+  const { barber } = barberStores(server, {
+    getBookingRequestDetails: async id => { reads.push(id); return { success: true, data: server.row(id) }; },
+    getDailyTimeline: async () => ({ success: true, data: {} }),
+    getNotifications: async ({ page }) => { pages.push(page); return { success: true, data: { pagination: { page, totalPages: 2 },
+      notifications: page === 2 ? [{ type: 'OFF_PEAK_REQUEST', bookingId: older }] : [] } }; },
+  });
+  await barber.getState().syncPendingRequests();
+  assert.ok(barber.getState().pendingRequests[older]);
+  await barber.getState().syncPendingRequests();
+  assert.deepEqual(pages, [1, 2, 1]);
+  server.status = 'CONFIRMED';
+  await barber.getState().syncPendingRequests();
+  assert.equal(barber.getState().pendingRequests[older], undefined);
+  const count = reads.length;
+  await barber.getState().syncPendingRequests();
+  assert.equal(reads.length, count, 'an answered request is not read again');
+});
+
+test('12: price history requires the selected salon and verifies the service', async () => {
+  const requests = [];
+  const load = loader({
+    react: {}, 'react-native': {}, 'components/shared/Panel': {},
+    'services/apiRequest': { request: async (token, method, url, query) => {
+      requests.push({ method, url, query });
+      return { serviceId: ID, history: [], totalPages: 2 };
+    } },
+  });
+  const { loadPriceHistory } = load('screens/Owner/Profile/PriceHistory');
+  await assert.rejects(loadPriceHistory('t', '', ID, 1), /Choose a salon/);
+  assert.equal(requests.length, 0);
+  await loadPriceHistory('t', OTHER, ID, 2);
+  assert.deepEqual(requests[0], { method: 'GET', url: 'owner/services/' + ID + '/history',
+    query: { branchId: OTHER, page: 2, limit: 10 } });
+  await assert.rejects(loadPriceHistory('t', OTHER, OTHER, 1), /verified/);
+});
+
+// ---------- Step 12: owner salon selection ----------
+function ownerSide(salons) {
+  const zustand = require('zustand');
+  const auth = zustand.create(() => ({ token: 't', user: { _id: 'owner-a' } }));
+  const sent = [];
+  const reply = async () => ({ data: { success: true, data: {} } });
+  const api = { get: async (url, config) => { sent.push([url, config.params]); return reply(); },
+    post: async (url, body) => { sent.push([url, body]); return reply(); },
+    patch: async (url, body) => { sent.push([url, body]); return reply(); },
+    put: async (url, body) => { sent.push([url, body]); return reply(); } };
+  const load = loader({
+    'store/useAuthStore': { __esModule: true, default: auth },
+    'services/statisticsService': { __esModule: true, default: { getOwnerSalons: salons } },
+    'services/api': { __esModule: true, default: api },
+    'services/apiRequest': {}, 'utils/featureFlags': { supports: () => false },
+  });
+  return { auth, sent, store: load('store/useOwnerSalonStore'),
+    staff: load('services/ownerStaffService').default, services: load('services/ownerService').default };
+}
+
+test('12: with no verified salon no owner request is sent', async () => {
+  const broken = ownerSide(async () => { throw httpError(500, 'Internal server error'); });
+  await assert.rejects(broken.staff.getBarbers('t'), /could not be loaded/);
+  await assert.rejects(broken.services.createService({ name: 'Cut' }, 't'), /could not be loaded/);
+  assert.equal(broken.sent.length, 0);
+});
+
+test('12: several salons need an explicit choice, used on every request', async () => {
+  const side = ownerSide(async () => [{ _id: ID, name: 'A' }, { _id: OTHER, name: 'B' }]);
+  await assert.rejects(side.staff.getBarbers('t'), /Choose a salon/);
+  side.store.default.getState().select('f'.repeat(24));
+  assert.equal(side.store.activeSalonId(side.store.default.getState()), '');
+  side.store.default.getState().select(OTHER);
+  await side.staff.getBarberSchedule('t', 'p1');
+  await side.staff.addBarber('t', { phoneNumber: '03001234567' });
+  await side.services.updateServicePrice('s1', 100, 't');
+  assert.deepEqual(side.sent.map(([, params]) => params.branchId), [OTHER, OTHER, OTHER]);
+});
+
+test('12: changing account clears the salons', async () => {
+  const side = ownerSide(async () => [{ _id: ID, name: 'A' }]);
+  await side.store.default.getState().load();
+  assert.equal(side.store.activeSalonId(side.store.default.getState()), ID);
+  side.auth.setState({ user: { _id: 'owner-b' } });
+  assert.deepEqual(side.store.default.getState().salons, []);
 });
