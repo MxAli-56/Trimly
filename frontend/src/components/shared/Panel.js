@@ -76,7 +76,15 @@ export function useResource(load) {
     reload();
     return () => { version.current++; };
   }, [reload]);
-  return { ...(state.source === load ? state : { loading: true }), reload };
+  // Reads again behind what is shown; a failed background read keeps the last answer.
+  const refresh = useCallback(async () => {
+    const current = ++version.current;
+    try {
+      const data = await load();
+      if (current === version.current) set({ data, source: load });
+    } catch { /* the Retry and Refresh buttons still report problems */ }
+  }, [load]);
+  return { ...(state.source === load ? state : { loading: true }), reload, refresh };
 }
 
 export function State({ result, children }) {

@@ -18,3 +18,7 @@ export function rowsOf(value, key) {
   if (!Array.isArray(rows)) throw new Error('Unexpected response. Please refresh.');
   return rows;
 }
+
+// A regular deposit is paid once. A booking that already has a code was paid
+// before (a new time can send it back to payment), and off-peak is paid at creation.
+export const paidEvidence = row => !!row?.appointmentCode || !!row?.isOffPeakBooking || row?.depositPreviouslyRecorded === true;

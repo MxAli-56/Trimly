@@ -5,6 +5,7 @@ import { request } from '../../../services/apiRequest';
 import bookingService from '../../../services/bookingService';
 import { statusOf } from '../../../utils/responseUtils';
 import { openRebook } from '../../../utils/rebook';
+import useLiveRefresh from '../../../hooks/useLiveRefresh';
 
 export async function readQueue(token, id) {
   const queue = await request(token, 'GET', 'bookings/queue/' + encodeURIComponent(id));
@@ -22,6 +23,9 @@ export default function QueueStatus({ entry, token, close }) {
   const { queue, booking } = result.data || {};
   const action = useAction();
   const [left, setLeft] = useState(null);
+  // A waiting place can be promoted or taken at any time, so read it while open.
+  const watching = !left && !!queue && statusOf(queue) === 'WAITING' && !action.busy;
+  useLiveRefresh(() => (watching ? result.refresh() : null), 10000, watching);
 
   const leave = () => Alert.alert('Leave the queue?', 'You will lose your place.', [
     { text: 'Stay', style: 'cancel' },

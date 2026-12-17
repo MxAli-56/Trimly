@@ -21,7 +21,7 @@ import SalonChat from '../../../components/shared/SalonChat';
 import BookingActions from './BookingActions';
 import CurrentBookingActions from './CurrentBookingActions';
 import LiveBookings from './LiveBookings';
-import { messageOf, statusOf, rowsOf } from '../../../utils/responseUtils';
+import { messageOf, statusOf, rowsOf, paidEvidence } from '../../../utils/responseUtils';
 import { supports } from '../../../utils/featureFlags';
 import { request, requestId } from '../../../services/apiRequest';
 import { Pager } from '../../../components/shared/Panel';
@@ -161,6 +161,8 @@ const BookingsScreen = ({ route }) => {
           return {
             ...item,
             status: statusOf(statusData),
+            // Keep the payment guard when hiding the code for a non-confirmed status.
+            depositPreviouslyRecorded: paidEvidence(item) || paidEvidence(statusData),
             appointmentCode: statusOf(statusData) === 'CONFIRMED' ? (statusData.appointmentCode ?? item.appointmentCode) : null,
             statusId: item.statusId
               ? {
@@ -659,7 +661,12 @@ const BookingsScreen = ({ route }) => {
           </TouchableOpacity>
         )}
         {/* PAYMENT BUTTON */}
-        {activeTab === 'upcoming' && status === 'PENDING_CUSTOMER' && (
+        {activeTab === 'upcoming' && status === 'PENDING_CUSTOMER' && paidEvidence(booking) && (
+          <Text style={styles.paidNote}>
+            A deposit is already recorded for this visit. Do not pay again; contact the salon.
+          </Text>
+        )}
+        {activeTab === 'upcoming' && status === 'PENDING_CUSTOMER' && !paidEvidence(booking) && (
           <TouchableOpacity
             style={styles.paymentButton}
             onPress={() =>
@@ -1391,6 +1398,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 14,
   },
+  paidNote: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 12,
+  },
+
   paymentButton: {
     flexDirection: 'row',
     alignItems: 'center',

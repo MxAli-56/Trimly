@@ -6,7 +6,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 
 import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
-import { statusOf, messageOf } from '../../../utils/responseUtils';
+import { statusOf, messageOf, paidEvidence } from '../../../utils/responseUtils';
 import bookingService from '../../../services/bookingService';
 import { clearUnconfirmed, hasUnconfirmed, markUnconfirmed } from '../../../utils/submissionLock';
 
@@ -100,6 +100,8 @@ const PaymentScreen = () => {
   }, [holdExpiresAt]);
 
   const paymentExpired = remainingSeconds !== null && remainingSeconds <= 0;
+  const alreadyPaid = paidEvidence(booking);
+  const blocked = paying || uncertain || paymentExpired || alreadyPaid;
   const countdown =
     remainingSeconds === null
       ? '--:--'
@@ -132,7 +134,7 @@ const PaymentScreen = () => {
       return;
     }
 
-    if (lock.current || uncertain) return;
+    if (lock.current || uncertain || alreadyPaid) return;
     const status = statusOf(booking);
     if (status !== 'PENDING_CUSTOMER') {
       Alert.alert('Payment Unavailable', 'Your booking is not waiting for payment. Please refresh your bookings.');
@@ -246,6 +248,12 @@ const PaymentScreen = () => {
             <Row label="Deposit" value={money(depositAmount)} bold />
           </View>
 
+          {alreadyPaid && (
+            <Text style={styles.error}>
+              A deposit is already recorded for this visit. Do not pay again; contact the salon.
+            </Text>
+          )}
+
           {/* Card details */}
           <Text style={styles.section}>Payment method</Text>
           <View style={styles.preview}>
@@ -308,7 +316,7 @@ const PaymentScreen = () => {
 
         {/* Pay bar */}
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-          <TouchableOpacity style={[styles.payButton, (paying || uncertain || paymentExpired) && styles.disabled]} onPress={handlePayment} disabled={paying || uncertain || paymentExpired} activeOpacity={0.85}>
+          <TouchableOpacity style={[styles.payButton, blocked && styles.disabled]} onPress={handlePayment} disabled={blocked} activeOpacity={0.85}>
             {paying ? (
               <ActivityIndicator color={Colors.accent} />
             ) : (
