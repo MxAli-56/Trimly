@@ -2,6 +2,7 @@
   "expo": {
     "name": "Trimly",
     "slug": "trimly",
+    "icon": "./src/assets/images/app logo.png",
     "android": {
       "package": "com.trimly.app",
       "googleServicesFile": "./google-services.json"
