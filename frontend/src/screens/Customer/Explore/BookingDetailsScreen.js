@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useIsFocused } from '@react-navigation/native';
 import Colors from '../../../constants/Colors';
-import bookingService from '../../../services/bookingService';
+import bookingService, { slotOptions } from '../../../services/bookingService';
 import useAuthStore from '../../../store/useAuthStore';
 
 const BookingDetailsScreen = ({ navigation, route }) => {
@@ -263,18 +263,7 @@ const hasValidServices =
 
         if (!active) return;
 
-        const slots = Array.isArray(response?.availableSlots)
-          ? response.availableSlots
-          : [];
-
-        // The backend only returns slots that are free. Hide a slot only
-        // if it is explicitly flagged unavailable, and normalise the flag
-        // so selection checks below work with or without the field.
-        setAvailableSlots(
-          slots
-            .filter((slot) => slot && slot.isAvailable !== false)
-            .map((slot) => ({ ...slot, isAvailable: true }))
-        );
+        setAvailableSlots(slotOptions(response, selectedBarberId, selectedDate));
       } catch (error) {
         if (!active) return;
 
@@ -348,7 +337,7 @@ const hasValidServices =
   };
 
   const handleSlotSelect = (slot) => {
-    if (!slot?.isAvailable) return;
+    if (!slot?.isAvailable && !slot?.canJoinQueue) return;
     setSelectedSlot(slot);
   };
 
@@ -359,7 +348,7 @@ const hasValidServices =
       selectedBarber?.isAvailable === false ||
       !selectedDate ||
       !selectedSlot?.startTime ||
-      selectedSlot?.isAvailable !== true
+      (!selectedSlot.isAvailable && !selectedSlot.canJoinQueue)
     ) {
       return;
     }
@@ -385,7 +374,7 @@ const hasValidServices =
     !!selectedBarberId &&
     selectedBarber?.isAvailable !== false &&
     !!selectedDate &&
-    selectedSlot?.isAvailable === true;
+    (selectedSlot?.isAvailable === true || selectedSlot?.canJoinQueue === true);
 
   return (
     <View style={styles.container}>
@@ -709,8 +698,11 @@ const hasValidServices =
                     key={`${slot.startTime}-${slot.endTime}`}
                     style={[
                       styles.slotCard,
+                      !slot.isAvailable && !slot.canJoinQueue && styles.unavailableCard,
                       isSelected && styles.selectedSlotCard,
                     ]}
+                    disabled={!slot.isAvailable && !slot.canJoinQueue}
+                    accessibilityRole="button"
                     onPress={() => handleSlotSelect(slot)}
                   >
                     <Text
@@ -721,12 +713,24 @@ const hasValidServices =
                     >
                       {slot.startTime}
                     </Text>
+                    {!slot.isAvailable && (
+                      <Text style={[styles.slotText, isSelected && styles.selectedSlotText]}>
+                        {slot.canJoinQueue ? 'Queue' : slot.unavailableReason === 'BARBER_ON_BREAK' ? 'Break' : 'Unavailable'}
+                      </Text>
+                    )}
                   </Pressable>
                 );
               })}
             </View>
           )}
         </View>
+
+        {selectedSlot?.canJoinQueue && (
+          <Text style={styles.helperText}>This time is held. You can request a place in the queue.</Text>
+        )}
+        {selectedSlot?.bookingFlow === 'OFF_PEAK' && (
+          <Text style={styles.helperText}>Off-peak booking. The deposit is recorded when you submit your request.</Text>
+        )}
 
         {/* Summary */}
         <View style={styles.summaryCard}>

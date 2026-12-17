@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Colors from '../../../constants/Colors';
 import PointsQuote from './PointsQuote';
 import { statusOf, supports } from '../../../m5/contract';
-import bookingService from '../../../services/bookingService';
+import bookingService, { slotOptions } from '../../../services/bookingService';
 import useAuthStore from '../../../store/useAuthStore';
 import formatDuration from '../../../utils/formatDuration';
 
@@ -31,6 +31,8 @@ const BookingReviewScreen = ({ navigation, route }) => {
     selectedSlot,
   } = route.params || {};
 
+  const offPeak = selectedSlot?.bookingFlow === 'OFF_PEAK';
+  const joiningQueue = selectedSlot?.canJoinQueue === true;
   const token = useAuthStore((state) => state.token);
 
   const [selectedServices, setSelectedServices] = useState(
@@ -40,6 +42,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
   const [quote, setQuote] = useState(null);
   const [quotePending, setQuotePending] = useState(false);
   const sending = React.useRef(false);
+  const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successModalVisible, setSuccessModalVisible] = useState(false);
   const [queue, setQueue] = useState(null);
@@ -132,7 +135,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
   };
 
   const handleConfirmBooking = async () => {
-    if (quotePending || isSubmitting || sending.current) return;
+    if (quotePending || isSubmitting || sending.current || submitted) return;
 
     if (!token) {
       Alert.alert(
@@ -183,45 +186,75 @@ const BookingReviewScreen = ({ navigation, route }) => {
       startTime: selectedSlot.startTime,
     };
 
+    const account = useAuthStore.getState().user;
+    const accountId = account?._id || account?.id;
+    const sameAccount = () => {
+      const auth = useAuthStore.getState();
+      return !!auth.token && (accountId ? (auth.user?._id || auth.user?.id) === accountId : auth.token === token);
+    };
+    let posted = false;
+    let locked = false;
+    const stopSubmission = () => {
+      locked = true;
+      setSubmitted(true);
+    };
+    const checkBookings = () => {
+      stopSubmission();
+      Alert.alert('Check your bookings', 'The server did not confirm the result. Check My Bookings before submitting again.',
+        [{ text: 'View bookings', onPress: navigateToBookings }]);
+    };
+    const refreshTimes = message => Alert.alert('Check available times', message,
+      [{ text: 'Refresh available times', onPress: () => navigation.goBack() }]);
     try {
       sending.current = true;
       setIsSubmitting(true);
 
+      // The server chooses the flow. Check again before a request can record a deposit.
+      const latest = await bookingService.getAvailableSlots(barberProfileId, selectedDate, serviceIds, token);
+      if (!sameAccount() || navigation.isFocused?.() === false) return;
+      const current = slotOptions(latest, barberProfileId, selectedDate)
+        .find(slot => slot.startTime === selectedSlot.startTime);
+      if (!current || (!current.isAvailable && !current.canJoinQueue) ||
+          current.bookingFlow !== selectedSlot.bookingFlow ||
+          current.canJoinQueue !== joiningQueue || current.endTime !== selectedSlot.endTime) {
+        refreshTimes('The time, service duration or booking conditions changed. Please choose a time again.');
+        return;
+      }
+      if (quote && !(Date.parse(quote.expiresAt) > Date.now())) {
+        setQuote(null);
+        setQuotePending(true);
+        Alert.alert('Discount expired', 'Check your discount again before submitting.');
+        return;
+      }
+      posted = true;
       const response = await bookingService.createBooking(
         bookingData,
-        token
+        useAuthStore.getState().token
       );
 
-      // A queued response means the slot is held by someone else and the
-      // customer was added to the queue. It is NOT a created booking.
-      const queueResult = response?.data;
-
-      if (queueResult?.queued) {
-        if (queueResult.queueId) {
-          setQueue(queueResult);
-          return;
-        }
-        Alert.alert(
-          'Added to queue',
-          queueResult.message ||
-            `You are #${queueResult.position} in the queue for this slot. We will notify you if it becomes available.`,
-          [{ text: 'OK', onPress: navigateToBookings }]
-        );
+      if (!sameAccount()) {
+        if (posted) stopSubmission();
         return;
       }
-
-      const booking =
-        response?.data?.data ||
-        response?.data ||
-        response?.booking ||
-        response;
-
-      if (!booking?.bookingId && !booking?._id) {
-        Alert.alert('Check your bookings', 'The server did not return a booking ID. Check your appointments before trying again.',
-          [{ text: 'View bookings', onPress: navigateToBookings }]);
+      const booking = response?.data;
+      if (response?.success !== true || !booking) return checkBookings();
+      if (booking.queued === true) {
+        if (booking.bookingId || typeof booking.queueId !== 'string' || !booking.queueId.trim()) return checkBookings();
+        stopSubmission();
+        setQueue(booking);
         return;
       }
+      const id = booking.bookingId || booking._id;
+      const state = statusOf(booking);
+      if (typeof id !== 'string' || !id.trim() ||
+          !['PENDING_BARBER', 'PENDING_BARBER_APPROVAL', 'CONFIRMED'].includes(state) ||
+          (booking.branchId && branchId && booking.branchId !== branchId) ||
+          (booking.date && booking.date !== selectedDate) ||
+          (booking.startTime && booking.startTime !== selectedSlot.startTime)) return checkBookings();
+      stopSubmission();
       setBookingConfirmation({
+        depositAmount: booking.depositAmount,
+        message: typeof booking.message === 'string' ? booking.message : '',
         appointmentCode:
           (statusOf(booking) === 'CONFIRMED' && booking?.appointmentCode) || 'Available after confirmation',
 
@@ -230,33 +263,43 @@ const BookingReviewScreen = ({ navigation, route }) => {
 
       setSuccessModalVisible(true);
     } catch (error) {
+      if (!sameAccount()) {
+        if (posted) stopSubmission();
+        return;
+      }
       const statusCode = error.response?.status;
+      const serverError = error.response?.data?.error;
 
       const message =
         error.response?.data?.error?.message || error.response?.data?.message ||
         'Unable to submit your booking. Please try again.';
 
-      if (['QUOTE_EXPIRED', 'INSUFFICIENT_POINTS'].includes(error.response?.data?.error?.code)) {
+      if (!posted) {
+        refreshTimes('Unable to check availability. No booking request was sent.');
+      } else if (serverError?.code === 'CUSTOMER_HAS_ACTIVE_BOOKING') {
+        stopSubmission();
+        const id = serverError.details?.queueId;
+        if (typeof id === 'string' && id.trim()) setQueue({ queueId: id });
+        else Alert.alert('Existing booking', message, [{ text: 'View bookings', onPress: navigateToBookings }]);
+      } else if (['QUOTE_EXPIRED', 'INSUFFICIENT_POINTS'].includes(serverError?.code)) {
         setQuote(null);
         setQuotePending(true);
         Alert.alert('Check your points', message);
       } else if (!error.response || statusCode >= 500) {
-        Alert.alert('Booking status uncertain', 'Check your bookings before submitting another request.',
-          [{ text: 'View bookings', onPress: navigateToBookings }]);
-      } else if (statusCode === 409) {
-        Alert.alert(
-          'Time slot unavailable',
-          message,
-          [{ text: 'Refresh available times', onPress: () => navigation.goBack() }]
-        );
+        checkBookings();
+      } else if (statusCode === 409 || ['OFF_PEAK_DATE_NOT_ALLOWED', 'OFF_PEAK_TOO_SOON',
+        'BARBER_ON_BREAK', 'START_TIME_PASSED', 'BARBER_UNAVAILABLE_ON_DATE'].includes(serverError?.code)) {
+        refreshTimes(message);
       } else {
         Alert.alert('Booking failed', message);
       }
     } finally {
-      sending.current = false;
+      sending.current = locked;
       setIsSubmitting(false);
     }
   };
+
+  const confirmDisabled = isSubmitting || (!submitted && (selectedServices.length === 0 || quotePending));
 
   return (
     <View style={styles.container}>
@@ -451,7 +494,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
                     onPress={() => removeService(serviceId)}
                     hitSlop={10}
                     style={styles.removeButton}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || submitted}
                   >
                     <Ionicons
                       name="close-circle-outline"
@@ -508,8 +551,11 @@ const BookingReviewScreen = ({ navigation, route }) => {
           />
 
           <Text style={styles.noteText}>
-            Your booking will remain pending until the barber
-            accepts your request. Your appointment code becomes available after confirmation.
+            {offPeak
+              ? 'Off-peak booking. Submitting records a simulated 30% deposit immediately. The barber still needs to approve your visit. Do not pay again.'
+              : joiningQueue
+                ? 'You can join the queue without a deposit. If the slot opens while your request is being processed, it may go directly to the barber.'
+                : 'The barber must accept your request before you can pay the deposit. Check My Bookings for updates.'}
           </Text>
         </View>
       </ScrollView>
@@ -526,16 +572,10 @@ const BookingReviewScreen = ({ navigation, route }) => {
         <Pressable
           style={[
             styles.confirmButton,
-            (
-              selectedServices.length === 0 || quotePending ||
-              isSubmitting
-            ) && styles.disabledButton,
+            confirmDisabled && styles.disabledButton,
           ]}
-          disabled={
-            selectedServices.length === 0 || quotePending ||
-              isSubmitting
-          }
-          onPress={handleConfirmBooking}
+          disabled={confirmDisabled}
+          onPress={submitted ? navigateToBookings : handleConfirmBooking}
         >
           {isSubmitting ? (
             <ActivityIndicator
@@ -545,7 +585,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
           ) : (
             <>
               <Text style={styles.confirmButtonText}>
-                Confirm booking
+                {submitted ? 'My bookings' : joiningQueue ? 'Request queue' : offPeak ? 'Submit off-peak' : 'Confirm booking'}
               </Text>
 
               <Ionicons
@@ -589,9 +629,11 @@ const BookingReviewScreen = ({ navigation, route }) => {
             </Text>
 
             <Text style={styles.successDescription}>
-              Your appointment request has been sent
-              successfully. The barber will review and
-              respond to your request shortly.
+              {bookingConfirmation?.status === 'PENDING_BARBER_APPROVAL'
+                ? 'Awaiting barber approval. The simulated deposit has already been recorded.'
+                : bookingConfirmation?.status === 'CONFIRMED'
+                  ? 'Your appointment is confirmed.'
+                  : 'Your booking request has been sent to the barber.'}
             </Text>
 
             <View style={styles.confirmationCard}>
@@ -615,7 +657,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
                   <View style={styles.pendingDot} />
 
                   <Text style={styles.pendingText}>
-                    {bookingConfirmation?.status || 'PENDING'}
+                    {bookingConfirmation?.status === 'CONFIRMED' ? 'Confirmed' : 'Awaiting barber'}
                   </Text>
                 </View>
               </View>
@@ -629,8 +671,11 @@ const BookingReviewScreen = ({ navigation, route }) => {
               />
 
               <Text style={styles.acceptanceText}>
-                The barber has 2 minutes to accept your
-                booking request.
+                {bookingConfirmation?.status === 'PENDING_BARBER_APPROVAL'
+                  ? (Number.isFinite(bookingConfirmation.depositAmount)
+                    ? 'Simulated deposit: Rs ' + formatAmount(bookingConfirmation.depositAmount) + '. No further deposit is due.'
+                    : 'Do not pay another deposit. Check My Bookings for updates.')
+                  : bookingConfirmation?.message || 'Check My Bookings for updates.'}
               </Text>
             </View>
 

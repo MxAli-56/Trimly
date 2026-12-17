@@ -18,6 +18,23 @@ const normalizeServiceIds = (serviceIds) => {
 const serializeServiceIds = (serviceIds) =>
   normalizeServiceIds(serviceIds).join(',');
 
+// A held slot may take queue requests. A break or unknown state cannot.
+export function slotOptions(data, barberId, date) {
+  if (!Array.isArray(data?.availableSlots) ||
+      (data.barberId != null && data.barberId !== barberId) ||
+      (data.date != null && data.date !== date) ||
+      (data.bookingFlow != null && !['TIMER', 'OFF_PEAK'].includes(data.bookingFlow))) {
+    throw new Error('Refresh this date to check available times.');
+  }
+  return data.availableSlots.filter(slot => slot && typeof slot.startTime === 'string' &&
+    typeof slot.endTime === 'string').map(slot => {
+    const canJoinQueue = data.bookingFlow === 'TIMER' && slot.isAvailable === false &&
+      slot.unavailableReason === 'SLOT_IN_PROGRESS' && slot.canJoinQueue === true;
+    const isAvailable = slot.isAvailable === true && !slot.unavailableReason && !slot.canJoinQueue;
+    return { ...slot, bookingFlow: data.bookingFlow, isAvailable, canJoinQueue };
+  });
+}
+
 const bookingService = {
   // Get barbers for a salon branch
   getSalonBarbers: async (branchId, token) => {
