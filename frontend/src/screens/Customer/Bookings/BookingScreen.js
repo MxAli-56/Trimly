@@ -16,6 +16,9 @@ import { Ionicons } from '@expo/vector-icons';
 import useReviewStore from '../../../store/useReviewStore';
 import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
+import BookingActions from './BookingActions';
+import { messageOf, statusOf, rowsOf } from '../../../m5/contract';
+import { Pager } from '../../../m5/Panel';
 import bookingService from '../../../services/bookingService';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
@@ -43,8 +46,12 @@ const BookingsScreen = () => {
   const [reviewComment, setReviewComment] = useState('');
   const [reviewedBookingIds, setReviewedBookingIds] = useState([]);
 
+  const [page, changePage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const generation = React.useRef(0);
   // FETCH BOOKINGS
   const fetchBookings = useCallback(async (isRefresh = false) => {
+    const current = ++generation.current;
     if (!token) {
       setBookings([]);
       setError('Please sign in to view your bookings.');
@@ -62,33 +69,37 @@ const BookingsScreen = () => {
     try {
       const response =
         activeTab === 'upcoming'
-          ? await bookingService.getUpcomingBookings(token)
-          : await bookingService.getPastBookings(token);
+          ? await bookingService.getUpcomingBookings(token, page)
+          : await bookingService.getPastBookings(token, page);
 
-      const bookingList = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.bookings)
-          ? response.bookings
-          : Array.isArray(response?.data?.bookings)
-            ? response.data.bookings
-            : [];
-
-      setBookings(bookingList);
+      if (generation.current !== current) return;
+      const value = response?.data ?? response;
+      const rows = rowsOf(value, 'bookings');
+      const totalPages = value?.totalPages ?? value?.pagination?.totalPages;
+      const lastPage = Number.isInteger(totalPages) && totalPages >= 0 ? Math.max(1, totalPages) : 1;
+      setPages(lastPage);
+      if (page > lastPage) {
+        // The list may have shrunk while this page was open. The focus effect reloads it.
+        setBookings([]);
+        changePage(lastPage);
+        return;
+      }
+      setBookings(rows);
       setError('');
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        'Unable to load your bookings. Please try again.'
-      );
+      if (generation.current === current) setError(messageOf(err));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (generation.current === current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [activeTab, token]);
+  }, [activeTab, token, page]);
 
   useFocusEffect(
     useCallback(() => {
       fetchBookings();
+      return () => { generation.current++; };
     }, [fetchBookings])
   );
 
@@ -100,6 +111,7 @@ const BookingsScreen = () => {
       return;
     }
 
+    const version = generation.current;
     setRefreshingBookingId(bookingId);
 
     try {
@@ -113,7 +125,9 @@ const BookingsScreen = () => {
         response?.data ||
         response;
 
-      if (!statusData?.status) {
+      if (version !== generation.current) return;
+      if ((statusData?.bookingId || statusData?._id) !== bookingId ||
+          (!statusData?.status && !statusData?.statusId?.name)) {
         throw new Error('The booking status could not be retrieved.');
       }
 
@@ -127,11 +141,12 @@ const BookingsScreen = () => {
 
           return {
             ...item,
-            status: statusData.status,
+            status: statusOf(statusData),
+            appointmentCode: statusOf(statusData) === 'CONFIRMED' ? (statusData.appointmentCode ?? item.appointmentCode) : null,
             statusId: item.statusId
               ? {
                 ...item.statusId,
-                name: statusData.status,
+                name: statusOf(statusData),
               }
               : item.statusId,
             holdExpiresAt: statusData.holdExpiresAt,
@@ -303,9 +318,7 @@ const BookingsScreen = () => {
         ? booking.barberId
         : booking.barber || {};
 
-    const status = String(
-      booking.status || booking.statusId?.name || 'PENDING'
-    ).toUpperCase();
+    const status = statusOf(booking);
 
     const statusStyle = getStatusStyle(status);
     const isExpired = status === 'EXPIRED';
@@ -314,7 +327,7 @@ const BookingsScreen = () => {
       ? booking.services
       : [];
 
-    const bookingDate = booking.date || booking.bookingDate;
+    const bookingDate = booking.bookingDate ?? booking.date;
     const bookingId = booking._id || booking.bookingId;
 
     const canWriteReview =
@@ -331,7 +344,7 @@ const BookingsScreen = () => {
 
     const canRefreshStatus =
       activeTab === 'upcoming' &&
-      ['PENDING', 'PENDING_BARBER', 'PENDING_CUSTOMER', 'ACCEPTED'].includes(status);
+      ['PENDING', 'PENDING_BARBER', 'PENDING_CUSTOMER', 'PENDING_BARBER_APPROVAL', 'PENDING_CUSTOMER_RESCHEDULE', 'ACCEPTED'].includes(status);
 
     const isRefreshingThisBooking =
       refreshingBookingId === bookingId;
@@ -551,7 +564,7 @@ const BookingsScreen = () => {
             </Text>
           </View>
 
-          {booking.appointmentCode ? (
+          {status === 'CONFIRMED' && booking.appointmentCode ? (
             <View>
               <Text style={styles.totalLabel}>APPOINTMENT CODE</Text>
               <Text style={styles.appointmentCode}>
@@ -560,6 +573,7 @@ const BookingsScreen = () => {
             </View>
           ) : null}
         </View>
+        <BookingActions bookingId={bookingId} status={status} token={token} refresh={() => fetchBookings(true)} />
         {/* MESSAGE BARBER BUTTON */}
         {activeTab === 'upcoming' && status === 'CONFIRMED' && (
           <TouchableOpacity
@@ -674,7 +688,7 @@ const BookingsScreen = () => {
             styles.tab,
             activeTab === 'upcoming' && styles.activeTab,
           ]}
-          onPress={() => setActiveTab('upcoming')}
+          onPress={() => { changePage(1); setActiveTab('upcoming'); }}
         >
           <Text
             style={[
@@ -691,7 +705,7 @@ const BookingsScreen = () => {
             styles.tab,
             activeTab === 'past' && styles.activeTab,
           ]}
-          onPress={() => setActiveTab('past')}
+          onPress={() => { changePage(1); setActiveTab('past'); }}
         >
           <Text
             style={[
@@ -777,6 +791,7 @@ const BookingsScreen = () => {
               </Text>
             </View>
           )}
+          <Pager page={page} pages={pages} change={changePage} />
         </ScrollView>
       )}
 
