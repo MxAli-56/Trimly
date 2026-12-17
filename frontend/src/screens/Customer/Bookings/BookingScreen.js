@@ -17,6 +17,7 @@ import useReviewStore from '../../../store/useReviewStore';
 import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
 import { AppointmentNotice } from '../../../components/shared/AppointmentNotice';
+import SalonChat from '../../../components/shared/SalonChat';
 import BookingActions from './BookingActions';
 import { messageOf, statusOf, rowsOf } from '../../../utils/responseUtils';
 import { supports } from '../../../utils/featureFlags';
@@ -620,6 +621,7 @@ const BookingsScreen = ({ route }) => {
           ) : null}
         </View>
         <BookingActions bookingId={bookingId} status={status} token={token} refresh={() => fetchBookings(true)} />
+        {!!bookingId && ['CONFIRMED','COMPLETED'].includes(status) && <SalonChat bookingId={bookingId} />}
         {!!bookingId && status === 'CONFIRMED' && !booking.appointmentCode && (
           <TouchableOpacity style={styles.reviewButton} onPress={() => selectVisit(bookingId)}>
             <Text style={styles.reviewButtonText}>View appointment code</Text>
@@ -737,6 +739,7 @@ const BookingsScreen = ({ route }) => {
       {!!notice?.bookingId && <AppointmentNotice key={notice.bookingId}
         bookingId={notice.bookingId} notificationId={notice.notificationId}
         close={() => navigation.setParams({m5Notice:undefined})} />}
+      <SalonChat />
       {/* TABS */}
       <View style={styles.tabs}>
         <TouchableOpacity

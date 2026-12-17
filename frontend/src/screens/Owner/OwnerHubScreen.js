@@ -18,6 +18,7 @@ import { useNavigation } from '@react-navigation/native';
 import Colors from '../../constants/Colors';
 import useAuthStore from '../../store/useAuthStore';
 import { OwnerInbox, AppointmentNotice } from '../../components/shared/AppointmentNotice';
+import SalonChat from '../../components/shared/SalonChat';
 import ReviewList from '../../components/shared/ReviewList';
 import useOwnerHub from './Hub/useOwnerHub';
 
@@ -228,6 +229,7 @@ const OwnerHubScreen = ({ route }) => {
             </View>
           </View>
 
+          <SalonChat owner />
           <Text style={styles.welcomeText}>Welcome back,</Text>
           <Text style={styles.ownerName}>{ownerName}</Text>
 
