@@ -23,6 +23,15 @@ const sameAccount = (account) => accountOf(useAuthStore.getState()) === account;
 let timelineRead = 0;
 let requestRead = 0;
 let pendingSync = null;
+// Booking ids worth reading again, those already answered, and whether the older
+// notification pages have been read for this sign-in.
+const candidates = new Set();
+const settled = new Set();
+let scannedOlder = false;
+const NOTICE_PAGES = 5;
+const NOTICE_SIZE = 50;
+const MAX_READS = 60;
+const READ_BATCH = 10;
 
 const byAppointment = (a, b) =>
   `${bookingDay(a)} ${a.startTime}`.localeCompare(`${bookingDay(b)} ${b.startTime}`);
@@ -168,45 +177,79 @@ const useBarberStore = create((set, get) => ({
       };
     }),
 
-  // There is no "all pending requests" endpoint. Collect ids from today's list,
-  // saved notifications and requests already seen, then read each one.
+  // There is no "all pending requests" endpoint. Collect ids from today's list and
+  // timeline, saved notifications and requests already seen, then read each one.
   syncPendingRequests: () => {
     const { token, user } = useAuthStore.getState();
     if (!token) return Promise.resolve();
     if (pendingSync?.account === accountOf({ user })) return pendingSync.run;
 
     const account = accountOf({ user });
+    const notices = async () => {
+      const found = [];
+      // Older pages are read once per sign-in; later rounds only need the newest.
+      const last = scannedOlder ? 1 : NOTICE_PAGES;
+      for (let page = 1; page <= last; page++) {
+        const reply = await barberService.getNotifications({ page, limit: NOTICE_SIZE }, token);
+        found.push(...(reply?.data?.notifications || []));
+        if (page >= (reply?.data?.pagination?.totalPages || 1)) break;
+      }
+      if (sameAccount(account)) scannedOlder = true;
+      return found;
+    };
     const collect = async () => {
-      const [today, notices] = await Promise.allSettled([
+      const [today, saved] = await Promise.allSettled([
         barberService.getTodayAppointments(token),
-        barberService.getNotifications({ page: 1, limit: 30 }, token),
+        notices(),
       ]);
+      if (!sameAccount(account)) return;
 
-      const ids = new Set(Object.keys(get().pendingRequests));
+      Object.keys(get().pendingRequests).forEach((id) => candidates.add(id));
       (today.value?.data?.appointments || []).forEach((row) => {
         const status = row.statusId?.name || row.status;
-        if (PENDING_BARBER_STATES.includes(status)) ids.add(bookingIdOf(row));
+        if (PENDING_BARBER_STATES.includes(status)) candidates.add(bookingIdOf(row));
       });
-      (notices.value?.data?.notifications || []).forEach((notice) => {
-        if (['OFF_PEAK_REQUEST', 'BOOKING_REQUEST'].includes(notice.type)) {
-          ids.add(bookingIdOf({ bookingId: notice.bookingId }) || bookingIdOf({ bookingId: notice.data?.bookingId }));
+      (get().dailyTimeline?.timeline || []).forEach((slot) => {
+        if (PENDING_BARBER_STATES.includes(slot.status)) {
+          candidates.add(bookingIdOf({ bookingId: slot.bookingId }));
         }
       });
-      ids.delete('');
+      (saved.value || []).forEach((notice) => {
+        if (['OFF_PEAK_REQUEST', 'BOOKING_REQUEST'].includes(notice.type)) {
+          candidates.add(bookingIdOf({ bookingId: notice.bookingId }) ||
+            bookingIdOf({ bookingId: notice.data?.bookingId }));
+        }
+      });
+      candidates.delete('');
 
-      const wanted = [...ids].slice(0, 25);
-      const reads = await Promise.allSettled(wanted.map((id) => readRequest(id, token)));
-      if (!sameAccount(account)) return;
+      // Known requests first, so a long history can never push them out.
+      const known = get().pendingRequests;
+      const wanted = [...candidates].filter((id) => !settled.has(id))
+        .sort((a, b) => Number(!!known[b]) - Number(!!known[a]))
+        .slice(0, MAX_READS);
+      const reads = [];
+      for (let at = 0; at < wanted.length; at += READ_BATCH) {
+        reads.push(...await Promise.allSettled(
+          wanted.slice(at, at + READ_BATCH).map((id) => readRequest(id, token))));
+        if (!sameAccount(account)) return;
+      }
 
       set((state) => {
         const pendingRequests = { ...state.pendingRequests };
         reads.forEach((read, index) => {
-          if (read.status !== 'fulfilled') return; // keep what was already known
+          const id = wanted[index];
+          if (read.status !== 'fulfilled') {
+            // keep what was already known; a missing booking is not asked for again
+            if (read.reason?.response?.status === 404) settled.add(id);
+            return;
+          }
           const row = read.value;
           // Incomplete timing keeps the request listed so it can be read again.
           const answer = requestWindow(row);
-          if (answer.open || answer.unknown) pendingRequests[wanted[index]] = row;
-          else delete pendingRequests[wanted[index]];
+          if (answer.open || answer.unknown) pendingRequests[id] = row;
+          else delete pendingRequests[id];
+          // An answered request never goes back to waiting for the barber.
+          if (!PENDING_BARBER_STATES.includes(row.status)) settled.add(id);
         });
         const incomingId = bookingIdOf(state.incomingBookingRequest);
         return {
@@ -998,6 +1041,9 @@ const computeStats = (appointments) => {
 useAuthStore.subscribe?.((state, previous) => {
   if (accountOf(state) !== accountOf(previous)) {
     pendingSync = null;
+    candidates.clear();
+    settled.clear();
+    scannedOlder = false;
     useBarberStore.getState().reset();
   }
 });

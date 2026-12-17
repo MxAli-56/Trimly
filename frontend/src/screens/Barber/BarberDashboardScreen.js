@@ -9,7 +9,7 @@ import Colors from '../../constants/Colors';
 import useAuthStore from '../../store/useAuthStore';
 import useBarberStore, { sortedRequests } from '../../store/useBarberStore';
 import useLiveRefresh from '../../hooks/useLiveRefresh';
-import { clockText, karachiTime, requestWindow, time12 } from '../../utils/bookingUtils';
+import { clockText, karachiTime, PENDING_BARBER_STATES, requestWindow, time12 } from '../../utils/bookingUtils';
 
 const SLOT = {
   AVAILABLE: { bg: '#1F4D36', label: 'Free' },
@@ -185,13 +185,24 @@ export default function BarberDashboardScreen({ navigation }) {
         <View style={styles.slots}>
           {slots.map((slot, i) => {
             const s = getSlotStyle(slot);
+            // A slot still waiting for an answer opens that request.
+            const waiting = PENDING_BARBER_STATES.includes(slot.status) && slot.bookingId;
+            const Box = waiting ? TouchableOpacity : View;
             return (
-              <View key={`${slot.time}-${i}`} style={styles.slotWrap}>
+              <Box
+                key={`${slot.time}-${i}`}
+                style={styles.slotWrap}
+                {...(waiting ? {
+                  onPress: () => reviewRequest(String(slot.bookingId)),
+                  accessibilityRole: 'button',
+                  accessibilityLabel: 'Review the request at ' + slot.time,
+                } : {})}
+              >
                 <View style={[styles.slot, { backgroundColor: s.bg }]}>
                   <Text style={styles.slotTime}>{slot.time}</Text>
-                  <Text style={styles.slotLabel}>{s.label}</Text>
+                  <Text style={styles.slotLabel}>{waiting ? 'Answer' : s.label}</Text>
                 </View>
-              </View>
+              </Box>
             );
           })}
         </View>

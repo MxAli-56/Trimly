@@ -3,7 +3,7 @@
 import barberService from './BarberService';
 import useAuthStore from '../store/useAuthStore';
 import { messageOf } from '../utils/responseUtils';
-import { bookingIdOf, requestWindow, unknownOutcome } from '../utils/bookingUtils';
+import { blockedMinutes, bookingIdOf, requestWindow, unknownOutcome } from '../utils/bookingUtils';
 
 const busy = new Set();
 
@@ -47,6 +47,10 @@ const ACTIONS = {
   PROPOSE: {
     from: ['PENDING_BARBER', 'PENDING_BARBER_APPROVAL'],
     reached: ['PENDING_CUSTOMER_RESCHEDULE'],
+    // The new interval must be as long as the one stored now, cleanup included.
+    matches: (row, times) => blockedMinutes(row) !== null &&
+      blockedMinutes({ ...row, startTime: times?.newStartTime, endTime: times?.newEndTime }) ===
+        blockedMinutes(row),
     write: (id, token, times) => barberService.proposeTime(id, times, token),
     message: () => 'New time sent. Waiting for the customer to answer.',
   },
@@ -97,6 +101,11 @@ async function perform(name, bookingId, token, reason) {
         { status: before.status, stale: true });
     }
     return failure('This booking has changed. It is now ' + before.status.replace(/_/g, ' ').toLowerCase() + '.',
+      { status: before.status, stale: true });
+  }
+
+  if (action.matches && !action.matches(before, reason)) {
+    return failure('The booked time changed or could not be read. Nothing was sent. Open the panel again.',
       { status: before.status, stale: true });
   }
 

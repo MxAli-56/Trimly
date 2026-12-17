@@ -61,5 +61,17 @@ export function requestWindow(row, now = Date.now()) {
   return { open: false, secondsLeft: null, offPeak: false };
 }
 
+// Minutes the stored booking blocks, cleanup included. null when it cannot be read.
+export function blockedMinutes(row) {
+  const at = time => {
+    const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(time || ''));
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  };
+  const from = at(row?.startTime);
+  const to = at(row?.endTime);
+  const service = Number(row?.totalDuration || 0);
+  return from === null || to === null || !(service > 0) || to - from < service ? null : to - from;
+}
+
 // A lost or server-side failure leaves the result of a write unknown.
 export const unknownOutcome = error => !error?.response || error.response.status >= 500;
