@@ -3,6 +3,9 @@ import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, RefreshContr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+import { accountId, routeForNotice, routeOrInbox, validId } from '../../../m5/noticeRoute';
+import { AppointmentNotice } from '../../../m5/AppointmentNotice';
+import useAuthStore from '../../../store/useAuthStore';
 import useNotificationStore from '../../../store/useNotificationStore';
 import Colors from '../../../constants/Colors';
 
@@ -17,25 +20,50 @@ const formatWhen = (value) => {
   return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
 };
 
+// The store lowers the unread count after its request, so send one request per item at a time.
+const marking = new Set();
+
 const NotificationsScreen = ({ navigation }) => {
+  const [appointment, setAppointment] = useState(null);
+  const account = useAuthStore(s => accountId(s.user));
   const [showAll, setShowAll] = useState(false);
   const {
-    notifications, unreadCount, notificationsLoading, notificationsRefreshing, loadingMore,
+    notifications: rows, unreadCount, notificationsLoading, notificationsRefreshing, loadingMore,
     notificationError, fetchNotifications, fetchUnreadCount, refreshNotifications,
     loadMoreNotifications, markAsRead, markAllAsRead,
   } = useNotificationStore();
 
+  const notifications = rows.filter(row => !row.userId || (row.userId._id || row.userId) === account);
+
   useEffect(() => {
+    setAppointment(null);
+    if (!account) return;
     fetchNotifications(1, false);
     fetchUnreadCount();
-  }, []);
+  }, [account]);
+
+  const openItem = item => {
+    const auth = useAuthStore.getState();
+    if (!account || !auth.isAuthenticated || !auth.token || account !== accountId(auth.user)) return;
+    if (!routeOrInbox(item, auth.user.roles, account)) return;
+    const route = routeForNotice(item, auth.user.roles, account);
+    const target = route?.[0] === 'Customer' && route[1].params?.params?.m5Notice;
+    if (target) {
+      // AppointmentNotice verifies the live booking before acknowledging an unread notification.
+      setAppointment({ ...target, account });
+    } else if (!item.isRead && validId(item._id)) {
+      const key = account + ':' + item._id;
+      if (marking.has(key)) return;
+      marking.add(key);
+      Promise.resolve(markAsRead(item._id)).finally(() => marking.delete(key));
+    }
+  };
 
   const renderNotification = ({ item }) => (
     <TouchableOpacity
       style={[styles.card, !item.isRead && styles.unreadCard]}
       activeOpacity={0.8}
-      // Booking navigation can be connected later.
-      onPress={() => !item.isRead && markAsRead(item._id)}
+      onPress={() => openItem(item)}
     >
       <View style={[styles.icon, !item.isRead && styles.unreadIcon]}>
         <Ionicons
@@ -133,6 +161,10 @@ const NotificationsScreen = ({ navigation }) => {
       </View>
 
       <View style={styles.body}>{renderBody()}</View>
+      {!!appointment && appointment.account === account && (
+        <AppointmentNotice key={appointment.bookingId} bookingId={appointment.bookingId}
+          notificationId={appointment.notificationId} close={() => setAppointment(null)} />
+      )}
     </SafeAreaView>
   );
 };
