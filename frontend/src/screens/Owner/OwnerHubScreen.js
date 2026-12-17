@@ -17,6 +17,7 @@ import { useNavigation } from '@react-navigation/native';
 
 import Colors from '../../constants/Colors';
 import useAuthStore from '../../store/useAuthStore';
+import { OwnerInbox, AppointmentNotice } from '../../m5/AppointmentNotice';
 import useOwnerHub from './Hub/useOwnerHub';
 
 const formatTime = (value) => {
@@ -143,7 +144,10 @@ const ErrorState = ({ message, onRetry }) => (
   </View>
 );
 
-const OwnerHubScreen = () => {
+const OwnerHubScreen = ({ route }) => {
+  const [inbox, setInbox] = React.useState(false);
+  const notice = route?.params?.m5Notice;
+  const dismiss = () => navigation.setParams({m5Notice: undefined});
   const user = useAuthStore((state) => state.user);
   const navigation = useNavigation();
 
@@ -191,6 +195,8 @@ const OwnerHubScreen = () => {
           />
         }
       >
+        {notice?.bookingId ? <AppointmentNotice key={notice.bookingId} owner {...notice} close={dismiss} />
+          : (inbox || notice?.inbox) && <OwnerInbox close={() => { setInbox(false); dismiss(); }} />}
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerTop}>
@@ -203,7 +209,7 @@ const OwnerHubScreen = () => {
             </Pressable>
 
             <View style={styles.headerRight}>
-              <Pressable style={styles.headerIcon}>
+              <Pressable style={styles.headerIcon} onPress={() => setInbox(true)} accessibilityLabel="Notifications">
                 <Ionicons
                   name="notifications-outline"
                   size={21}

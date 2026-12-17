@@ -13,13 +13,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRoute } from '@react-navigation/native';
 
 import Colors from '../../../constants/Colors';
+import { AppointmentNotice } from '../../../m5/AppointmentNotice';
+import { supports } from '../../../m5/contract';
 import ownerStaffService from '../../../services/ownerStaffService';
 import useAuthStore from '../../../store/useAuthStore';
 
 const FILTERS = [
   'ALL',
   'COMPLETED',
-  'PENDING',
+  'PENDING_BARBER',
+  'PENDING_CUSTOMER',
+  'IN_PROGRESS',
+  'NO_SHOW',
+  'REJECTED',
+  'EXPIRED',
   'CONFIRMED',
   'CANCELLED',
 ];
@@ -29,6 +36,7 @@ const OwnerBarberBookingsScreen = ({ navigation }) => {
   const { barberProfileId, barberName } = route.params || {};
   const token = useAuthStore((state) => state.token);
 
+  const [appointment, setAppointment] = useState(null);
   const [bookings, setBookings] = useState([]);
   const [status, setStatus] = useState('ALL');
   const [page, setPage] = useState(1);
@@ -37,8 +45,10 @@ const OwnerBarberBookingsScreen = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
+  const sequence = React.useRef(0);
   const fetchBookings = useCallback(
     async (pageNumber = 1, isRefresh = false, selectedStatus = status) => {
+      const current = ++sequence.current;
       if (!barberProfileId || !token) {
         setError('Barber or authentication information is missing.');
         setLoading(false);
@@ -70,20 +80,25 @@ const OwnerBarberBookingsScreen = ({ navigation }) => {
           params
         );
 
+        if (sequence.current !== current) return;
         const result = response?.data || {};
 
         setBookings(result.bookings || []);
         setPage(result.page || pageNumber);
         setTotalPages(result.totalPages || 1);
       } catch (err) {
+        if (sequence.current !== current) return;
+        setBookings([]);
         setError(
           err.response?.data?.error?.message ||
             err.response?.data?.message ||
             'Unable to load bookings.'
         );
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (current === sequence.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [barberProfileId, token, status]
@@ -91,7 +106,9 @@ const OwnerBarberBookingsScreen = ({ navigation }) => {
 
   useEffect(() => {
     setPage(1);
+    setBookings([]);
     fetchBookings(1, false, status);
+    return () => {sequence.current++;};
   }, [fetchBookings, status]);
 
   const changePage = (nextPage) => {
@@ -132,7 +149,7 @@ const getStatusName = (value) => {
 const formatStatus = (value) => {
   const statusName = getStatusName(value);
 
-  return statusName.charAt(0) + statusName.slice(1).toLowerCase();
+  return statusName.charAt(0) + statusName.slice(1).toLowerCase().replace(/_/g, ' ');
 };
 
 const getStatusColor = (value) => {
@@ -141,6 +158,8 @@ const getStatusColor = (value) => {
       return Colors.success;
     case 'CONFIRMED':
       return Colors.info;
+    case 'PENDING_BARBER':
+    case 'PENDING_CUSTOMER':
     case 'PENDING':
       return Colors.warning;
     case 'CANCELLED':
@@ -215,6 +234,10 @@ const getStatusColor = (value) => {
             color={Colors.textMuted}
           />
           <Text style={styles.detailText}>{formatDate(item.bookingDate ?? item.date)}</Text>
+          {supports('ownerDetails') && !!item._id && (
+            <Text accessibilityRole="button" onPress={() => setAppointment(item._id)}
+              style={{marginLeft:12,color:Colors.accent}}>Details</Text>
+          )}
         </View>
 
         {(item.startTime || item.time) && (
@@ -255,6 +278,8 @@ const getStatusColor = (value) => {
         </View>
       </View>
 
+      {!!appointment && <AppointmentNotice owner bookingId={appointment}
+        close={() => { setAppointment(null); fetchBookings(1, true, status); }} />}
       <FlatList
         data={bookings}
         keyExtractor={(item, index) => item._id || item.id || String(index)}
@@ -294,7 +319,7 @@ const getStatusColor = (value) => {
                   >
                     {item === 'ALL'
                       ? 'All'
-                      : item.charAt(0) + item.slice(1).toLowerCase()}
+                      : item.charAt(0) + item.slice(1).toLowerCase().replace(/_/g, ' ')}
                   </Text>
                 </Pressable>
               )}

@@ -152,12 +152,6 @@ const CustomerProfileScreen = () => {
         'Payment methods are not available yet. You will be able to manage your payment options here when payment integration is ready.',
       icon: 'card-outline',
     },
-    notifications: {
-      title: 'Notifications & Reminders',
-      message:
-        'Notification preferences and appointment reminders will be managed here once notification settings are implemented.',
-      icon: 'notifications-outline',
-    },
     terms: {
       title: 'Terms & Policies',
       message:
@@ -213,7 +207,7 @@ const CustomerProfileScreen = () => {
 
         <Pressable
           style={styles.headerButton}
-          onPress={() => openModal('notifications')}
+          onPress={() => navigation.navigate('Notifications')}
         >
           <Ionicons
             name="notifications-outline"
@@ -395,8 +389,8 @@ const CustomerProfileScreen = () => {
           <MenuRow
             icon="notifications-outline"
             title="Notifications & Reminders"
-            subtitle="Manage your notification preferences"
-            onPress={() => openModal('notifications')}
+            subtitle="View booking alerts and reminders"
+            onPress={() => navigation.navigate('Notifications')}
           />
 
           <View style={styles.divider} />

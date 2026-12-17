@@ -16,13 +16,16 @@ import { Ionicons } from '@expo/vector-icons';
 import useReviewStore from '../../../store/useReviewStore';
 import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
+import { AppointmentNotice } from '../../../m5/AppointmentNotice';
 import BookingActions from './BookingActions';
 import { messageOf, statusOf, rowsOf } from '../../../m5/contract';
 import { Pager } from '../../../m5/Panel';
 import bookingService from '../../../services/bookingService';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
-const BookingsScreen = () => {
+const BookingsScreen = ({ route }) => {
+  const notice = route?.params?.m5Notice;
+  const [selectedVisit, selectVisit] = useState(null);
   const token = useAuthStore((state) => state.token);
 
   const [activeTab, setActiveTab] = useState('upcoming');
@@ -574,6 +577,11 @@ const BookingsScreen = () => {
           ) : null}
         </View>
         <BookingActions bookingId={bookingId} status={status} token={token} refresh={() => fetchBookings(true)} />
+        {!!bookingId && status === 'CONFIRMED' && !booking.appointmentCode && (
+          <TouchableOpacity style={styles.reviewButton} onPress={() => selectVisit(bookingId)}>
+            <Text style={styles.reviewButtonText}>View appointment code</Text>
+          </TouchableOpacity>
+        )}
         {/* MESSAGE BARBER BUTTON */}
         {activeTab === 'upcoming' && status === 'CONFIRMED' && (
           <TouchableOpacity
@@ -681,6 +689,10 @@ const BookingsScreen = () => {
         </TouchableOpacity>
       </View>
 
+      {!!selectedVisit && !notice?.bookingId && <AppointmentNotice bookingId={selectedVisit} close={() => selectVisit(null)} />}
+      {!!notice?.bookingId && <AppointmentNotice key={notice.bookingId}
+        bookingId={notice.bookingId} notificationId={notice.notificationId}
+        close={() => navigation.setParams({m5Notice:undefined})} />}
       {/* TABS */}
       <View style={styles.tabs}>
         <TouchableOpacity
