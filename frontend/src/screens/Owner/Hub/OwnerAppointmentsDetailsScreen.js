@@ -17,10 +17,10 @@ import { Ionicons } from '@expo/vector-icons';
 import Colors from '../../../constants/Colors';
 
 const getCustomerName = (item) =>
-  item?.customer?.name || item?.customerName || 'Customer';
+  item?.customer?.name || item?.customerId?.name || item?.customerName || 'Customer';
 
 const getBarberName = (item) =>
-  item?.barber?.name || item?.barberName || 'Barber not assigned';
+  item?.barber?.name || item?.barberId?.name || item?.barberName || 'Barber not assigned';
 
 const getServiceName = (item) => {
   if (item?.serviceName) return item.serviceName;
@@ -42,6 +42,7 @@ const formatDate = (value) => {
   if (Number.isNaN(date.getTime())) return String(value);
 
   return date.toLocaleDateString([], {
+    timeZone: 'Asia/Karachi',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -133,9 +134,12 @@ const OwnerAppointmentsDetailsScreen = ({ navigation, route }) => {
   const [newTime, setNewTime] = useState('');
   const [reason, setReason] = useState('');
 
+  const bookingStatus = appointment?.status?.name ||
+    (typeof appointment?.status === 'string' && appointment.status) ||
+    appointment?.statusId?.name || 'Unknown';
   const statusStyle = useMemo(
-    () => getStatusStyle(appointment?.status),
-    [appointment?.status]
+    () => getStatusStyle(bookingStatus),
+    [bookingStatus]
   );
 
   if (!appointment) {
@@ -164,7 +168,7 @@ const OwnerAppointmentsDetailsScreen = ({ navigation, route }) => {
   }
 
   const appointmentDate =
-    appointment.date || appointment.dateTime || appointment.startAt;
+    appointment.bookingDate || appointment.date || appointment.dateTime || appointment.startAt;
 
   const appointmentTime =
     appointment.startTime || appointment.dateTime || appointment.startAt;
@@ -222,15 +226,14 @@ const OwnerAppointmentsDetailsScreen = ({ navigation, route }) => {
               ]}
             >
               <Text style={[styles.statusText, { color: statusStyle.color }]}>
-                {appointment.status || 'Unknown'}
+                {bookingStatus.replace(/_/g, ' ')}
               </Text>
             </View>
           </View>
 
           <Text style={styles.bookingReference}>
-            {appointment.appointmentCode ||
-              appointment.bookingCode ||
-              appointment._id ||
+            {appointment._id ||
+              appointment.bookingId ||
               appointment.id ||
               'Reference unavailable'}
           </Text>

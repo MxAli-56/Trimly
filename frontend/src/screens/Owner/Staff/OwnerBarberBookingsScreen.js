@@ -199,7 +199,7 @@ const getStatusColor = (value) => {
           <View style={styles.customerInfo}>
             <Text style={styles.customerName}>{customerName}</Text>
             <Text style={styles.bookingCode}>
-              {item.appointmentCode || item.bookingCode || 'Booking'}
+              {item._id || item.bookingId ? 'Ref ' + String(item._id || item.bookingId).slice(-8) : 'Booking'}
             </Text>
           </View>
 
