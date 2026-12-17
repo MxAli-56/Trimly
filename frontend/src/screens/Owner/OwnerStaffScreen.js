@@ -16,10 +16,13 @@ import { useNavigation } from '@react-navigation/native';
 import Colors from '../../constants/Colors';
 import { StaffTools } from './Staff/StaffTools';
 import useOwnerStaff from '../Owner/Staff/useOwnerStaff';
+import SalonPicker from './SalonPicker';
+import useOwnerSalonStore, { activeSalonId } from '../../store/useOwnerSalonStore';
 
 const OwnerStaffScreen = () => {
   const navigation = useNavigation();
   const [search, setSearch] = useState('');
+  const salonId = useOwnerSalonStore(activeSalonId);
 
   const {
     barbers,
@@ -110,7 +113,8 @@ const OwnerStaffScreen = () => {
         </View>
 
         <Pressable
-          style={styles.addButton}
+          disabled={!salonId}
+          style={[styles.addButton, !salonId && { opacity: 0.45 }]}
           onPress={() => navigation.navigate('OwnerAddBarber')}
         >
           <Ionicons name="add" size={20} color={Colors.white} />
@@ -154,6 +158,9 @@ const OwnerStaffScreen = () => {
 
   return (
     <View style={styles.container}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+        <SalonPicker />
+      </View>
       {loading && !refreshing && !search ? (
         <View style={styles.centerState}>
           <ActivityIndicator size="large" color={Colors.secondary} />

@@ -3,6 +3,7 @@ import api from './api';
 import { supports } from '../utils/featureFlags';
 import { rowsOf } from '../utils/responseUtils';
 import { request } from './apiRequest';
+import { requireSalon } from '../store/useOwnerSalonStore';
 
 const OWNER_ENDPOINTS = {
   todaySchedule: null,
@@ -110,7 +111,7 @@ const ownerService = {
 
     const response = await api.get(OWNER_ENDPOINTS.getServices, {
       ...getAuthConfig(token),
-      params: { page, limit: 100 },
+      params: { page, limit: 100, branchId: await requireSalon() },
     });
 
     return response.data;
@@ -121,7 +122,7 @@ const ownerService = {
 
     const response = await api.get(
       OWNER_ENDPOINTS.getCategories,
-      getAuthConfig(token)
+      { ...getAuthConfig(token), params: { branchId: await requireSalon() } }
     );
 
     return response.data;
@@ -132,7 +133,7 @@ const ownerService = {
 
     const response = await api.post(
       OWNER_ENDPOINTS.createService,
-      payload,
+      { ...payload, branchId: await requireSalon() },
       getAuthConfig(token)
     );
 
@@ -144,7 +145,7 @@ const ownerService = {
 
     const response = await api.put(
       OWNER_ENDPOINTS.updateService(serviceId),
-      { price },
+      { price, branchId: await requireSalon() },
       getAuthConfig(token)
     );
 

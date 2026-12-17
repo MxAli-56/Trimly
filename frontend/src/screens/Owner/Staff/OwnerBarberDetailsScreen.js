@@ -18,6 +18,7 @@ import {
 import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
 import AvailabilityTools from './AvailabilityTools';
+import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
 import { StaffTools } from './StaffTools';
 import ownerStaffService from '../../../services/ownerStaffService';
 
@@ -45,6 +46,7 @@ const OwnerBarberDetailsScreen = () => {
   const route = useRoute();
 
   const token = useAuthStore((state) => state.token);
+  const salonId = useOwnerSalonStore(activeSalonId);
 
   const {
     barberProfileId,
@@ -102,13 +104,14 @@ const OwnerBarberDetailsScreen = () => {
       setError(
         err?.response?.data?.error?.message ||
         err?.response?.data?.message ||
+        (!err?.response && err?.message) ||
         'Unable to load barber details.'
       );
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [token, barberProfileId]);
+  }, [token, barberProfileId, salonId]);
 
  useFocusEffect(
   useCallback(() => {

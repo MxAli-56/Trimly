@@ -26,6 +26,9 @@ const DAYS = [
   'SUNDAY',
 ];
 
+// POST and PUT /owner/barbers/:id/schedule refuse branchId, which the server needs.
+const SCHEDULE_SAVE_BLOCKED = true;
+
 const createEmptySchedule = () =>
   DAYS.map((dayOfWeek) => ({
     dayOfWeek,
@@ -154,7 +157,7 @@ const BarberScheduleModal = ({ navigation }) => {
   };
 
   const handleSave = async () => {
-    if (loading || loadError || actionLoading) return;
+    if (SCHEDULE_SAVE_BLOCKED || loading || loadError || actionLoading) return;
     const validationError = validateSchedule();
 
     if (validationError) {
@@ -249,6 +252,14 @@ const BarberScheduleModal = ({ navigation }) => {
           </View>
         )}
 
+        <View style={styles.errorBanner}>
+          <Ionicons name="information-circle-outline" size={19} color={Colors.error} />
+          <Text style={styles.errorText}>
+            Saving is not available yet: the server cannot accept the salon for a schedule change.
+            The hours shown can be checked here.
+          </Text>
+        </View>
+
         {schedule.map((day) => (
           <View key={day.dayOfWeek} style={styles.dayCard}>
             <View style={styles.dayHeader}>
@@ -313,10 +324,10 @@ const BarberScheduleModal = ({ navigation }) => {
         <Pressable
           style={[
             styles.saveButton,
-            (actionLoading || !!loadError) && styles.disabledButton,
+            styles.disabledButton,
           ]}
           onPress={handleSave}
-          disabled={actionLoading || !!loadError}
+          disabled={SCHEDULE_SAVE_BLOCKED || actionLoading || !!loadError}
         >
           {actionLoading ? (
             <ActivityIndicator color={Colors.white} />

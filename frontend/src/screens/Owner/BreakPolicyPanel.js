@@ -1,9 +1,9 @@
-import React, { useCallback, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text } from 'react-native';
-import { Button, Panel, State, Field, useAction, useResource, ui } from '../../components/shared/Panel';
-import statisticsService from '../../services/statisticsService';
+import { Button, Panel, Field, useAction, ui } from '../../components/shared/Panel';
 import api from '../../services/api';
-import { messageOf } from '../../utils/responseUtils';
+import SalonPicker from './SalonPicker';
+import useOwnerSalonStore, { activeSalonId } from '../../store/useOwnerSalonStore';
 
 export const policyProblem = (daily, shortest) => {
   if (!/^\d+$/.test(daily) || !/^\d+$/.test(shortest)) return 'Enter whole minutes for both limits.';
@@ -28,21 +28,13 @@ export async function saveBreakPolicy(token, branchId, daily, shortest) {
 }
 
 export default function BreakPolicyPanel({ token, onClose }) {
-  const salons = useResource(useCallback(async () => {
-    try {
-      return await statisticsService.getOwnerSalons(token);
-    } catch (error) {
-      throw new Error('Your salons could not be loaded, so break limits cannot be changed yet. ' +
-        messageOf(error, ''));
-    }
-  }, [token]));
-  const [picked, pick] = useState('');
+  const branchId = useOwnerSalonStore(activeSalonId);
   const [daily, setDaily] = useState('');
   const [shortest, setShortest] = useState('');
   const [saved, setSaved] = useState('');
   const action = useAction();
-  const list = salons.data || [];
-  const branchId = picked || (list.length === 1 ? list[0]._id : '');
+  // Values typed for one salon are never saved to another.
+  useEffect(() => { setDaily(''); setShortest(''); setSaved(''); }, [branchId]);
   const problem = policyProblem(daily.trim(), shortest.trim());
 
   const save = () => action.run(async () => {
@@ -53,13 +45,7 @@ export default function BreakPolicyPanel({ token, onClose }) {
 
   return (
     <Panel title="Barber break limits" onClose={onClose} busy={action.busy}>
-      <State result={salons}>
-        {salons.data && list.length === 0 ? <Text style={ui.muted}>No salon found for this account.</Text> : null}
-        {list.length > 1 ? list.map(salon => (
-          <Button key={salon._id} disabled={action.busy}
-            title={(salon._id === branchId ? 'Selected: ' : '') + salon.name}
-            onPress={() => { pick(salon._id); setSaved(''); }} />
-        )) : null}
+        <SalonPicker />
         {branchId ? <>
           <Text style={ui.muted}>The server does not show the current limits, so enter both values.</Text>
           <Field placeholder="Break minutes per barber per day" value={daily} onChangeText={setDaily}
@@ -69,7 +55,6 @@ export default function BreakPolicyPanel({ token, onClose }) {
           {(daily || shortest) && problem ? <Text style={ui.muted}>{problem}</Text> : null}
           <Button title={action.busy ? 'Saving...' : 'Save limits'} disabled={action.busy || !!problem} onPress={save} />
         </> : null}
-      </State>
       {action.error ? <Text style={ui.error}>{action.error}</Text> : null}
       {saved ? <Text style={ui.gold}>{saved}</Text> : null}
     </Panel>

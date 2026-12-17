@@ -7,13 +7,20 @@ import { rowsOf } from '../../../utils/responseUtils';
 export const validAmount = (value, min, max) =>
   /^\d+$/.test(value.trim()) && Number(value) >= min && Number(value) <= max;
 
-export default function PriceHistory({ token, service, close }) {
+export async function loadPriceHistory(token, branchId, id, page) {
+  if (!branchId) throw new Error('Choose a salon first.');
+  const data = await request(token, 'GET', 'owner/services/' + id + '/history', { page, limit: 10, branchId });
+  if (String(data?.serviceId) !== String(id)) throw new Error('Service history could not be verified.');
+  return { rows: rowsOf(data, 'history'), pages: data.totalPages };
+}
+
+export default function PriceHistory({ token, branchId, service, close }) {
   const [page, change] = useState(1);
   const id = service._id || service.id;
-  const result = useResource(useCallback(async () => {
-    const data = await request(token, 'GET', 'owner/services/' + id + '/history', {page, limit: 10});
-    return { rows: rowsOf(data, 'history'), pages: data.totalPages };
-  }, [id, token, page]));
+  const result = useResource(useCallback(
+    () => loadPriceHistory(token, branchId, id, page),
+    [id, token, page, branchId]
+  ));
   return <Panel title="Price history" onClose={close}>
     <Text style={ui.label}>{service.name}</Text>
     <State result={result}>

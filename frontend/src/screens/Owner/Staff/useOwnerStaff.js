@@ -4,6 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import useAuthStore from '../../../store/useAuthStore';
 import ownerStaffService from '../../../services/ownerStaffService';
+import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
 
 const getErrorMessage = (error) =>
   error?.response?.data?.error?.message ||
@@ -14,6 +15,7 @@ const getErrorMessage = (error) =>
 const useOwnerStaff = (listEnabled = false, search = '') => {
   const sequence = useRef(0);
   const token = useAuthStore((state) => state.token);
+  const salonId = useOwnerSalonStore(activeSalonId);
 
   const [barbers, setBarbers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -29,6 +31,16 @@ const useOwnerStaff = (listEnabled = false, search = '') => {
   const fetchBarbers = useCallback(
     async (pageNumber = 1, isRefresh = false) => {
       const current = ++sequence.current;
+      if (!salonId) {
+        // Another salon's team is never left on screen.
+        setBarbers([]);
+        setTotal(0);
+        setTotalPages(1);
+        setError(null);
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
       if (!token) {
         setError('Authentication required.');
         setLoading(false);
@@ -67,7 +79,7 @@ const useOwnerStaff = (listEnabled = false, search = '') => {
         }
       }
     },
-    [token, limit, search]
+    [token, limit, search, salonId]
   );
 
   useFocusEffect(useCallback(() => {

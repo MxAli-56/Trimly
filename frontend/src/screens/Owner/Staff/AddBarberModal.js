@@ -16,11 +16,14 @@ import { useNavigation } from '@react-navigation/native';
 
 import Colors from '../../../constants/Colors';
 import useOwnerStaff from './useOwnerStaff';
+import SalonPicker from '../SalonPicker';
+import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
 
 const AddBarberModal = () => {
   const navigation = useNavigation();
 
   const { addBarber, actionLoading } = useOwnerStaff();
+  const salonId = useOwnerSalonStore(activeSalonId);
 
   const [phoneNumber, setPhoneNumber] = useState('');
   const [error, setError] = useState('');
@@ -75,6 +78,7 @@ const AddBarberModal = () => {
       </View>
 
       <View style={styles.content}>
+        <SalonPicker />
         <View style={styles.iconContainer}>
           <Ionicons
             name="person-add-outline"
@@ -133,7 +137,7 @@ const AddBarberModal = () => {
             actionLoading && styles.submitDisabled,
           ]}
           onPress={handleAddBarber}
-          disabled={actionLoading}
+          disabled={actionLoading || !salonId}
         >
           {actionLoading ? (
             <ActivityIndicator color={Colors.white} />

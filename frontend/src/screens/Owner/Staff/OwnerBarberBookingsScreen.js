@@ -17,6 +17,7 @@ import { AppointmentNotice } from '../../../components/shared/AppointmentNotice'
 import { supports } from '../../../utils/featureFlags';
 import ownerStaffService from '../../../services/ownerStaffService';
 import useAuthStore from '../../../store/useAuthStore';
+import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
 
 const FILTERS = [
   'ALL',
@@ -35,6 +36,7 @@ const OwnerBarberBookingsScreen = ({ navigation }) => {
   const route = useRoute();
   const { barberProfileId, barberName } = route.params || {};
   const token = useAuthStore((state) => state.token);
+  const salonId = useOwnerSalonStore(activeSalonId);
 
   const [appointment, setAppointment] = useState(null);
   const [bookings, setBookings] = useState([]);
@@ -92,6 +94,7 @@ const OwnerBarberBookingsScreen = ({ navigation }) => {
         setError(
           err.response?.data?.error?.message ||
             err.response?.data?.message ||
+            (!err.response && err.message) ||
             'Unable to load bookings.'
         );
       } finally {
@@ -101,7 +104,7 @@ const OwnerBarberBookingsScreen = ({ navigation }) => {
         }
       }
     },
-    [barberProfileId, token, status]
+    [barberProfileId, token, status, salonId]
   );
 
   useEffect(() => {

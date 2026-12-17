@@ -23,6 +23,8 @@ import useAuthStore from '../../../store/useAuthStore';
 import ownerService from '../../../services/ownerService';
 
 import PriceHistory, { validAmount } from './PriceHistory';
+import SalonPicker from '../SalonPicker';
+import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
 import { rowsOf, messageOf } from '../../../utils/responseUtils';
 
 const getCategoryName = (category) => {
@@ -44,6 +46,7 @@ const formatPrice = (price) => {
 
 export default function OwnerServicesScreen() {
   const token = useAuthStore((state) => state.token);
+  const salonId = useOwnerSalonStore(activeSalonId);
 
   const [services, setServices] = useState([]);
   const [activeCategory, setActiveCategory] = useState('All');
@@ -79,6 +82,16 @@ export default function OwnerServicesScreen() {
       setLoading(false);
       setRefreshing(false);
       return;
+    }
+
+    if (!salonId) {
+      // The picker below explains why there is no salon to read.
+      setServices([]);
+      setCategories([]);
+      setLoadError('');
+      setLoading(false);
+      setRefreshing(false);
+      return false;
     }
 
     if (isRefresh) {
@@ -124,7 +137,7 @@ export default function OwnerServicesScreen() {
         setRefreshing(false);
       }
     }
-  }, [token]);
+  }, [token, salonId]);
 
   useEffect(() => {
     setServices([]);
@@ -435,6 +448,7 @@ export default function OwnerServicesScreen() {
         }
         contentContainerStyle={styles.scrollContent}
       >
+        <SalonPicker />
         <View style={styles.summaryCard}>
           <View style={styles.summaryTopRow}>
             <View>
@@ -579,7 +593,7 @@ export default function OwnerServicesScreen() {
         </View>
       </ScrollView>
 
-      {!!history && <PriceHistory token={token} service={history} close={() => setHistory(null)} />}
+      {!!history && <PriceHistory token={token} branchId={salonId} service={history} close={() => setHistory(null)} />}
       {/* Add Service Modal */}
       <Modal
         visible={modalVisible}
