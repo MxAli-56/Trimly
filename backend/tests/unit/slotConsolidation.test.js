@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "@jest/globals";
 import mongoose from "mongoose";
+import "../onDutyClock.js";
 import Booking from "../../model/bookingModel.js";
 import Status from "../../model/statusModel.js";
 import BarberProfile from "../../model/barberProfileModel.js";
@@ -135,7 +136,7 @@ describe("slot grid", () => {
     );
 
     expect(Object.keys(result).sort()).toEqual(
-      ["availableSlots", "barberId", "blockedPeriods", "date", "durationMinutes"].sort(),
+      ["availableSlots", "barberId", "blockedPeriods", "bookingFlow", "date", "durationMinutes"].sort(),
     );
     expect(result.durationMinutes).toBe(30);
     expect(result.availableSlots[0]).toEqual({
@@ -254,7 +255,9 @@ describe("blocking statuses", () => {
     await createBooking("PENDING_BARBER", "10:00", "10:45", {
       holdExpiresAt: new Date(Date.now() + 60 * 1000),
     });
-    expect(times(await slots())).not.toContain("10:00");
+    // A live request is listed so it can be queued for, but not booked.
+    const held = (await slots()).find((s) => s.startTime === "10:00");
+    expect(held).toMatchObject({ isAvailable: false, canJoinQueue: true });
 
     await Booking.deleteMany({});
     await createBooking("PENDING_BARBER", "10:00", "10:45", {

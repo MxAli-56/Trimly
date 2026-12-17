@@ -86,6 +86,36 @@ export const createCustomerBooking = async (req, res) => {
       });
     }
 
+    const refusals = {
+      BARBER_ON_BREAK_NOW: [
+        409,
+        `Barber is on break. Please book after ${error.details?.endTime}.`,
+      ],
+      BARBER_ON_LEAVE: [409, "Barber is on leave at this time. Please choose another slot."],
+      OFF_PEAK_DATE_NOT_ALLOWED: [
+        400,
+        error.details?.date
+          ? `Barber is off duty right now. You can only book for ${error.details.date}.`
+          : "Barber has no upcoming working day.",
+      ],
+      OFF_PEAK_TOO_SOON: [400, "Please choose a slot more than 1 hour from now."],
+      CUSTOMER_HAS_ACTIVE_BOOKING: [
+        409,
+        "You already have an active booking or queue request. You can book again after it ends.",
+      ],
+      SLOT_NOT_AVAILABLE: [409, "This slot is already booked. Please select another slot or barber."],
+      START_TIME_PASSED: [400, "This time has already passed. Please choose another slot."],
+      QUEUE_FULL: [409, "The queue for this slot is full. Please choose another slot."],
+    };
+    if (refusals[error.message]) {
+      const [status, message] = refusals[error.message];
+      return res.status(status).json({
+        success: false,
+        message,
+        error: { code: error.message, message, details: error.details },
+      });
+    }
+
     if (error.message === "BARBER_ON_BREAK") {
       return res.status(400).json({
         success: false,
@@ -324,6 +354,11 @@ export const acceptBarberBooking = async (req, res) => {
       return res
         .status(400)
         .json({ success: false, message: "Booking is not in PENDING state" });
+    if (error.message === "TOO_LATE_TO_ACT")
+      return res.status(400).json({
+        success: false,
+        message: "Less than 1 hour left for booking. Auto-cancelled.",
+      });
     if (error.message === "TIMER_EXPIRED")
       return res.status(400).json({
         success: false,
@@ -357,6 +392,11 @@ export const rejectBarberBooking = async (req, res) => {
       return res
         .status(400)
         .json({ success: false, message: "Booking is not in PENDING state" });
+    if (error.message === "TOO_LATE_TO_ACT")
+      return res.status(400).json({
+        success: false,
+        message: "Less than 1 hour left for booking. Auto-cancelled.",
+      });
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
@@ -389,37 +429,6 @@ export const payBookingDeposit = async (req, res) => {
         success: false,
         message: "Timer expired. Booking is now EXPIRED.",
       });
-    return res
-      .status(500)
-      .json({ success: false, message: "Internal server error" });
-  }
-};
-
-export const createOffPeakBookingHandler = async (req, res) => {
-  try {
-    const customerId = getAuthUserId(req);
-    const result = await offPeakBookingService.createOffPeakBooking(
-      customerId,
-      req.body,
-    );
-    return res
-      .status(201)
-      .json({ success: true, message: result.message, data: result });
-  } catch (error) {
-    if (
-      error.message === "BARBER_NOT_FOUND" ||
-      error.message === "INVALID_SERVICES"
-    )
-      return res
-        .status(404)
-        .json({ success: false, message: "Barber or service not found." });
-
-    if (error.message === "BARBER_UNAVAILABLE_ON_DATE")
-      return res.status(400).json({
-        success: false,
-        message: "Barber is unavailable on the selected date.",
-      });
-
     return res
       .status(500)
       .json({ success: false, message: "Internal server error" });
@@ -543,6 +552,15 @@ export const startBarberBooking = async (req, res) => {
         message: "Booking is not in CONFIRMED state",
       });
 
+    if (error.message === "ANOTHER_SERVICE_IN_PROGRESS") {
+      const message = "Please complete your current service first.";
+      return res.status(409).json({
+        success: false,
+        message,
+        error: { code: error.message, message, details: error.details },
+      });
+    }
+
     if (error.message === "CUSTOMER_NOT_PRESENT")
       return res.status(400).json({
         success: false,
@@ -624,3 +642,29 @@ export const getQueueStatus = async (req, res) => {
     return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
+
+const queueErrors = {
+  QUEUE_NOT_FOUND: [404, "Queue entry not found"],
+  UNAUTHORIZED: [403, "Not your queue entry"],
+  INVALID_QUEUE_ID: [400, "Invalid queue ID"],
+  QUEUE_NOT_WAITING: [409, "You are no longer waiting in this queue"],
+};
+
+const runQueue = async (res, serviceCall) => {
+  try {
+    return res.status(200).json({ success: true, data: await serviceCall() });
+  } catch (error) {
+    const [status, message] = queueErrors[error.message] || [500, "Internal server error"];
+    return res.status(status).json({
+      success: false,
+      message,
+      error: { code: error.message, message },
+    });
+  }
+};
+
+export const getMyQueueEntry = (req, res) =>
+  runQueue(res, () => queueService.getMyQueueEntry(getAuthUserId(req)));
+
+export const leaveQueue = (req, res) =>
+  runQueue(res, () => queueService.leaveQueue(req.params.queueId, getAuthUserId(req)));

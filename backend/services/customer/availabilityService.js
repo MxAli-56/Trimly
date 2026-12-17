@@ -5,10 +5,16 @@ import * as barberScheduleRepository from "../../repository/barberScheduleReposi
 import * as bookingRepository from "../../repository/bookingRepository.js";
 import * as barberBreakRepository from "../../repository/barberBreakRepository.js";
 import {
+  getBookingFlow,
+  leaveWindowsOn,
+  overlapsLeave,
+} from "../booking/bookingFlowService.js";
+import {
   BUFFER_MINUTES,
   SLOT_GRID_MINUTES,
   GAP_SNAP_THRESHOLD_MINUTES,
   MAX_CLOSING_OVERSHOOT_MINUTES,
+  HOLD_STATUSES,
   isBlockingStatus,
 } from "../../config/bookingRules.js";
 
@@ -151,6 +157,8 @@ export const loadAvailabilityContext = async (barberId, serviceIds) => {
     throw createError("Invalid service duration", 500);
   }
 
+  const { flow, offPeakDate, leaves } = await getBookingFlow(barber);
+
   return {
     barberId,
     barber,
@@ -158,6 +166,9 @@ export const loadAvailabilityContext = async (barberId, serviceIds) => {
     services,
     serviceDurationMinutes,
     totalBlockedDuration: serviceDurationMinutes + BUFFER_MINUTES,
+    flow,
+    offPeakDate,
+    leaves,
   };
 };
 
@@ -170,6 +181,9 @@ export const computeDayAvailability = async (context, date) => {
     services,
     serviceDurationMinutes,
     totalBlockedDuration,
+    flow,
+    offPeakDate,
+    leaves,
   } = context;
 
   const selectedDate = new Date(`${date}T00:00:00.000Z`);
@@ -208,6 +222,25 @@ export const computeDayAvailability = async (context, date) => {
       };
     }
   }
+
+  // While the barber is off duty only the next duty day can be booked.
+  const isOffPeak = flow === "OFF_PEAK";
+  if (isOffPeak && date !== offPeakDate) {
+    return {
+      barberId,
+      branchId,
+      date,
+      bookingFlow: flow,
+      offPeakDate,
+      isAvailable: false,
+      totalAvailableSlots: 0,
+      availableSlots: [],
+      message: offPeakDate
+        ? `Barber is off duty right now. You can only book for ${offPeakDate}.`
+        : "Barber has no upcoming working day.",
+    };
+  }
+  const leaveWindows = leaveWindowsOn(leaves, date);
 
   const dayOfWeek = getDayOfWeek(date);
 
@@ -305,6 +338,10 @@ export const computeDayAvailability = async (context, date) => {
     addGapStart(toMinutes(brk.endTime));
   }
 
+  for (const leave of leaveWindows) {
+    addGapStart(leave.end);
+  }
+
   const sortedStarts = Array.from(candidateStarts).sort((a, b) => a - b);
   const availableSlots = [];
 
@@ -313,6 +350,19 @@ export const computeDayAvailability = async (context, date) => {
     const serviceEnd = start + serviceDurationMinutes;
 
     if (date === now.date && start <= now.minutes) {
+      continue;
+    }
+
+    if (overlapsLeave(leaveWindows, start, serviceEnd)) {
+      continue;
+    }
+
+    // Off-peak: the barber needs time to answer before the appointment.
+    if (
+      isOffPeak &&
+      new Date(`${date}T${toTime(start)}:00+05:00`).getTime() - Date.now() <=
+        60 * 60 * 1000
+    ) {
       continue;
     }
 
@@ -329,13 +379,20 @@ export const computeDayAvailability = async (context, date) => {
       continue;
     }
 
-    const hasConflict = activeBookings.some((booking) => {
+    const conflicting = activeBookings.filter((booking) => {
       const bookingStart = toMinutes(booking.startTime);
       const bookingEnd = toMinutes(booking.endTime);
       return start < bookingEnd && blockedEnd > bookingStart;
     });
 
-    if (hasConflict) {
+    // A request still in progress can be queued for; anything else is taken.
+    // Off-peak bookings are paid up front and have no queue.
+    const inProgress =
+      conflicting.length > 0 &&
+      !isOffPeak &&
+      conflicting.every((b) => HOLD_STATUSES.includes(b.statusId?.name));
+
+    if (conflicting.length > 0 && !inProgress) {
       continue;
     }
 
@@ -345,12 +402,19 @@ export const computeDayAvailability = async (context, date) => {
       (b) => start < toMinutes(b.endTime) && serviceEnd > toMinutes(b.startTime),
     );
 
+    if (inProgress && brk) continue;
+
     availableSlots.push({
       startTime: toTime(start),
       endTime: toTime(serviceEnd),
       blockedUntil: toTime(blockedEnd),
       endsAfterClosing: serviceEnd > workEnd,
-      isAvailable: !brk,
+      isAvailable: !brk && !inProgress,
+      ...(inProgress && {
+        unavailableReason: "SLOT_IN_PROGRESS",
+        canJoinQueue: true,
+        message: "This slot is already in progress. You can join the queue.",
+      }),
       ...(brk && {
         unavailableReason: "BARBER_ON_BREAK",
         message:
@@ -400,6 +464,8 @@ export const computeDayAvailability = async (context, date) => {
     })),
     date,
     dayOfWeek,
+    bookingFlow: flow,
+    offPeakDate,
     serviceDurationMinutes,
     bufferMinutes: BUFFER_MINUTES,
     blockedDurationMinutes: totalBlockedDuration,

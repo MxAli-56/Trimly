@@ -15,7 +15,6 @@ import {
   acceptBarberBooking,
   rejectBarberBooking,
   payBookingDeposit,
-  createOffPeakBookingHandler,
   respondToOffPeakBookingHandler,
   barberRequestReschedule,
   customerRespondReschedule,
@@ -23,6 +22,8 @@ import {
   completeBarberBooking,
   markBookingNoShow,
   getQueueStatus,
+  getMyQueueEntry,
+  leaveQueue,
 } from "../controller/bookingController.js";
 
 import authenticate from "../middleware/Auth.js";
@@ -43,13 +44,15 @@ router.use(authenticate);
 // ==========================================
 
 router.post("/", requiredRoles(ROLES.CUSTOMER), validateBody(createBookingSchema), createCustomerBooking);
-router.post("/off-peak", requiredRoles(ROLES.CUSTOMER), validateBody(offPeakBookingSchema), createOffPeakBookingHandler);
+router.post("/off-peak", requiredRoles(ROLES.CUSTOMER), validateBody(offPeakBookingSchema), createCustomerBooking);
 
 router.get("/", requiredRoles(ROLES.CUSTOMER), getCustomerBookings);
 router.get("/upcoming", requiredRoles(ROLES.CUSTOMER), getCustomerUpcomingBookings);
 router.get("/past", requiredRoles(ROLES.CUSTOMER), getCustomerPastBookings);
 
 // IMPORTANT: Queue route must come BEFORE /:bookingId routes
+router.get("/queue", requiredRoles(ROLES.CUSTOMER), getMyQueueEntry);
+router.delete("/queue/:queueId", requiredRoles(ROLES.CUSTOMER), validateParams(queueIdParamSchema), leaveQueue);
 router.get("/queue/:queueId", requiredRoles(ROLES.CUSTOMER), validateParams(queueIdParamSchema), getQueueStatus);
 
 // validateParams added to all routes with :bookingId

@@ -3,7 +3,10 @@ import Booking from "../../model/bookingModel.js";
 import Status from "../../model/statusModel.js";
 import {
   notifyBookingConfirmed,
+  notifyBookingRejected,
 } from "../notification/notificationService.js";
+import { advanceQueue, closeQueueForBooking } from "./queuePromotionService.js";
+import { barberRespondToOffPeak } from "./offPeakBookingService.js";
 import { randomBytes } from "node:crypto";
 
 const generateAppointmentCode = () => {
@@ -25,6 +28,11 @@ export const acceptBooking = async (barberUserId, bookingId) => {
     deletedAt: null,
   });
   if (!booking) throw new Error("BOOKING_NOT_FOUND");
+
+  // Off-peak requests are answered with the same button in the app.
+  if (booking.isOffPeakBooking) {
+    return barberRespondToOffPeak(barberUserId, bookingId, "ACCEPT");
+  }
 
   const pendingStatus = await getStatus("PENDING_BARBER");
   if (String(booking.statusId) !== String(pendingStatus._id)) {
@@ -50,6 +58,7 @@ export const acceptBooking = async (barberUserId, bookingId) => {
       },
       { new: true }
     );
+    await advanceQueue(booking.barberId);
 
     throw new Error("TIMER_EXPIRED");
   }
@@ -100,6 +109,10 @@ export const rejectBooking = async (barberUserId, bookingId, reason) => {
   });
   if (!booking) throw new Error("BOOKING_NOT_FOUND");
 
+  if (booking.isOffPeakBooking) {
+    return barberRespondToOffPeak(barberUserId, bookingId, "REJECT", reason);
+  }
+
   const pendingStatus = await getStatus("PENDING_BARBER");
   if (String(booking.statusId) !== String(pendingStatus._id)) {
     throw new Error("INVALID_STATE");
@@ -119,6 +132,9 @@ export const rejectBooking = async (barberUserId, bookingId, reason) => {
       returnDocument: "after",
     },
   );
+
+  await notifyBookingRejected(updatedBooking);
+  await advanceQueue(updatedBooking.barberId);
 
   return {
     bookingId: updatedBooking._id,
@@ -166,6 +182,7 @@ export const payDeposit = async (customerId, bookingId) => {
       },
       { new: true }
     );
+    await advanceQueue(booking.barberId);
 
     throw new Error("TIMER_EXPIRED");
   }
@@ -217,6 +234,8 @@ export const payDeposit = async (customerId, bookingId) => {
   } catch (error) {
     console.error("Booking confirmation notification failed:", error);
   }
+
+  await closeQueueForBooking(updatedBooking);
 
   return {
     bookingId: updatedBooking._id,

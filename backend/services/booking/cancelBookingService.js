@@ -5,6 +5,7 @@ import {
   updateBookingCancellation,
 } from "../../repository/bookingRepository.js";
 import { STATUS_TYPES } from "../../config/status.js";
+import { advanceQueue } from "./queuePromotionService.js";
 
 const createError = (message, statusCode = 400) => {
   const error = new Error(message);
@@ -36,7 +37,7 @@ export const cancelBooking = async (userId, bookingId, payload = {}) => {
     throw createError("Completed booking cannot be cancelled", 409);
 
   if (
-    !["PENDING", "PENDING_BARBER", "PENDING_CUSTOMER", "CONFIRMED"].includes(
+    !["PENDING", "PENDING_BARBER", "PENDING_CUSTOMER", "PENDING_BARBER_APPROVAL", "CONFIRMED"].includes(
       currentStatus,
     )
   ) {
@@ -77,6 +78,8 @@ export const cancelBooking = async (userId, bookingId, payload = {}) => {
 
   if (!updatedBooking)
     throw createError("Booking status changed. Please try again", 409);
+
+  await advanceQueue(booking.barberId);
 
   return {
     bookingId: updatedBooking._id,

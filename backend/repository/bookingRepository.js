@@ -481,12 +481,47 @@ export const findActiveBookingsForDay = async (barberUserId, dateString) => {
     .lean();
 };
 
+export const findOtherBookingInStatus = async (
+  barberUserId,
+  statusId,
+  excludeBookingId,
+) => {
+  return Booking.findOne({
+    _id: { $ne: excludeBookingId },
+    barberId: barberUserId,
+    statusId,
+    deletedAt: null,
+  })
+    .select("_id")
+    .lean();
+};
+
 export const findBookingByIdAndBarber = async (bookingId, barberUserId) => {
   return Booking.findOne({
     _id: bookingId,
     barberId: barberUserId,
     deletedAt: null,
   }).populate("statusId", "name type");
+};
+
+// Marks a visit complete only if it is still in the expected status.
+export const completeBookingIfInStatus = async (
+  bookingId,
+  fromStatusId,
+  completedStatusId,
+  completedAt,
+) => {
+  return Booking.findOneAndUpdate(
+    { _id: bookingId, statusId: fromStatusId, deletedAt: null },
+    {
+      $set: {
+        statusId: completedStatusId,
+        actualEndTime: completedAt,
+        isActive: false,
+      },
+    },
+    { returnDocument: "after" },
+  );
 };
 
 // FIX: Auto-set isActive based on status name (terminal → false)
@@ -803,4 +838,76 @@ export const findBookingByIdAndBranch = async (bookingId, branchId) => {
     branchId: branchId,
     deletedAt: null,
   }).lean();
+};
+export const findOffPeakBookingForBarber = async (bookingId, barberUserId) => {
+  return Booking.findOne({
+    _id: bookingId,
+    barberId: barberUserId,
+    isOffPeakBooking: true,
+    deletedAt: null,
+  })
+    .populate("statusId", "name type")
+    .lean();
+};
+
+// Status change that only happens if nobody else changed the booking meanwhile.
+export const updateBookingIfStatus = async (bookingId, fromStatusId, update) => {
+  return Booking.findOneAndUpdate(
+    { _id: bookingId, statusId: fromStatusId, deletedAt: null },
+    { $set: update },
+    { returnDocument: "after" },
+  );
+};
+
+// Only for undoing a booking whose payment record could not be saved.
+export const removeUnpaidBooking = async (bookingId) => {
+  return Booking.deleteOne({ _id: bookingId });
+};
+
+// Bookings of a customer in any of the given statuses.
+export const findBookingsByCustomerInStatuses = async (customerId, names) => {
+  const statuses = await Status.find({ type: "BOOKING", name: { $in: names } })
+    .select("_id")
+    .lean();
+
+  return Booking.find({
+    customerId,
+    statusId: { $in: statuses.map((s) => s._id) },
+    deletedAt: null,
+  })
+    .populate("statusId", "name")
+    .lean();
+};
+
+// Marks timed-out holds as EXPIRED and returns the bookings that were changed.
+export const expireStaleHolds = async (barberUserId) => {
+  const statuses = await Status.find({
+    type: "BOOKING",
+    name: { $in: ["PENDING_BARBER", "PENDING_CUSTOMER", "EXPIRED"] },
+  }).lean();
+  const expired = statuses.find((s) => s.name === "EXPIRED");
+  if (!expired) return [];
+
+  const stale = {
+    statusId: { $in: statuses.filter((s) => s !== expired).map((s) => s._id) },
+    holdExpiresAt: { $lt: new Date() },
+    deletedAt: null,
+    ...(barberUserId && { barberId: barberUserId }),
+  };
+
+  const changed = [];
+  for (const booking of await Booking.find(stale).lean()) {
+    const updated = await Booking.findOneAndUpdate(
+      { ...stale, _id: booking._id },
+      { $set: { statusId: expired._id, holdExpiresAt: null, isActive: false } },
+    );
+    // previousHold tells the caller how long ago the timer ran out.
+    if (updated) {
+      const previous = statuses.find(
+        (s) => String(s._id) === String(booking.statusId),
+      );
+      changed.push({ ...booking, previousStatus: previous?.name });
+    }
+  }
+  return changed;
 };
