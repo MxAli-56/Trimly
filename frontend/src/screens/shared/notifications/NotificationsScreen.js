@@ -7,6 +7,7 @@ import { accountId, routeForNotice, routeOrInbox, validId } from '../../../utils
 import { AppointmentNotice } from '../../../components/shared/AppointmentNotice';
 import useAuthStore from '../../../store/useAuthStore';
 import useNotificationStore from '../../../store/useNotificationStore';
+import { openRebook } from '../../../utils/rebook';
 import Colors from '../../../constants/Colors';
 
 const INITIAL_VISIBLE_COUNT = 5;
@@ -51,7 +52,16 @@ const NotificationsScreen = ({ navigation }) => {
     if (target) {
       // AppointmentNotice verifies the live booking before acknowledging an unread notification.
       setAppointment({ ...target, account });
-    } else if (!item.isRead && validId(item._id)) {
+      return;
+    }
+    if (route?.[1]?.screen === 'BookingRequestDetails') {
+      navigation?.navigate?.('BookingRequestDetails', route[1].params);
+    } else if (route?.[0] === 'Customer' &&
+        ['QUEUE_SLOT_TAKEN', 'QUEUE_EXPIRED'].includes(item.type) && item.data?.rebook) {
+      // Only a tap that resolved to the customer role may leave the inbox.
+      openRebook?.(item.data.rebook, auth.token);
+    }
+    if (!item.isRead && validId(item._id)) {
       const key = account + ':' + item._id;
       if (marking.has(key)) return;
       marking.add(key);

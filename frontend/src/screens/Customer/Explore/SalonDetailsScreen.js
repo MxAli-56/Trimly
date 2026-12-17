@@ -545,7 +545,7 @@ const SalonDetailsScreen = ({ navigation, route }) => {
                           <View
                             style={[
                               styles.availabilityDot,
-                              barber.isAvailable
+                              barber.isAvailable && !barber.currentBreak
                                 ? styles.availableDot
                                 : styles.unavailableDot,
                             ]}
@@ -554,14 +554,16 @@ const SalonDetailsScreen = ({ navigation, route }) => {
                           <Text
                             style={[
                               styles.availabilityText,
-                              barber.isAvailable
+                              barber.isAvailable && !barber.currentBreak
                                 ? styles.availableText
                                 : styles.unavailableText,
                             ]}
                           >
-                            {barber.isAvailable
-                              ? 'Available'
-                              : 'Currently unavailable'}
+                            {barber.currentBreak
+                              ? `On break${barber.currentBreak.reason ? ` (${barber.currentBreak.reason})` : ''}, back at ${barber.currentBreak.endTime}`
+                              : barber.isAvailable
+                                ? 'Available'
+                                : 'Currently unavailable'}
                           </Text>
                         </View>
                       )}

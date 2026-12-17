@@ -8,6 +8,7 @@ import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
 import { statusOf, messageOf } from '../../../utils/responseUtils';
 import bookingService from '../../../services/bookingService';
+import { clearUnconfirmed, hasUnconfirmed, markUnconfirmed } from '../../../utils/submissionLock';
 
 const ERROR = '#B33A3A';
 const money = (n) => `Rs ${Number(n || 0).toLocaleString('en-PK')}`;
@@ -50,23 +51,41 @@ const PaymentScreen = () => {
   const insets = useSafeAreaInsets();
   const token = useAuthStore((state) => state.token);
 
-  const booking = route.params?.booking;
-  const bookingId = booking?._id || booking?.bookingId;
-  const holdExpiresAt = booking?.holdExpiresAt;
+  const passed = route.params?.booking;
+  const bookingId = passed?._id || passed?.bookingId;
+  const paymentKey = 'pay:' + bookingId;
 
   const [cardholder, setCardholder] = useState('');
   const [cardNumber, setCardNumber] = useState('');
   const [expiry, setExpiry] = useState('');
   const [cvv, setCvv] = useState('');
+  // The server's current copy replaces whatever the list held.
+  const [fresh, setFresh] = useState(null);
+  const booking = fresh && (fresh._id || fresh.bookingId) === bookingId ? { ...passed, ...fresh } : passed;
+  const holdExpiresAt = booking?.holdExpiresAt;
   const [errors, setErrors] = useState({});
   const lock = React.useRef(false);
-  const [uncertain, setUncertain] = useState(false);
+  const [uncertain, setUncertain] = useState(!!hasUnconfirmed?.(paymentKey));
   const [paying, setPaying] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(null);
 
   const totalAmount = Number(booking?.totalAmount || 0);
   const depositAmount = Number(booking?.depositAmount || 0);
   const services = booking?.services || [];
+
+  useEffect(() => {
+    if (!bookingId || !token) return;
+    let active = true;
+    Promise.resolve(bookingService.getBooking?.(bookingId, token)).then(response => {
+      const row = response?.data;
+      if (!active || response?.success !== true || (row?._id || row?.bookingId) !== bookingId) return;
+      setFresh(row);
+      // A confirmed server status settles an earlier unanswered payment.
+      clearUnconfirmed?.(paymentKey);
+      setUncertain(false);
+    }).catch(() => { /* Keep the listed details; the server still decides payment. */ });
+    return () => { active = false; };
+  }, [bookingId, token]);
 
   useEffect(() => {
     if (!holdExpiresAt) {
@@ -145,6 +164,7 @@ const PaymentScreen = () => {
     } catch (error) {
       if (!error.response || error.response.status >= 500 || error.response.status === 409) {
         setUncertain(true);
+        markUnconfirmed?.(paymentKey);
         Alert.alert('Check payment status', 'Refresh My Bookings before attempting another payment.',
           [{text:'View bookings', onPress:() => navigation.goBack()}], {cancelable:false});
       } else Alert.alert('Payment Failed', messageOf(error));

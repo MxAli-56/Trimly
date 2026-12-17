@@ -48,9 +48,6 @@ const bookingService = {
 
   // Get available dates for multiple selected services
   getAvailableDates: async (barberId, serviceIds, token) => {
-    console.log('BARBER ID:', barberId);
-    console.log('SERVICE IDS:', normalizeServiceIds(serviceIds));
-
     const response = await api.get(
       `/api/customer/barbers/${barberId}/available-dates`,
       {
@@ -62,9 +59,57 @@ const bookingService = {
       }
     );
 
-    console.log('AVAILABLE DATES RESPONSE:', response.data);
+    return response.data.data;
+  },
+
+  // Recommended barbers grouped by availability; narrowed to one salon
+  getRecommendedBarbers: async (branchId, token) => {
+    const response = await api.get('/api/customer/me/recommended-barbers', {
+      params: { branchId, limit: 20 },
+      ...getAuthConfig(token),
+    });
 
     return response.data.data;
+  },
+
+  // Ask to be told when a barber's current break ends
+  remindWhenBreakEnds: async (barberProfileId, token) => {
+    const response = await api.post(
+      `/api/customer/barbers/${barberProfileId}/break-reminder`,
+      {},
+      getAuthConfig(token)
+    );
+
+    return response.data;
+  },
+
+  // All bookings, including a visit that has already started today
+  getAllBookings: async (token, page = 1, limit = 20) => {
+    const response = await api.get('/api/bookings', {
+      params: { page, limit },
+      ...getAuthConfig(token),
+    });
+
+    return response.data.data;
+  },
+
+  getBooking: async (bookingId, token) => {
+    const response = await api.get(`/api/bookings/${bookingId}`, getAuthConfig(token));
+
+    return response.data;
+  },
+
+  // The current queue place. data is null when the customer is not queued.
+  getMyQueue: async (token) => {
+    const response = await api.get('/api/bookings/queue', getAuthConfig(token));
+
+    return response.data;
+  },
+
+  leaveQueue: async (queueId, token) => {
+    const response = await api.delete(`/api/bookings/queue/${queueId}`, getAuthConfig(token));
+
+    return response.data;
   },
 
   // Get available time slots for multiple selected services

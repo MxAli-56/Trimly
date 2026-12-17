@@ -398,12 +398,6 @@ console.log(
       collapseSheet();
     } catch (err) {
       setSalons([]);
-      console.log('AREA SALONS API:', JSON.stringify(results, null, 2));
-
-console.log(
-  'AREA SALONS WITH COORDINATES:',
-  results.filter((salon) => getSalonCoordinates(salon)).length
-);
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);

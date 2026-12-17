@@ -20,7 +20,50 @@ import { statusOf } from '../../../utils/responseUtils';
 import { supports } from '../../../utils/featureFlags';
 import bookingService, { slotOptions } from '../../../services/bookingService';
 import useAuthStore from '../../../store/useAuthStore';
+import { clearUnconfirmed, hasUnconfirmed, markUnconfirmed } from '../../../utils/submissionLock';
 import formatDuration from '../../../utils/formatDuration';
+
+// Server refusals the customer can act on, each with its own heading.
+const REFUSALS = {
+  SLOT_NOT_AVAILABLE: 'Time just taken',
+  START_TIME_PASSED: 'Time has passed',
+  QUEUE_FULL: 'Queue is full',
+  OFF_PEAK_DATE_NOT_ALLOWED: 'Date not allowed',
+  OFF_PEAK_TOO_SOON: 'Too soon to book',
+  BARBER_ON_LEAVE: 'Barber on leave',
+  BARBER_ON_BREAK_NOW: 'Barber on a break',
+};
+
+const ACTIVE = ['PENDING', 'PENDING_BARBER', 'PENDING_CUSTOMER', 'PENDING_BARBER_APPROVAL',
+  'PENDING_CUSTOMER_RESCHEDULE', 'CONFIRMED', 'IN_PROGRESS'];
+
+// After an unanswered submission, look for what it may have created.
+const findExisting = async token => {
+  const queue = await bookingService.getMyQueue(token);
+  if (queue?.success !== true) throw new Error('Unable to check');
+  if (queue.data && ['WAITING', 'NOTIFIED'].includes(queue.data.status)) return true;
+
+  // "No active booking" is only true after every page was read consistently.
+  const seen = new Set();
+  let pages = 1;
+  let total;
+  for (let page = 1; page <= pages; page += 1) {
+    const list = await bookingService.getAllBookings(token, page, 100);
+    if (!Array.isArray(list?.bookings)) throw new Error('Unable to check');
+    if (list.bookings.some(booking => ACTIVE.includes(statusOf(booking)))) return true;
+    if (!Number.isInteger(list.totalPages) || list.page !== page ||
+        (page > 1 && (list.totalPages !== pages || list.total !== total))) throw new Error('Unable to check');
+    pages = list.totalPages;
+    total = list.total;
+    for (const booking of list.bookings) {
+      const id = String(booking._id || booking.bookingId);
+      if (seen.has(id)) throw new Error('Unable to check');
+      seen.add(id);
+    }
+    if (pages > 50) throw new Error('Unable to check');
+  }
+  return false;
+};
 
 const BookingReviewScreen = ({ navigation, route }) => {
   const {
@@ -201,14 +244,36 @@ const BookingReviewScreen = ({ navigation, route }) => {
     };
     const checkBookings = () => {
       stopSubmission();
+      markUnconfirmed?.(accountId);
       Alert.alert('Check your bookings', 'The server did not confirm the result. Check My Bookings before submitting again.',
         [{ text: 'View bookings', onPress: navigateToBookings }]);
     };
-    const refreshTimes = message => Alert.alert('Check available times', message,
+    const refreshTimes = (message, title = 'Check available times') => Alert.alert(title, message,
       [{ text: 'Refresh available times', onPress: () => navigation.goBack() }]);
     try {
       sending.current = true;
       setIsSubmitting(true);
+
+      if (hasUnconfirmed?.(accountId)) {
+        let exists;
+        try {
+          exists = await findExisting(token);
+        } catch {
+          if (!sameAccount()) return;
+          Alert.alert('Check your bookings',
+            'Your earlier submission could not be checked, so nothing was sent.',
+            [{ text: 'Not now', style: 'cancel' }, { text: 'View bookings', onPress: navigateToBookings }]);
+          return;
+        }
+        if (!sameAccount()) return;
+        if (exists) {
+          stopSubmission();
+          Alert.alert('Already submitted', 'You have a booking or queue request in My Bookings.',
+            [{ text: 'View bookings', onPress: navigateToBookings }]);
+          return;
+        }
+        clearUnconfirmed?.(accountId);
+      }
 
       // The server chooses the flow. Check again before a request can record a deposit.
       const latest = await bookingService.getAvailableSlots(barberProfileId, selectedDate, serviceIds, token);
@@ -288,9 +353,9 @@ const BookingReviewScreen = ({ navigation, route }) => {
         Alert.alert('Check your points', message);
       } else if (!error.response || statusCode >= 500) {
         checkBookings();
-      } else if (statusCode === 409 || ['OFF_PEAK_DATE_NOT_ALLOWED', 'OFF_PEAK_TOO_SOON',
-        'BARBER_ON_BREAK', 'START_TIME_PASSED', 'BARBER_UNAVAILABLE_ON_DATE'].includes(serverError?.code)) {
-        refreshTimes(message);
+      } else if (statusCode === 409 || REFUSALS[serverError?.code] ||
+        ['BARBER_ON_BREAK', 'BARBER_UNAVAILABLE_ON_DATE'].includes(serverError?.code)) {
+        refreshTimes(message, REFUSALS[serverError?.code]);
       } else {
         Alert.alert('Booking failed', message);
       }
@@ -553,12 +618,18 @@ const BookingReviewScreen = ({ navigation, route }) => {
 
           <Text style={styles.noteText}>
             {offPeak
-              ? 'Off-peak booking. Submitting records a simulated 30% deposit immediately. The barber still needs to approve your visit. Do not pay again.'
+              ? 'Off-peak booking. Submitting records a simulated 30% deposit immediately, and it is not refunded if you cancel. The barber still needs to approve your visit. Do not pay again.'
               : joiningQueue
                 ? 'You can join the queue without a deposit. If the slot opens while your request is being processed, it may go directly to the barber.'
                 : 'The barber must accept your request before you can pay the deposit. Check My Bookings for updates.'}
           </Text>
         </View>
+        {selectedSlot?.endsAfterClosing ? (
+          <View style={styles.note}>
+            <Ionicons name="alert-circle-outline" size={18} color={Colors.secondary} />
+            <Text style={styles.noteText}>This slot is at the end of the barber's working day. The barber may decline this request.</Text>
+          </View>
+        ) : null}
       </ScrollView>
 
       {/* Bottom confirmation bar */}

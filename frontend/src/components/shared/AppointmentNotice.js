@@ -6,6 +6,7 @@ import notificationService from '../../services/notificationService';
 import { request, requestId } from '../../services/apiRequest';
 import { rowsOf, statusOf } from '../../utils/responseUtils';
 import { supports } from '../../utils/featureFlags';
+import { openRebook } from '../../utils/rebook';
 import { Panel, State, Pager, Field, Button, ui, useAction, useResource } from './Panel';
 
 // Notifications opened from a push may be absent from the cached page.
@@ -78,6 +79,15 @@ export function AppointmentNotice({ bookingId, owner = false, close, notificatio
           <Text style={ui.heading}>Code · {row.appointmentCode}</Text>}
         {!owner && status === 'CONFIRMED' && !row.appointmentCode &&
           <Button title="Code unavailable · Refresh appointment" onPress={result.reload} />}
+        {!owner && ['REJECTED', 'EXPIRED', 'CANCELLED'].includes(status) &&
+          <Button title="Book again" onPress={async () => {
+            const opened = await openRebook({
+              salonId: row.branchId?._id || row.branchId,
+              date: String(row.bookingDate || row.date || ''),
+              serviceIds: (row.services || []).map(item => item.serviceId?._id || item.serviceId),
+            }, token);
+            if (opened) close();
+          }} />}
         {owner && supports('salonCancel') && status === 'CONFIRMED' && Number.isInteger(row.revision) && <>
           <Field placeholder="Salon cancellation reason" value={reason} onChangeText={setReason} maxLength={500} />
           <Button title="Cancel visit" danger disabled={action.busy || reason.trim().length < 3} onPress={cancel} />

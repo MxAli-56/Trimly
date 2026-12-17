@@ -19,6 +19,8 @@ import useAuthStore from '../../../store/useAuthStore';
 import { AppointmentNotice } from '../../../components/shared/AppointmentNotice';
 import SalonChat from '../../../components/shared/SalonChat';
 import BookingActions from './BookingActions';
+import CurrentBookingActions from './CurrentBookingActions';
+import LiveBookings from './LiveBookings';
 import { messageOf, statusOf, rowsOf } from '../../../utils/responseUtils';
 import { supports } from '../../../utils/featureFlags';
 import { request, requestId } from '../../../services/apiRequest';
@@ -484,6 +486,11 @@ const BookingsScreen = ({ route }) => {
             Waiting for barber to accept your booking.
           </Text>
         )}
+        {activeTab === 'upcoming' && status === 'PENDING_BARBER_APPROVAL' && (
+          <Text style={styles.statusRefreshText}>
+            Off-peak request. Your deposit is recorded; waiting for the barber. Do not pay again.
+          </Text>
+        )}
         {/* EXPIRED NOTICE */}
         {isExpired && (
           <View style={styles.expiredNotice}>
@@ -621,6 +628,7 @@ const BookingsScreen = ({ route }) => {
           ) : null}
         </View>
         <BookingActions bookingId={bookingId} status={status} token={token} refresh={() => fetchBookings(true)} />
+        <CurrentBookingActions bookingId={bookingId} status={status} token={token} refresh={() => fetchBookings(true)} />
         {!!bookingId && ['CONFIRMED','COMPLETED'].includes(status) && <SalonChat bookingId={bookingId} />}
         {!!bookingId && status === 'CONFIRMED' && !booking.appointmentCode && (
           <TouchableOpacity style={styles.reviewButton} onPress={() => selectVisit(bookingId)}>
@@ -824,6 +832,9 @@ const BookingsScreen = ({ route }) => {
             />
           }
         >
+          {activeTab === 'upcoming' && (
+            <LiveBookings token={token} onChange={() => fetchBookings(true)} />
+          )}
           {bookings.length > 0 ? (
 
             bookings.map(renderBookingCard)

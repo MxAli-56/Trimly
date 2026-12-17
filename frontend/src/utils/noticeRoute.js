@@ -3,8 +3,10 @@ import { supports } from './featureFlags';
 const bookingEvents = [
   'BOOKING_CONFIRMED', 'APPOINTMENT_REMINDER_1H', 'APPOINTMENT_REMINDER_2H',
   'APPOINTMENT_REMINDER_24H', 'QUEUE_PROMOTED',
+  // A refused or lapsed request opens its current state, where rebooking is offered.
+  'BOOKING_REJECTED', 'BOOKING_TIMEOUT', 'OFF_PEAK_REJECTED', 'OFF_PEAK_CANCELLED',
 ];
-const barberRequests = ['BOOKING_REQUEST', 'NEW_BOOKING_REQUEST', 'BOOKING_PENDING'];
+const barberRequests = ['BOOKING_REQUEST', 'NEW_BOOKING_REQUEST', 'BOOKING_PENDING', 'OFF_PEAK_REQUEST'];
 // In the same order RootNavigator uses to choose a home screen.
 const supportedRoles = ['SALON_OWNER', 'BARBER', 'CUSTOMER'];
 export const roleRoots = { Owner: 'SALON_OWNER', Barber: 'BARBER', Customer: 'CUSTOMER' };
