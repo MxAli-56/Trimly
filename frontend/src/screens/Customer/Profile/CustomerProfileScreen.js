@@ -16,6 +16,8 @@ import {
   MaterialCommunityIcons,
 } from '@expo/vector-icons';
 
+import ReviewList from '../../../components/shared/ReviewList';
+import { supports } from '../../../utils/featureFlags';
 import Rewards from './Rewards';
 import useAuthStore from '../../../store/useAuthStore';
 import Colors from '../../../constants/Colors';
@@ -386,6 +388,8 @@ const CustomerProfileScreen = () => {
 
           <View style={styles.divider} />
 
+          {supports('myReviews') && <MenuRow icon="star-outline" title="My reviews"
+            subtitle="View your submitted reviews" onPress={() => openModal('myReviews')} />}
           <MenuRow
             icon="notifications-outline"
             title="Notifications & Reminders"
@@ -469,6 +473,7 @@ const CustomerProfileScreen = () => {
         </View>
       </ScrollView>
 
+      {activeModal === 'myReviews' && token && <ReviewList token={token} path="customer/me/reviews" close={closeModal} />}
       {activeModal === 'rewards' && token && <Rewards token={token} close={closeModal} />}
       {/* Information Modal */}
       <ProfileModal

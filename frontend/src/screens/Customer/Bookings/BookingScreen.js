@@ -19,9 +19,13 @@ import useAuthStore from '../../../store/useAuthStore';
 import { AppointmentNotice } from '../../../components/shared/AppointmentNotice';
 import BookingActions from './BookingActions';
 import { messageOf, statusOf, rowsOf } from '../../../utils/responseUtils';
+import { supports } from '../../../utils/featureFlags';
+import { request, requestId } from '../../../services/apiRequest';
 import { Pager } from '../../../components/shared/Panel';
 import bookingService from '../../../services/bookingService';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+
+const isReviewId = value => typeof value === 'string' && /^[0-9a-f]{24}$/i.test(value);
 
 const BookingsScreen = ({ route }) => {
   const notice = route?.params?.m5Notice;
@@ -39,15 +43,24 @@ const BookingsScreen = ({ route }) => {
     (state) => state.submitReview
   );
 
-  const submittingReview = useReviewStore(
+  const submittingNew = useReviewStore(
     (state) => state.submitting
   );
 
   const [reviewModalVisible, setReviewModalVisible] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState(null);
-  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [updating, setUpdating] = useState(false);
+  const submitLock = React.useRef(false);
+  const submittingReview = submittingNew || updating;
   const [reviewComment, setReviewComment] = useState('');
   const [reviewedBookingIds, setReviewedBookingIds] = useState([]);
+  const account = useAuthStore(s => s.user?._id || s.user?.id);
+  React.useEffect(() => {
+    setReviewedBookingIds([]);
+    setSelectedBooking(null);
+    setReviewModalVisible(false);
+  }, [account]);
 
   const [page, changePage] = useState(1);
   const [pages, setPages] = useState(1);
@@ -254,8 +267,8 @@ const BookingsScreen = ({ route }) => {
   // OPEN REVIEW MODAL
   const handleWriteReview = (booking) => {
     setSelectedBooking(booking);
-    setReviewRating(5);
-    setReviewComment('');
+    setReviewRating(booking.review?.rating || 0);
+    setReviewComment(booking.review?.comment || '');
     setReviewModalVisible(true);
   };
 
@@ -264,21 +277,39 @@ const BookingsScreen = ({ route }) => {
     const bookingId =
       selectedBooking?._id || selectedBooking?.bookingId;
 
-    if (!bookingId || !token) {
+    // A press queued before logout must not submit the previous account's draft.
+    const sameAccount = () => {
+      const auth = useAuthStore.getState();
+      return auth.isAuthenticated !== false && !!auth.token && !!account &&
+        (auth.user?._id || auth.user?.id) === account;
+    };
+    if (!sameAccount() || useAuthStore.getState().token !== token) return;
+    if (!isReviewId(bookingId)) {
       Alert.alert('Error', 'Unable to identify this booking.');
       return;
     }
 
+    const editId = selectedBooking.review?._id;
+    if (submitLock.current || !Number.isInteger(reviewRating) ||
+        reviewRating < 1 || reviewRating > 5 || reviewComment.trim().length > 500) return;
+    if (!editId && (selectedBooking.review || selectedBooking.canReview === false ||
+        statusOf(selectedBooking) !== 'COMPLETED')) return;
+    submitLock.current = true;
+    setUpdating(true);
     try {
-      await submitReview(
-        {
-          bookingId,
-          rating: reviewRating,
-          comment: reviewComment.trim(),
-        },
-        token
-      );
-
+      const fields = {rating: reviewRating, comment: reviewComment.trim()};
+      if (editId && supports('reviewEdit') && selectedBooking.canEditReview) {
+        await request(token, 'PATCH', 'reviews/' + editId, fields, requestId());
+      } else if (!editId) {
+        const saved = await submitReview({bookingId, ...fields}, token);
+        const savedFor = saved?.data?.bookingId?._id ?? saved?.data?.bookingId;
+        if (saved?.success !== true || !isReviewId(saved.data?._id) || savedFor !== bookingId) {
+          throw new Error('Review submission could not be verified.');
+        }
+      } else {
+        throw new Error('This review cannot be edited.');
+      }
+      if (!sameAccount()) return;
       setReviewedBookingIds((current) =>
         current.includes(bookingId)
           ? current
@@ -288,14 +319,21 @@ const BookingsScreen = ({ route }) => {
       setReviewModalVisible(false);
       setSelectedBooking(null);
 
-      Alert.alert('Success', 'Your review has been submitted.');
+      fetchBookings(true);
+      Alert.alert('Review', editId ? 'Review updated.' : 'Your review has been submitted.');
     } catch (err) {
-      const message =
-        err.response?.data?.message ||
-        err.message ||
-        'Unable to submit your review. Please try again.';
+      if (!sameAccount()) return;
+      const status = err.response?.status;
+      // Without a definite answer the review may already be saved: keep the draft.
+      const message = !editId && (!status || status >= 500)
+        ? 'We could not confirm whether your review was saved. Check this booking before trying again.'
+        : messageOf(err, 'Unable to submit your review. Please try again.');
 
-      if (err.response?.status === 409) {
+      if (!editId && err.response?.status === 409 &&
+          (err.response.data?.error?.code === 'ALREADY_REVIEWED' ||
+            err.response.data?.message === 'You have already reviewed this booking')) {
+        setReviewModalVisible(false);
+        fetchBookings(true);
         setReviewedBookingIds((current) =>
           current.includes(bookingId)
             ? current
@@ -304,6 +342,9 @@ const BookingsScreen = ({ route }) => {
       }
 
       Alert.alert('Review', message);
+    } finally {
+      submitLock.current = false;
+      setUpdating(false);
     }
   };
 
@@ -333,10 +374,12 @@ const BookingsScreen = ({ route }) => {
     const bookingDate = booking.bookingDate ?? booking.date;
     const bookingId = booking._id || booking.bookingId;
 
+    const reviewed = !!booking.review || reviewedBookingIds.includes(bookingId);
+    const editable = supports('reviewEdit') && !!booking.review?._id && booking.canEditReview === true;
     const canWriteReview =
       activeTab === 'past' &&
       status === 'COMPLETED' &&
-      !reviewedBookingIds.includes(bookingId);
+      booking.canReview !== false && !reviewed;
 
     const barberName =
       barber.name ||
@@ -629,7 +672,7 @@ const BookingsScreen = ({ route }) => {
         {/* REVIEW BUTTON */}
         {activeTab === 'past' && status === 'COMPLETED' && (
           <View style={styles.reviewSection}>
-            {canWriteReview ? (
+            {canWriteReview || editable ? (
               <TouchableOpacity
                 style={styles.reviewButton}
                 onPress={() => handleWriteReview(booking)}
@@ -641,19 +684,20 @@ const BookingsScreen = ({ route }) => {
                 />
 
                 <Text style={styles.reviewButtonText}>
-                  Write Review
+                  {editable ? 'Edit review' : 'Write review'}
                 </Text>
               </TouchableOpacity>
             ) : (
               <View style={styles.reviewedContainer}>
                 <Ionicons
-                  name="checkmark-circle"
+                  name={reviewed ? 'checkmark-circle' : 'information-circle-outline'}
                   size={17}
                   color="#34734A"
                 />
 
                 <Text style={styles.reviewedText}>
-                  Reviewed
+                  {reviewed ? 'Reviewed' : 'Review unavailable'}
+                  {booking.review?.rating ? ' · ' + booking.review.rating + '/5' : ''}
                 </Text>
               </View>
             )}
@@ -863,7 +907,7 @@ const BookingsScreen = ({ route }) => {
             </View>
 
             <Text style={styles.ratingLabel}>
-              {reviewRating} out of 5
+              {reviewRating ? reviewRating + ' out of 5' : 'Choose a rating'}
             </Text>
 
             {/* OPTIONAL COMMENT */}
@@ -892,16 +936,16 @@ const BookingsScreen = ({ route }) => {
             <TouchableOpacity
               style={[
                 styles.submitReviewButton,
-                submittingReview && styles.disabledReviewButton,
+                (submittingReview || !reviewRating) && styles.disabledReviewButton,
               ]}
               onPress={handleSubmitReview}
-              disabled={submittingReview}
+              disabled={submittingReview || !reviewRating}
             >
               {submittingReview ? (
                 <ActivityIndicator color={Colors.background} />
               ) : (
                 <Text style={styles.submitReviewText}>
-                  Submit Review
+                  {selectedBooking?.review?._id ? 'Save changes' : 'Submit review'}
                 </Text>
               )}
             </TouchableOpacity>

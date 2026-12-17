@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import ReviewList from '../../../components/shared/ReviewList';
 import Colors from '../../../constants/Colors';
 import salonService from '../../../services/salonService';
 import favoriteService from '../../../services/favoriteService';
@@ -58,6 +59,7 @@ const getBarberSpecialties = (barber) => {
 };
 
 const SalonDetailsScreen = ({ navigation, route }) => {
+  const [reviewsPath, setReviewsPath] = React.useState('');
   const { branchId } = route.params || {};
   const token = useAuthStore((state) => state.token);
 
@@ -401,6 +403,7 @@ const SalonDetailsScreen = ({ navigation, route }) => {
             </View>
           </View>
 
+          {!!reviewsPath && <ReviewList key={reviewsPath} path={reviewsPath} token={token} close={() => setReviewsPath('')} />}
           <View style={styles.metaRow}>
             <View style={styles.metaItem}>
               <Ionicons
@@ -409,7 +412,8 @@ const SalonDetailsScreen = ({ navigation, route }) => {
                 color={Colors.secondary}
               />
 
-              <Text style={styles.metaText}>
+              <Text style={styles.metaText} accessibilityRole="button"
+                onPress={() => setReviewsPath('customer/salons/' + branchId + '/reviews')}>
                 {rating.toFixed(1)} ({ratingCount} reviews)
               </Text>
             </View>
@@ -530,7 +534,8 @@ const SalonDetailsScreen = ({ navigation, route }) => {
                           {barberRating.toFixed(1)}
                         </Text>
 
-                        <Text style={styles.barberRatingCount}>
+                        <Text style={styles.barberRatingCount} accessibilityRole="button"
+                          onPress={() => setReviewsPath('reviews/barber/' + barberId)}>
                           ({barberRatingCount} reviews)
                         </Text>
                       </View>

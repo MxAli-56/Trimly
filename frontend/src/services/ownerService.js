@@ -1,9 +1,11 @@
 
 import api from './api';
+import { supports } from '../utils/featureFlags';
+import { rowsOf } from '../utils/responseUtils';
+import { request } from './apiRequest';
 
 const OWNER_ENDPOINTS = {
   todaySchedule: null,
-  reviews: null,
   staff: null,
   pendingApplications: null,
   addBarber: null,
@@ -52,8 +54,11 @@ const ownerService = {
   getTodaySchedule: () =>
     requestList(OWNER_ENDPOINTS.todaySchedule, null, ['appointments']),
 
-  getReviews: () =>
-    requestList(OWNER_ENDPOINTS.reviews, null, ['reviews']),
+  getReviews: async token => {
+    if (!supports('ownerReviews')) return {configured:false, data:[]};
+    const data = await request(token, 'GET', 'owner/reviews', {page:1,limit:3});
+    return {configured:true, data:rowsOf(data, 'reviews')};
+  },
 
   getStaff: async (token) =>
     requestList(OWNER_ENDPOINTS.staff, token, ['barbers', 'staff']),

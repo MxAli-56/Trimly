@@ -18,6 +18,7 @@ import { useNavigation } from '@react-navigation/native';
 import Colors from '../../constants/Colors';
 import useAuthStore from '../../store/useAuthStore';
 import { OwnerInbox, AppointmentNotice } from '../../components/shared/AppointmentNotice';
+import ReviewList from '../../components/shared/ReviewList';
 import useOwnerHub from './Hub/useOwnerHub';
 
 const formatTime = (value) => {
@@ -145,6 +146,8 @@ const ErrorState = ({ message, onRetry }) => (
 );
 
 const OwnerHubScreen = ({ route }) => {
+  const [allReviews, setAllReviews] = React.useState(false);
+  const token = useAuthStore(s => s.token);
   const [inbox, setInbox] = React.useState(false);
   const notice = route?.params?.m5Notice;
   const dismiss = () => navigation.setParams({m5Notice: undefined});
@@ -349,12 +352,13 @@ const OwnerHubScreen = ({ route }) => {
           )}
         </View>
 
+        {allReviews && <ReviewList path="owner/reviews" token={token} close={() => setAllReviews(false)} />}
         {/* Reviews */}
         <View style={styles.section}>
           <SectionHeader
             title="Recent Reviews"
-            action="View all"
-            onPress={() => {}}
+            action={reviewsConfigured ? 'View all' : null}
+            onPress={() => setAllReviews(true)}
           />
 
           {reviewsLoading ? (
