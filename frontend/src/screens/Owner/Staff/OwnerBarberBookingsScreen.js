@@ -160,10 +160,16 @@ const getStatusColor = (value) => {
       return Colors.info;
     case 'PENDING_BARBER':
     case 'PENDING_CUSTOMER':
+    case 'PENDING_BARBER_APPROVAL':
+    case 'PENDING_CUSTOMER_RESCHEDULE':
     case 'PENDING':
       return Colors.warning;
+    case 'IN_PROGRESS':
+      return Colors.info;
     case 'CANCELLED':
     case 'REJECTED':
+    case 'EXPIRED':
+    case 'NO_SHOW':
       return Colors.error;
     default:
       return Colors.textMuted;

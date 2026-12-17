@@ -22,6 +22,7 @@ import {
 
 import Colors from '../../constants/Colors';
 import useAuthStore from '../../store/useAuthStore';
+import BreakPolicyPanel from './BreakPolicyPanel';
 
 const OwnerProfileScreen = () => {
   const navigation = useNavigation();
@@ -63,6 +64,8 @@ const OwnerProfileScreen = () => {
   const openTeam = () => {
     navigation.navigate('Staff');
   };
+
+  const [breakLimits, setBreakLimits] = React.useState(false);
 
   const openStoreHours = () => {
     navigation.navigate('OwnerStoreHours');
@@ -318,6 +321,22 @@ const OwnerProfileScreen = () => {
             </View>
           ))}
         </View>
+
+        {/* Barber break limits */}
+        <TouchableOpacity
+          style={styles.servicesCard}
+          activeOpacity={0.85}
+          onPress={() => setBreakLimits(true)}
+        >
+          <Text style={styles.servicesHeading}>Barber break limits</Text>
+          <Text style={styles.servicesSubHeading}>Set the daily allowance and shortest break</Text>
+        </TouchableOpacity>
+        {breakLimits && (
+          <BreakPolicyPanel
+            token={useAuthStore.getState().token}
+            onClose={() => setBreakLimits(false)}
+          />
+        )}
 
         {/* Services */}
         <TouchableOpacity

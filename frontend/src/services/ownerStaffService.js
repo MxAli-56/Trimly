@@ -1,5 +1,6 @@
 
 import api from '../services/api';
+import statisticsService from './statisticsService';
 
 const authConfig = (token) => ({
   headers: {
@@ -7,15 +8,26 @@ const authConfig = (token) => ({
   },
 });
 
+// The server needs branchId on barber reads. Add it only when the signed-in
+// owner has exactly one salon; never guess between salons.
+const withBranch = async (token, params) => {
+  if (params.branchId) return params;
+  try {
+    const salons = await statisticsService.getOwnerSalons(token);
+    if (salons.length === 1 && salons[0]._id) return { ...params, branchId: salons[0]._id };
+  } catch { /* The server's own message explains what is missing. */ }
+  return params;
+};
+
 const ownerStaffService = {
   getBarbers: async (token, params = {}) => {
     const response = await api.get('/api/owner/barbers', {
       ...authConfig(token),
-      params: {
+      params: await withBranch(token, {
         page: 1,
         limit: 10,
         ...params,
-      },
+      }),
     });
 
     return response.data;
@@ -44,7 +56,7 @@ const ownerStaffService = {
   getBarberDetails: async (token, barberProfileId) => {
     const response = await api.get(
       `/api/owner/barbers/${barberProfileId}`,
-      authConfig(token)
+      { ...authConfig(token), params: await withBranch(token, {}) }
     );
 
     return response.data;
@@ -85,11 +97,11 @@ const ownerStaffService = {
       `/api/owner/barbers/${barberProfileId}/bookings`,
       {
         ...authConfig(token),
-        params: {
+        params: await withBranch(token, {
           page: 1,
           limit: 10,
           ...params,
-        },
+        }),
       }
     );
 
