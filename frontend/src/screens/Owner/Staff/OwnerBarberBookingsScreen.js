@@ -13,8 +13,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRoute } from '@react-navigation/native';
 
 import Colors from '../../../constants/Colors';
-import { AppointmentNotice } from '../../../m5/AppointmentNotice';
-import { supports } from '../../../m5/contract';
+import { AppointmentNotice } from '../../../components/shared/AppointmentNotice';
+import { supports } from '../../../utils/featureFlags';
 import ownerStaffService from '../../../services/ownerStaffService';
 import useAuthStore from '../../../store/useAuthStore';
 

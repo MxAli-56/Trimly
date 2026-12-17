@@ -16,10 +16,10 @@ import { Ionicons } from '@expo/vector-icons';
 import useReviewStore from '../../../store/useReviewStore';
 import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
-import { AppointmentNotice } from '../../../m5/AppointmentNotice';
+import { AppointmentNotice } from '../../../components/shared/AppointmentNotice';
 import BookingActions from './BookingActions';
-import { messageOf, statusOf, rowsOf } from '../../../m5/contract';
-import { Pager } from '../../../m5/Panel';
+import { messageOf, statusOf, rowsOf } from '../../../utils/responseUtils';
+import { Pager } from '../../../components/shared/Panel';
 import bookingService from '../../../services/bookingService';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 

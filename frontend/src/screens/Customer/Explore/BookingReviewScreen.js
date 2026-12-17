@@ -16,7 +16,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 import Colors from '../../../constants/Colors';
 import PointsQuote from './PointsQuote';
-import { statusOf, supports } from '../../../m5/contract';
+import { statusOf } from '../../../utils/responseUtils';
+import { supports } from '../../../utils/featureFlags';
 import bookingService, { slotOptions } from '../../../services/bookingService';
 import useAuthStore from '../../../store/useAuthStore';
 import formatDuration from '../../../utils/formatDuration';

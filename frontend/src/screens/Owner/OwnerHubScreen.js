@@ -17,7 +17,7 @@ import { useNavigation } from '@react-navigation/native';
 
 import Colors from '../../constants/Colors';
 import useAuthStore from '../../store/useAuthStore';
-import { OwnerInbox, AppointmentNotice } from '../../m5/AppointmentNotice';
+import { OwnerInbox, AppointmentNotice } from '../../components/shared/AppointmentNotice';
 import useOwnerHub from './Hub/useOwnerHub';
 
 const formatTime = (value) => {

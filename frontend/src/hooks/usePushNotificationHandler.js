@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as Notifications from 'expo-notifications';
 
-import { accountId, roleRoots, routeOrInbox } from '../m5/noticeRoute';
+import { accountId, roleRoots, routeOrInbox } from '../utils/noticeRoute';
 import navigationRef from '../navigation/navigationRef';
 import pushNotificationService from '../services/pushNotificationService';
 import useAuthStore from '../store/useAuthStore';

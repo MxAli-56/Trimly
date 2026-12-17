@@ -23,7 +23,7 @@ import useAuthStore from '../../../store/useAuthStore';
 import ownerService from '../../../services/ownerService';
 
 import PriceHistory, { validAmount } from './PriceHistory';
-import { rowsOf, messageOf } from '../../../m5/contract';
+import { rowsOf, messageOf } from '../../../utils/responseUtils';
 
 const getCategoryName = (category) => {
   if (typeof category === 'string') {

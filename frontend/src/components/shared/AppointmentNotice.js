@@ -1,9 +1,11 @@
 import React, { useCallback, useState } from 'react';
 import { Text, View, Alert } from 'react-native';
-import useAuthStore from '../store/useAuthStore';
-import useNotificationStore from '../store/useNotificationStore';
-import notificationService from '../services/notificationService';
-import { request, rowsOf, statusOf, supports, requestId } from './contract';
+import useAuthStore from '../../store/useAuthStore';
+import useNotificationStore from '../../store/useNotificationStore';
+import notificationService from '../../services/notificationService';
+import { request, requestId } from '../../services/apiRequest';
+import { rowsOf, statusOf } from '../../utils/responseUtils';
+import { supports } from '../../utils/featureFlags';
 import { Panel, State, Pager, Field, Button, ui, useAction, useResource } from './Panel';
 
 // Notifications opened from a push may be absent from the cached page.

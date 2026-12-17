@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text } from 'react-native';
-import { request } from '../../../m5/contract';
-import { Field, Button, ui, useAction } from '../../../m5/Panel';
+import { request } from '../../../services/apiRequest';
+import { Field, Button, ui, useAction } from '../../../components/shared/Panel';
 
 export default function PointsQuote({ token, selection, quote, onQuote, pending, disabled }) {
   const [points, setPoints] = useState('');

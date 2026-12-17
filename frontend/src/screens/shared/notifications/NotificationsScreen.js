@@ -3,8 +3,8 @@ import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, RefreshContr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import { accountId, routeForNotice, routeOrInbox, validId } from '../../../m5/noticeRoute';
-import { AppointmentNotice } from '../../../m5/AppointmentNotice';
+import { accountId, routeForNotice, routeOrInbox, validId } from '../../../utils/noticeRoute';
+import { AppointmentNotice } from '../../../components/shared/AppointmentNotice';
 import useAuthStore from '../../../store/useAuthStore';
 import useNotificationStore from '../../../store/useNotificationStore';
 import Colors from '../../../constants/Colors';

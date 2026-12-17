@@ -1,8 +1,10 @@
 import React, { useCallback, useState } from 'react';
 import { Alert, View, Text } from 'react-native';
 import useAuthStore from '../../../store/useAuthStore';
-import { request, supports, rowsOf } from '../../../m5/contract';
-import { Button, Field, Panel, Pager, State, useResource, useAction, ui } from '../../../m5/Panel';
+import { request } from '../../../services/apiRequest';
+import { supports } from '../../../utils/featureFlags';
+import { rowsOf } from '../../../utils/responseUtils';
+import { Button, Field, Panel, Pager, State, useResource, useAction, ui } from '../../../components/shared/Panel';
 
 function Requests({ token, refresh }) {
   const [page, change] = useState(1);

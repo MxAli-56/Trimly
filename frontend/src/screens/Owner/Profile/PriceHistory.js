@@ -1,7 +1,8 @@
 import React, { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
-import { Panel, State, Pager, ui, useResource } from '../../../m5/Panel';
-import { request, rowsOf } from '../../../m5/contract';
+import { Panel, State, Pager, ui, useResource } from '../../../components/shared/Panel';
+import { request } from '../../../services/apiRequest';
+import { rowsOf } from '../../../utils/responseUtils';
 
 export const validAmount = (value, min, max) =>
   /^\d+$/.test(value.trim()) && Number(value) >= min && Number(value) <= max;

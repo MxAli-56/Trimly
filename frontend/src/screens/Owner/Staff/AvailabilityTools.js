@@ -1,7 +1,9 @@
 import React, { useState, useCallback } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { supports, request, rowsOf, requestId } from '../../../m5/contract';
-import { Button, Field, Panel, Pager, State, ui, useResource, useAction } from '../../../m5/Panel';
+import { supports } from '../../../utils/featureFlags';
+import { request, requestId } from '../../../services/apiRequest';
+import { rowsOf } from '../../../utils/responseUtils';
+import { Button, Field, Panel, Pager, State, ui, useResource, useAction } from '../../../components/shared/Panel';
 
 export function leaveBody(from, to, reason) {
   const valid = value => /^\d{4}-\d{2}-\d{2}$/.test(value) &&

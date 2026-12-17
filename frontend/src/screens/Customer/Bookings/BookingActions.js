@@ -1,8 +1,10 @@
 import React, { useCallback, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import bookingService from '../../../services/bookingService';
-import { request, rowsOf, statusOf, supports, requestId } from '../../../m5/contract';
-import { Button, Panel, State, Field, useAction, ui, useResource } from '../../../m5/Panel';
+import { request, requestId } from '../../../services/apiRequest';
+import { rowsOf, statusOf } from '../../../utils/responseUtils';
+import { supports } from '../../../utils/featureFlags';
+import { Button, Panel, State, Field, useAction, ui, useResource } from '../../../components/shared/Panel';
 
 const isAmount = value => Number.isFinite(value) && value >= 0;
 

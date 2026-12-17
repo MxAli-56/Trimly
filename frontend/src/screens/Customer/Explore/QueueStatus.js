@@ -1,7 +1,8 @@
 import React, { useCallback } from 'react';
 import { Text } from 'react-native';
-import { Button, Panel, State, useResource, ui } from '../../../m5/Panel';
-import { request, statusOf } from '../../../m5/contract';
+import { Button, Panel, State, useResource, ui } from '../../../components/shared/Panel';
+import { request } from '../../../services/apiRequest';
+import { statusOf } from '../../../utils/responseUtils';
 
 export async function readQueue(token, id) {
   const queue = await request(token, 'GET', 'bookings/queue/' + encodeURIComponent(id));

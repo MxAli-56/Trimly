@@ -1,4 +1,4 @@
-import { supports } from './contract';
+import { supports } from './featureFlags';
 
 const bookingEvents = [
   'BOOKING_CONFIRMED', 'APPOINTMENT_REMINDER_1H', 'APPOINTMENT_REMINDER_2H',

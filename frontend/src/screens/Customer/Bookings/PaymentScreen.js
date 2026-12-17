@@ -6,7 +6,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 
 import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
-import { statusOf, messageOf } from '../../../m5/contract';
+import { statusOf, messageOf } from '../../../utils/responseUtils';
 import bookingService from '../../../services/bookingService';
 
 const ERROR = '#B33A3A';

@@ -4,8 +4,8 @@ import {
   KeyboardAvoidingView, Platform, TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Colors from '../constants/Colors';
-import { messageOf } from './contract';
+import Colors from '../../constants/Colors';
+import { messageOf } from '../../utils/responseUtils';
 
 export const ui = StyleSheet.create({
   fill: { flex: 1, backgroundColor: Colors.backgroundDark },
