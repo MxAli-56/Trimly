@@ -9,13 +9,25 @@ const authHeader = (token) => ({
 
 const barberService = {
   // DASHBOARD APIs
-  startBreak: async (durationMinutes, reason, token) => {
+  startBreak: async (durationMinutes, reason, token, startTime) => {
     const response = await api.post(
       '/api/barber/break',
-      { durationMinutes, reason },
+      { durationMinutes, reason, ...(startTime ? { startTime } : {}) },
       authHeader(token)
     );
 
+    return response.data;
+  },
+  getTodayBreaks: async (token) => {
+    const response = await api.get('/api/barber/break/today', authHeader(token));
+    return response.data;
+  },
+  endBreak: async (token) => {
+    const response = await api.delete('/api/barber/break/active', authHeader(token));
+    return response.data;
+  },
+  cancelBreak: async (breakId, token) => {
+    const response = await api.delete(`/api/barber/break/${breakId}`, authHeader(token));
     return response.data;
   },
   // GET /api/barber/break/active
@@ -117,6 +129,32 @@ const barberService = {
     return response.data;
   },
 
+
+  markNoShow: async (bookingId, token) => {
+    const response = await api.patch(
+      `/api/bookings/${bookingId}/no-show`,
+      {},
+      authHeader(token)
+    );
+
+    return response.data;
+  },
+
+  proposeTime: async (bookingId, times, token) => {
+    const response = await api.patch(
+      `/api/bookings/${bookingId}/barber-reschedule`,
+      times,
+      authHeader(token)
+    );
+
+    return response.data;
+  },
+
+  // Saved notifications, used to find requests that arrived while the app was closed.
+  getNotifications: async (params, token) => {
+    const response = await api.get('/api/notifications', { ...authHeader(token), params });
+    return response.data;
+  },
 
   // SCHEDULE APIs
   getSchedule: async (token) => {

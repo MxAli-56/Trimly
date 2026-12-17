@@ -1,7 +1,13 @@
 
 import { create } from 'zustand';
 import useAuthStore from './useAuthStore';
+import useBarberStore from './useBarberStore';
 import barberService from '../services/BarberService';
+import { barberAction } from '../services/barberBookingActions';
+import { messageOf } from '../utils/responseUtils';
+import {
+  accountOf, bookingDay, karachiInstant, PENDING_BARBER_STATES,
+} from '../utils/bookingUtils';
 
 // Extract bookings from API response
 const extractBookings = (response) => {
@@ -22,7 +28,7 @@ const extractBookings = (response) => {
   );
 };
 
-// Convert booking date + HH:mm into a local Date
+// Convert booking date + HH:mm (Pakistan time) into an instant
 const getBookingStartTime = (booking) => {
   const time = booking.startTime || booking.startAt;
 
@@ -33,24 +39,7 @@ const getBookingStartTime = (booking) => {
     return time;
   }
 
-  const dateValue = booking.bookingDate || booking.date;
-
-  if (!dateValue) return '';
-
-  const date = new Date(dateValue);
-
-  if (Number.isNaN(date.getTime())) return '';
-
-  const [hours, minutes] = time.split(':').map(Number);
-
-  // Use the calendar date, then construct local time
-  return new Date(
-    date.getUTCFullYear(),
-    date.getUTCMonth(),
-    date.getUTCDate(),
-    hours,
-    minutes
-  ).toISOString();
+  return karachiInstant(bookingDay(booking), time)?.toISOString() || '';
 };
 
 // Normalize backend booking for the existing UI
@@ -82,8 +71,11 @@ const normalizeBooking = (booking, fallbackStatus = '') => {
     booking.durationMinutes ||
     30;
 
+  // Barbers never hold the customer's appointment code.
+  const { appointmentCode, ...safe } = booking;
+
   return {
-    ...booking,
+    ...safe,
 
     _id: booking._id || booking.id || booking.bookingId,
 
@@ -114,9 +106,9 @@ const normalizeBooking = (booking, fallbackStatus = '') => {
 };
 
 const getErrorMessage = (error) =>
-  error.response?.data?.message ||
-  error.message ||
-  'Something went wrong';
+  messageOf(error, 'Something went wrong');
+
+let listRead = 0;
 
 const useBarberAppointmentsStore = create((set, get) => ({
   appointments: [],
@@ -133,6 +125,11 @@ const useBarberAppointmentsStore = create((set, get) => ({
         message: 'Authentication required',
       };
     }
+
+    const read = ++listRead;
+    const account = accountOf(useAuthStore.getState());
+    const current = () =>
+      read === listRead && accountOf(useAuthStore.getState()) === account;
 
     set({ loading: true });
 
@@ -176,14 +173,19 @@ const useBarberAppointmentsStore = create((set, get) => ({
           new Date(a.startTime) - new Date(b.startTime)
       );
 
+      if (!current()) return { success: false, stale: true };
+
       set({
         appointments: uniqueAppointments,
         loading: false,
+        error: null,
       });
 
       return { success: true };
     } catch (error) {
-      set({ loading: false });
+      if (!current()) return { success: false, stale: true };
+
+      set({ loading: false, error: getErrorMessage(error) });
 
       return {
         success: false,
@@ -206,123 +208,62 @@ const useBarberAppointmentsStore = create((set, get) => ({
       ),
     })),
 
+  // One server-confirmed change at a time; then every barber view is re-read.
+  runAction: async (action, id, reason) => {
+    const token = useAuthStore.getState().token;
+    const account = accountOf(useAuthStore.getState());
+
+    set({ actionId: id });
+
+    const result = await barberAction(action, id, token, reason);
+
+    if (result.busy) return result;
+    set({ actionId: null });
+    if (accountOf(useAuthStore.getState()) !== account) return result;
+
+    if (result.status) {
+      get()._setStatus(id, result.status);
+      if (!PENDING_BARBER_STATES.includes(result.status)) {
+        useBarberStore.getState().removePendingRequest?.(id);
+      }
+    }
+
+    const barber = useBarberStore.getState();
+    await Promise.allSettled([
+      get().fetchAppointments(),
+      barber.fetchDashboard?.(),
+      barber.fetchDailyTimeline?.(),
+    ]);
+    barber.syncPendingRequests?.()?.catch?.(() => {});
+
+    return result;
+  },
+
   // Accept booking
-  confirmAppointment: async (id) => {
-    const token = useAuthStore.getState().token;
+  confirmAppointment: (id) => get().runAction('ACCEPT', id),
 
-    if (!token) {
-      return {
-        success: false,
-        message: 'Authentication required',
-      };
-    }
+  rejectAppointment: (id, reason) => get().runAction('REJECT', id, reason),
 
-    set({ actionId: id });
+  startService: (id) => get().runAction('START', id),
 
-    try {
-      const response = await barberService.acceptBooking(id, token);
+  completeService: (id) => get().runAction('COMPLETE', id),
 
-      const updatedBooking =
-        response?.data?.booking || response?.data;
-
-      get()._setStatus(
-        id,
-        updatedBooking?.statusId?.name ||
-        updatedBooking?.status ||
-        'ACCEPTED',
-        updatedBooking
-      );
-
-      await get().fetchAppointments();
-
-      return { success: true, data: response };
-    } catch (error) {
-      return {
-        success: false,
-        message: getErrorMessage(error),
-      };
-    } finally {
-      set({ actionId: null });
-    }
-  },
-
-  // Start service
-  startService: async (id) => {
-    const token = useAuthStore.getState().token;
-
-    if (!token) {
-      return {
-        success: false,
-        message: 'Authentication required',
-      };
-    }
-
-    set({ actionId: id });
-
-    try {
-      const response = await barberService.startBooking(id, token);
-
-      get()._setStatus(id, 'IN_PROGRESS');
-
-      await get().fetchAppointments();
-
-      return { success: true, data: response };
-    } catch (error) {
-      return {
-        success: false,
-        message: getErrorMessage(error),
-      };
-    } finally {
-      set({ actionId: null });
-    }
-  },
-
-  // Complete service
-  completeService: async (id) => {
-    const token = useAuthStore.getState().token;
-
-    if (!token) {
-      return {
-        success: false,
-        message: 'Authentication required',
-      };
-    }
-
-    set({ actionId: id });
-
-    try {
-      const response = await barberService.completeBooking(id, token);
-
-      const updatedBooking =
-        response?.data?.booking || response?.data;
-
-      get()._setStatus(
-        id,
-        updatedBooking?.statusId?.name ||
-        updatedBooking?.status ||
-        'COMPLETED',
-        updatedBooking
-      );
-
-      await get().fetchAppointments();
-
-      return { success: true, data: response };
-    } catch (error) {
-      return {
-        success: false,
-        message: getErrorMessage(error),
-      };
-    } finally {
-      set({ actionId: null });
-    }
-  },
+  markNoShow: (id) => get().runAction('NO_SHOW', id),
 
   reset: () =>
     set({
       appointments: [],
       loading: false,
       actionId: null,
+      error: null,
     }),
 }));
+
+useAuthStore.subscribe?.((state, previous) => {
+  if (accountOf(state) !== accountOf(previous)) {
+    listRead++;
+    useBarberAppointmentsStore.getState().reset();
+  }
+});
 
 export default useBarberAppointmentsStore;

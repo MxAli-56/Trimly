@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Vibration } from 'react-native';
+import { AppState, Vibration } from 'react-native';
 
 import { getBarberSocket } from '../services/barberSocket';
 import useBarberStore from '../store/useBarberStore';
@@ -11,13 +11,24 @@ export default function useBarberIncomingRequests() {
   useEffect(() => {
     let socket = null;
 
+    // Saved notifications and reconnects recover requests missed while away.
+    const recover = () => {
+      useBarberStore.getState().syncPendingRequests?.()?.catch?.(() => {});
+    };
+
     const onRequest = (booking) => {
       useBarberStore.getState().setIncomingBookingRequest(booking);
       Vibration.vibrate([0, 300, 150, 300]);
     };
 
+    const events = {
+      'booking:new-request': onRequest,
+      new_notification: recover,
+      connect: recover,
+    };
+
     const detach = () => {
-      socket?.off('booking:new-request', onRequest);
+      Object.entries(events).forEach(([name, handler]) => socket?.off(name, handler));
       socket = null;
     };
 
@@ -30,15 +41,20 @@ export default function useBarberIncomingRequests() {
 
       if (current) {
         socket = current;
-        socket.on('booking:new-request', onRequest);
+        Object.entries(events).forEach(([name, handler]) => socket.on(name, handler));
       }
     };
 
     sync();
+    recover();
     const timer = setInterval(sync, 2000);
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') recover();
+    });
 
     return () => {
       clearInterval(timer);
+      appState?.remove?.();
       detach();
     };
   }, []);

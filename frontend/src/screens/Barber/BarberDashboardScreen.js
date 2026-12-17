@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, RefreshControl, ActivityIndicator } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, RefreshControl, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import TodayAppointmentCard from '../../components/Barber/TodayAppointmentCard';
@@ -7,7 +7,9 @@ import BarberHeader from '../../components/Barber/BarberHeader';
 import BreakModal from '../../components/Barber/BreakModal';
 import Colors from '../../constants/Colors';
 import useAuthStore from '../../store/useAuthStore';
-import useBarberStore from '../../store/useBarberStore';
+import useBarberStore, { sortedRequests } from '../../store/useBarberStore';
+import useLiveRefresh from '../../hooks/useLiveRefresh';
+import { clockText, karachiTime, requestWindow, time12 } from '../../utils/bookingUtils';
 
 const SLOT = {
   AVAILABLE: { bg: '#1F4D36', label: 'Free' },
@@ -66,26 +68,36 @@ export default function BarberDashboardScreen({ navigation }) {
   const {
     appointments, stats, dashboardLoading, fetchDashboard, setAvailable,
     dailyTimeline, timelineLoading, timelineError, fetchDailyTimeline, activeBreak, fetchActiveBreak,
-    incomingBookingRequest: request, clearIncomingBookingRequest,
+    incomingBookingRequest: incoming, clearIncomingBookingRequest,
+    pendingRequests, syncPendingRequests, removeBreak, breakLoading,
   } = useBarberStore();
+  const requests = sortedRequests(pendingRequests);
+  const loadedOnce = useRef(false);
 
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [breakVisible, setBreakVisible] = useState(false);
 
+  const ticking = requests.some((r) => r.holdExpiresAt);
+
   useEffect(() => {
-    if (!request?.holdExpiresAt) return;
+    if (!ticking) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [request?.holdExpiresAt]);
+  }, [ticking]);
 
   useEffect(() => {
     setAvailable(user?.barberProfile?.isAvailable);
-    fetchDashboard();
-    fetchDailyTimeline();
-    fetchActiveBreak();
-  }, [user?.barberProfile?.isAvailable, setAvailable, fetchDashboard, fetchDailyTimeline, fetchActiveBreak]);
+  }, [user?.barberProfile?.isAvailable, setAvailable]);
+
+  const reload = () =>
+    Promise.all([fetchDashboard(), fetchDailyTimeline(), fetchActiveBreak(), syncPendingRequests?.()]);
+
+  useLiveRefresh(async () => {
+    await reload();
+    loadedOnce.current = true;
+  }, 20000);
 
   // New requests are received globally (useBarberIncomingRequests)
   // so they also reach the barber on other screens.
@@ -93,7 +105,7 @@ export default function BarberDashboardScreen({ navigation }) {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([fetchDashboard(), fetchDailyTimeline(), fetchActiveBreak()]);
+      await reload();
     } finally {
       setRefreshing(false);
     }
@@ -111,35 +123,37 @@ export default function BarberDashboardScreen({ navigation }) {
   const weekTotal = weekly.reduce((sum, w) => sum + w.count, 0);
   const todayIndex = (new Date().getDay() + 6) % 7;
 
-  const nowHM = new Date().toTimeString().slice(0, 5);
+  const nowHM = karachiTime();
   const onBreak = activeBreak && activeBreak.startTime <= nowHM && activeBreak.endTime > nowHM;
 
-  const reviewRequest = () => {
-    const bookingId = request.bookingId || request._id;
+  const reviewRequest = (bookingId) => {
     if (!bookingId) return;
     navigation.navigate('BookingRequestDetails', { bookingId });
-    clearIncomingBookingRequest();
+    if (incoming?.bookingId === bookingId) clearIncomingBookingRequest();
   };
 
-  const renderRequest = () => {
-    if (!request) return null;
-    const left = Math.max(0, Math.ceil((new Date(request.holdExpiresAt) - now) / 1000)) || 0;
-    const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const renderRequest = (request) => {
+    const bookingId = request.bookingId || request._id;
+    const answer = requestWindow(request, now);
+    const timer = answer.unknown
+      ? 'Open to check'
+      : answer.offPeak ? 'Off-peak'
+      : answer.open ? clockText(answer.secondsLeft) : 'Expired';
     const services = (request.services || []).map((s) => s.name).join(', ');
 
     return (
-      <View style={styles.request}>
+      <View key={bookingId} style={styles.request}>
         <View style={styles.requestTop}>
           <Text style={styles.requestName} numberOfLines={1}>{request.customer?.name || 'Customer'}</Text>
-          <Text style={styles.requestTimer}>{left ? time : 'Expired'}</Text>
+          <Text style={styles.requestTimer}>{timer}</Text>
         </View>
         <Text style={styles.requestText}>{services || 'Service not available'}</Text>
         <Text style={styles.requestText}>
-          {request.date}, {request.startTime} to {request.endTime}
+          {request.date}, {time12(request.startTime)} to {time12(request.endTime)}
         </Text>
         <View style={styles.requestBottom}>
           <Text style={styles.requestAmount}>{formatMoney(request.totalAmount)}</Text>
-          <TouchableOpacity style={styles.requestButton} onPress={reviewRequest}>
+          <TouchableOpacity style={styles.requestButton} onPress={() => reviewRequest(bookingId)}>
             <Text style={styles.requestButtonText}>Review request</Text>
           </TouchableOpacity>
         </View>
@@ -216,10 +230,10 @@ export default function BarberDashboardScreen({ navigation }) {
             ))}
           </View>
         )}
-        {dailyTimeline?.isWorkingDay && !onBreak && (
+        {dailyTimeline?.isWorkingDay && (
           <TouchableOpacity style={styles.breakAction} activeOpacity={0.85} onPress={() => setBreakVisible(true)}>
             <Ionicons name="cafe-outline" size={17} color={Colors.accent} />
-            <Text style={styles.breakActionText}>Take a break</Text>
+            <Text style={styles.breakActionText}>{onBreak ? 'Manage breaks' : 'Take a break'}</Text>
           </TouchableOpacity>
         )}
         {dailyTimeline && timelineError ? (
@@ -256,7 +270,7 @@ export default function BarberDashboardScreen({ navigation }) {
           </View>
         </View>
 
-        {renderRequest()}
+        {requests.map(renderRequest)}
 
         {onBreak && (
           <View style={styles.breakCard}>
@@ -265,10 +279,20 @@ export default function BarberDashboardScreen({ navigation }) {
               <Text style={styles.breakCardTitle}>On break until {activeBreak.endTime}</Text>
               <Text style={styles.breakCardText}>{activeBreak.reason}</Text>
             </View>
+            <TouchableOpacity
+              style={styles.requestButton}
+              disabled={breakLoading}
+              onPress={async () => {
+                const result = await removeBreak();
+                if (!result.success) Alert.alert('Break not ended', result.error);
+              }}
+            >
+              <Text style={styles.requestButtonText}>{breakLoading ? 'Ending...' : 'End break'}</Text>
+            </TouchableOpacity>
           </View>
         )}
 
-        {dashboardLoading && !refreshing ? (
+        {dashboardLoading && !refreshing && !loadedOnce.current ? (
           <ActivityIndicator color={Colors.secondary} style={{ marginVertical: 60 }} />
         ) : (
           <>

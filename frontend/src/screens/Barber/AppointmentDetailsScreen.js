@@ -19,6 +19,11 @@ import useAuthStore from '../../store/useAuthStore';
 import useBarberStore from '../../store/useBarberStore';
 import useBarberAppointmentsStore from '../../store/useBarberAppointmentsStore';
 import formatDuration from '../../utils/formatDuration';
+import RejectPanel from '../../components/Barber/RejectPanel';
+import useLiveRefresh from '../../hooks/useLiveRefresh';
+import { readRequest } from '../../services/barberBookingActions';
+import { messageOf } from '../../utils/responseUtils';
+import { TIME_ZONE, TERMINAL_STATES, bookingDay, requestWindow } from '../../utils/bookingUtils';
 
 /* Helpers */
 
@@ -33,6 +38,7 @@ const formatDate = (date) => {
   if (Number.isNaN(d.getTime())) return 'Not available';
 
   return d.toLocaleDateString('en-PK', {
+    timeZone: TIME_ZONE,
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -57,6 +63,7 @@ const formatTime = (time) => {
   if (Number.isNaN(d.getTime())) return 'Not available';
 
   return d.toLocaleTimeString('en-PK', {
+    timeZone: TIME_ZONE,
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
@@ -82,6 +89,8 @@ const STATUS_LABELS = {
   REJECTED: 'Rejected',
   CANCELLED: 'Cancelled',
   EXPIRED: 'Expired',
+  NO_SHOW: 'No-show',
+  PENDING_CUSTOMER_RESCHEDULE: 'Waiting on Time Change',
 };
 
 const STATUS_COLORS = {
@@ -100,19 +109,17 @@ const STATUS_COLORS = {
 /* Screen */
 
 export default function AppointmentDetailsScreen({ navigation, route }) {
-  const appointmentId = route?.params?.appointmentId;
+  const appointmentId =
+    route?.params?.appointmentId || route?.params?.booking?._id;
 
   const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
   const dashboardAppointments = useBarberStore((s) => s.appointments);
 
-  const {
-    appointments,
-    actionId,
-    confirmAppointment,
-    _setStatus,
-  } = useBarberAppointmentsStore();
+  const { appointments, actionId, runAction, fetchAppointments } =
+    useBarberAppointmentsStore();
 
-  const base = useMemo(
+  const listed = useMemo(
     () =>
       appointments.find((a) => a._id === appointmentId) ||
       dashboardAppointments.find((a) => a._id === appointmentId) ||
@@ -121,30 +128,54 @@ export default function AppointmentDetailsScreen({ navigation, route }) {
     [appointments, dashboardAppointments, appointmentId, route?.params?.booking]
   );
 
-  const [localStatus, setLocalStatus] = useState(null);
+  // The server's current copy of this booking. It wins over any list row.
+  const [detail, setDetail] = useState(null);
+  const [readError, setReadError] = useState('');
+  const [rejecting, setRejecting] = useState(false);
+  const reads = useRef(0);
+
+  const refresh = async () => {
+    if (!appointmentId || !token) return;
+    const read = ++reads.current;
+    try {
+      const row = await readRequest(appointmentId, token);
+      if (read !== reads.current) return;
+      setDetail(row);
+      setReadError('');
+    } catch (error) {
+      if (read === reads.current) {
+        setReadError(messageOf(error, 'Unable to refresh this appointment.'));
+      }
+    }
+  };
+
+  useEffect(() => {
+    setDetail(null);
+    reads.current++;
+  }, [appointmentId, token]);
+
+  const current = detail?.bookingId === appointmentId ? detail : null;
 
   const status =
-    localStatus ||
-    base?.statusId?.name ||
-    base?.status?.name ||
-    base?.status ||
+    current?.status ||
+    listed?.statusId?.name ||
+    listed?.status?.name ||
+    (typeof listed?.status === 'string' ? listed.status : '') ||
     'UNKNOWN';
 
-  const busy = actionId === base?._id;
+  useLiveRefresh(refresh, TERMINAL_STATES.includes(status) ? 0 : 10000, `${appointmentId}:${token}`);
 
-  const fetchAppointments = useBarberAppointmentsStore(
-    (s) => s.fetchAppointments
-  );
+  const base = current
+    ? {
+        ...(listed || {}),
+        ...current,
+        _id: current.bookingId,
+        bookingDate: current.date,
+        startTime: current.startTime,
+      }
+    : listed;
 
-  const baseStatus =
-    base?.statusId?.name ||
-    base?.status?.name ||
-    (typeof base?.status === 'string' ? base.status : null);
-
-  // A fresh status from the server replaces the optimistic local one
-  useEffect(() => {
-    setLocalStatus(null);
-  }, [baseStatus]);
+  const busy = actionId === appointmentId;
 
   const isWaitingPayment =
     status === 'PENDING_CUSTOMER' || status === 'ACCEPTED';
@@ -172,21 +203,10 @@ export default function AppointmentDetailsScreen({ navigation, route }) {
 
   const paymentTimedOut = isWaitingPayment && secondsLeft === 0;
 
-  // Keep checking while waiting, so a payment shows up on this screen
-  useEffect(() => {
-    if (!isWaitingPayment) return undefined;
-
-    const poll = setInterval(() => {
-      fetchAppointments();
-    }, 15000);
-
-    return () => clearInterval(poll);
-  }, [isWaitingPayment, fetchAppointments]);
-
   // One more check as soon as the timer ends
   useEffect(() => {
-    if (paymentTimedOut) fetchAppointments();
-  }, [paymentTimedOut, fetchAppointments]);
+    if (paymentTimedOut) refresh();
+  }, [paymentTimedOut]);
 
   // Show a confirmation when the customer pays while this screen is open
   const previousStatus = useRef(status);
@@ -229,29 +249,31 @@ export default function AppointmentDetailsScreen({ navigation, route }) {
 
   /* Actions */
 
-  const handleAccept = async () => {
-    try {
-      await confirmAppointment(base._id);
-      setLocalStatus('PENDING_CUSTOMER');
-    } catch (error) {
-      Alert.alert('Error', error.message || 'Unable to accept booking.');
+  const submit = async (action, reason) => {
+    const result = await runAction(action, appointmentId, reason);
+    if (result.busy) return result;
+
+    if (result.success) {
+      setRejecting(false);
+      Alert.alert('Done', result.message);
+    } else {
+      if (result.stale) setRejecting(false);
+      Alert.alert('Not completed', result.message);
     }
+    await refresh();
+    fetchAppointments();
+    return result;
   };
 
-  const handleReject = () => {
+  const handleAccept = () => submit('ACCEPT');
+
+  const handleNoShow = () => {
     Alert.alert(
-      'Reject Booking',
-      'Are you sure you want to reject this appointment?',
+      'Mark as no-show?',
+      'Use this only if the customer did not arrive. It cannot be undone.',
       [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reject',
-          style: 'destructive',
-          onPress: () => {
-            _setStatus(base._id, 'REJECTED');
-            setLocalStatus('REJECTED');
-          },
-        },
+        { text: 'Back', style: 'cancel' },
+        { text: 'Mark no-show', style: 'destructive', onPress: () => submit('NO_SHOW') },
       ]
     );
   };
@@ -275,11 +297,21 @@ export default function AppointmentDetailsScreen({ navigation, route }) {
 
   const renderActions = () => {
     if (status === 'PENDING_BARBER' || status === 'PENDING_BARBER_APPROVAL') {
+      if (current && !requestWindow(current, now).open) {
+        return (
+          <Text style={styles.paymentText}>
+            {requestWindow(current, now).unknown
+              ? 'The answering deadline could not be read. Refresh before answering.'
+              : 'The time to answer this request has passed.'}
+          </Text>
+        );
+      }
+
       return (
         <View style={styles.actionRow}>
           <TouchableOpacity
             style={styles.rejectButton}
-            onPress={handleReject}
+            onPress={() => setRejecting(true)}
             disabled={busy}
           >
             <Text style={styles.rejectText}>Reject</Text>
@@ -394,6 +426,16 @@ export default function AppointmentDetailsScreen({ navigation, route }) {
               />
             </TouchableOpacity>
           </View>
+
+          {status === 'CONFIRMED' && (
+            <TouchableOpacity
+              style={[styles.rejectButton, { flex: 0 }, busy && styles.disabled]}
+              onPress={handleNoShow}
+              disabled={busy}
+            >
+              <Text style={styles.rejectText}>Customer did not arrive</Text>
+            </TouchableOpacity>
+          )}
 
           {status === 'CONFIRMED' && (
             <TouchableOpacity
@@ -523,7 +565,7 @@ export default function AppointmentDetailsScreen({ navigation, route }) {
           <InfoRow
             icon="calendar-outline"
             label="Date"
-            value={formatDate(base.bookingDate)}
+            value={formatDate(bookingDay(base))}
           />
 
           <InfoRow
@@ -538,13 +580,14 @@ export default function AppointmentDetailsScreen({ navigation, route }) {
             value={branchName}
           />
 
-          {base.appointmentCode ? (
-            <InfoRow
-              icon="qr-code-outline"
-              label="Appointment Code"
-              value={base.appointmentCode}
-              highlight
-            />
+          {current?.exceedsWorkingHours ? (
+            <Text style={styles.paymentText}>
+              This service would finish after your working hours.
+            </Text>
+          ) : null}
+
+          {readError ? (
+            <Text style={styles.paymentText}>{readError}</Text>
           ) : null}
         </View>
 
@@ -604,6 +647,14 @@ export default function AppointmentDetailsScreen({ navigation, route }) {
         <View style={styles.actionBar}>
           {renderActions()}
         </View>
+      )}
+
+      {rejecting && (
+        <RejectPanel
+          busy={busy}
+          onClose={() => setRejecting(false)}
+          onSubmit={(reason) => submit('REJECT', reason)}
+        />
       )}
     </SafeAreaView>
   );

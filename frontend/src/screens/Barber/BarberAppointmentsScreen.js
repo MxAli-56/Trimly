@@ -10,6 +10,7 @@ import {
   StatusBar,
   RefreshControl,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,6 +18,9 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 import Colors from '../../constants/Colors';
 import useBarberAppointmentsStore from '../../store/useBarberAppointmentsStore';
+import useBarberStore, { sortedRequests } from '../../store/useBarberStore';
+import useLiveRefresh from '../../hooks/useLiveRefresh';
+import { karachiDate, karachiTime, time12 } from '../../utils/bookingUtils';
 import BarberHeader from '../../components/Barber/BarberHeader';
 
 /* ------------------------------------------------------------------ */
@@ -95,22 +99,13 @@ const formatWhen = (value) => {
 
   if (Number.isNaN(d.getTime())) return 'Time unavailable';
 
-  const now = new Date();
-
-  const startOfDay = (x) =>
-    new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  const date = karachiDate(d.getTime());
 
   const diffDays = Math.round(
-    (startOfDay(d) - startOfDay(now)) / 86400000
+    (Date.parse(date) - Date.parse(karachiDate())) / 86400000
   );
 
-  let h = d.getHours();
-  const m = String(d.getMinutes()).padStart(2, '0');
-  const period = h >= 12 ? 'PM' : 'AM';
-
-  h = h % 12 || 12;
-
-  const time = `${h}:${m} ${period}`;
+  const time = time12(karachiTime(d.getTime()));
 
   let day;
 
@@ -118,7 +113,8 @@ const formatWhen = (value) => {
   else if (diffDays === 1) day = 'Tomorrow';
   else if (diffDays === -1) day = 'Yesterday';
   else {
-    day = d.toLocaleDateString('en-US', {
+    day = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
+      timeZone: 'UTC',
       month: 'short',
       day: 'numeric',
     });
@@ -164,7 +160,11 @@ export default function BarberAppointmentsScreen({ navigation }) {
     actionId,
     fetchAppointments,
     confirmAppointment,
+    error,
   } = useBarberAppointmentsStore();
+  const pendingRequests = useBarberStore((state) => state.pendingRequests);
+  const syncPendingRequests = useBarberStore((state) => state.syncPendingRequests);
+  const waiting = sortedRequests(pendingRequests);
 
   const [tab, setTab] = useState('upcoming');
   const [refreshing, setRefreshing] = useState(false);
@@ -173,16 +173,16 @@ export default function BarberAppointmentsScreen({ navigation }) {
       booking: item,
     });
   };
-  useEffect(() => {
-    fetchAppointments();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useLiveRefresh(
+    () => Promise.all([fetchAppointments(), syncPendingRequests?.()]),
+    30000
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
 
     try {
-      await fetchAppointments();
+      await Promise.all([fetchAppointments(), syncPendingRequests?.()]);
     } finally {
       setRefreshing(false);
     }
@@ -254,7 +254,12 @@ export default function BarberAppointmentsScreen({ navigation }) {
       config = {
         icon: 'checkmark',
         label: 'Confirm',
-        onPress: () => confirmAppointment(item._id),
+        onPress: async () => {
+          const result = await confirmAppointment(item._id);
+          if (!result.busy) {
+            Alert.alert(result.success ? 'Done' : 'Not completed', result.message);
+          }
+        },
       };
     } else if (item.status === 'CONFIRMED') {
       config = {
@@ -405,6 +410,30 @@ export default function BarberAppointmentsScreen({ navigation }) {
         <Text style={styles.subtitle}>
           Manage your client bookings
         </Text>
+
+        {error ? <Text style={styles.subtitle}>Could not refresh: {error}</Text> : null}
+
+        {waiting.map((request) => (
+          <TouchableOpacity
+            key={request.bookingId}
+            style={styles.card}
+            activeOpacity={0.85}
+            onPress={() =>
+              navigation.navigate('BookingRequestDetails', {
+                bookingId: request.bookingId,
+              })
+            }
+          >
+            <Text style={styles.customerName}>
+              {request.customer?.name || 'Customer'} · Waiting for your answer
+            </Text>
+            <Text style={styles.serviceName}>
+              {request.date}, {time12(request.startTime)}
+              {request.status === 'PENDING_BARBER_APPROVAL' ? ' · Off-peak' : ''}
+            </Text>
+            <Text style={styles.serviceName}>{getServicesText(request)}</Text>
+          </TouchableOpacity>
+        ))}
 
         {/* Tabs */}
         <View style={styles.tabs}>

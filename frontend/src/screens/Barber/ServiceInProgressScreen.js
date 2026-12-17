@@ -18,10 +18,10 @@ import { Ionicons } from '@expo/vector-icons';
 import Colors from '../../constants/Colors';
 import useBarberAppointmentsStore from '../../store/useBarberAppointmentsStore';
 import formatDuration from '../../utils/formatDuration';
+import { TIME_ZONE, reference } from '../../utils/bookingUtils';
 
 export default function ServiceInProgressScreen({ route, navigation }) {
     const { booking } = route.params;
-    console.log('Service booking:', JSON.stringify(booking, null, 2));
     const {
         startService,
         completeService,
@@ -134,6 +134,7 @@ export default function ServiceInProgressScreen({ route, navigation }) {
         if (Number.isNaN(date.getTime())) return 'Not available';
 
         return date.toLocaleTimeString('en-US', {
+            timeZone: TIME_ZONE,
             hour: '2-digit',
             minute: '2-digit',
             hour12: true,
@@ -224,7 +225,7 @@ export default function ServiceInProgressScreen({ route, navigation }) {
 
                     <DetailRow
                         label="Appointment"
-                        value={booking.appointmentCode || 'Not available'}
+                        value={reference(booking._id) || 'Not available'}
                     />
 
                     <DetailRow

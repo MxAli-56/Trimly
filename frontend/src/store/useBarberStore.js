@@ -3,6 +3,11 @@ import { create } from 'zustand';
 
 import useAuthStore from './useAuthStore';
 import barberService from '../services/BarberService';
+import { readRequest } from '../services/barberBookingActions';
+import {
+  accountOf, bookingDay, bookingIdOf, karachiDate, karachiInstant,
+  PENDING_BARBER_STATES, requestWindow,
+} from '../utils/bookingUtils';
 
 // Helpers
 const getError = (error, fallback) =>
@@ -11,26 +16,25 @@ const getError = (error, fallback) =>
   error.message ||
   fallback;
 
-// Local date as YYYY-MM-DD
-const getLocalDateString = (d = new Date()) => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+// True while the same account is still signed in.
+const sameAccount = (account) => accountOf(useAuthStore.getState()) === account;
 
-  return `${y}-${m}-${day}`;
-};
+// Newer reads win over slower, older ones.
+let timelineRead = 0;
+let requestRead = 0;
+let pendingSync = null;
+
+const byAppointment = (a, b) =>
+  `${bookingDay(a)} ${a.startTime}`.localeCompare(`${bookingDay(b)} ${b.startTime}`);
+
+export const sortedRequests = (requests) => Object.values(requests || {}).sort(byAppointment);
 
 // Build Date from booking date + time or ISO string
 const toDateTime = (date, time) => {
   if (!time) return null;
 
   if (/^\d{1,2}:\d{2}$/.test(time)) {
-    const [h, min] = time.split(':').map(Number);
-    const [y, m, d] = (date || getLocalDateString())
-      .split('-')
-      .map(Number);
-
-    return new Date(y, m - 1, d, h, min);
+    return karachiInstant(date || karachiDate(), time);
   }
 
   const parsed = new Date(time);
@@ -40,7 +44,7 @@ const toDateTime = (date, time) => {
 
 // Normalize backend booking data for dashboard UI
 const normalizeBooking = (b, requestedDate) => {
-  const date = b.date || requestedDate;
+  const date = b.date || bookingDay(b) || requestedDate;
 
   const start = toDateTime(date, b.startTime);
   const end = toDateTime(date, b.endTime);
@@ -64,8 +68,9 @@ const normalizeBooking = (b, requestedDate) => {
 
   return {
     _id: b._id || b.id || b.bookingId,
-    appointmentCode: b.appointmentCode,
     startTime: start ? start.toISOString() : null,
+    holdExpiresAt: b.holdExpiresAt || null,
+    exceedsWorkingHours: Boolean(b.exceedsWorkingHours),
     durationMinutes: duration,
 
     status: String(
@@ -134,12 +139,92 @@ const useBarberStore = create((set, get) => ({
   reviewsError: null,
   // Incoming Booking Notification
   incomingBookingRequest: null,
+  // Requests still waiting for an answer, keyed by booking id
+  pendingRequests: {},
   // Incoming Booking Notification Actions
-  setIncomingBookingRequest: (booking) =>
-    set({ incomingBookingRequest: booking }),
+  setIncomingBookingRequest: (booking) => {
+    const bookingId = bookingIdOf(booking);
+    set((state) => ({
+      incomingBookingRequest: booking,
+      pendingRequests: bookingId && PENDING_BARBER_STATES.includes(booking.status)
+        ? { ...state.pendingRequests, [bookingId]: { ...state.pendingRequests[bookingId], ...booking, bookingId } }
+        : state.pendingRequests,
+    }));
+  },
 
   clearIncomingBookingRequest: () =>
     set({ incomingBookingRequest: null }),
+
+  removePendingRequest: (bookingId) =>
+    set((state) => {
+      const pendingRequests = { ...state.pendingRequests };
+      delete pendingRequests[bookingId];
+      return {
+        pendingRequests,
+        incomingBookingRequest:
+          bookingIdOf(state.incomingBookingRequest) === bookingId
+            ? null
+            : state.incomingBookingRequest,
+      };
+    }),
+
+  // There is no "all pending requests" endpoint. Collect ids from today's list,
+  // saved notifications and requests already seen, then read each one.
+  syncPendingRequests: () => {
+    const { token, user } = useAuthStore.getState();
+    if (!token) return Promise.resolve();
+    if (pendingSync?.account === accountOf({ user })) return pendingSync.run;
+
+    const account = accountOf({ user });
+    const collect = async () => {
+      const [today, notices] = await Promise.allSettled([
+        barberService.getTodayAppointments(token),
+        barberService.getNotifications({ page: 1, limit: 30 }, token),
+      ]);
+
+      const ids = new Set(Object.keys(get().pendingRequests));
+      (today.value?.data?.appointments || []).forEach((row) => {
+        const status = row.statusId?.name || row.status;
+        if (PENDING_BARBER_STATES.includes(status)) ids.add(bookingIdOf(row));
+      });
+      (notices.value?.data?.notifications || []).forEach((notice) => {
+        if (['OFF_PEAK_REQUEST', 'BOOKING_REQUEST'].includes(notice.type)) {
+          ids.add(bookingIdOf({ bookingId: notice.bookingId }) || bookingIdOf({ bookingId: notice.data?.bookingId }));
+        }
+      });
+      ids.delete('');
+
+      const wanted = [...ids].slice(0, 25);
+      const reads = await Promise.allSettled(wanted.map((id) => readRequest(id, token)));
+      if (!sameAccount(account)) return;
+
+      set((state) => {
+        const pendingRequests = { ...state.pendingRequests };
+        reads.forEach((read, index) => {
+          if (read.status !== 'fulfilled') return; // keep what was already known
+          const row = read.value;
+          // Incomplete timing keeps the request listed so it can be read again.
+          const answer = requestWindow(row);
+          if (answer.open || answer.unknown) pendingRequests[wanted[index]] = row;
+          else delete pendingRequests[wanted[index]];
+        });
+        const incomingId = bookingIdOf(state.incomingBookingRequest);
+        return {
+          pendingRequests,
+          incomingBookingRequest:
+            incomingId && wanted.includes(incomingId) && !pendingRequests[incomingId]
+              ? null
+              : state.incomingBookingRequest,
+        };
+      });
+    };
+
+    const run = collect().finally(() => {
+      if (pendingSync?.run === run) pendingSync = null;
+    });
+    pendingSync = { account, run };
+    return run;
+  },
   // Daily Timeline state
   dailyTimeline: null,
   timelineLoading: false,
@@ -171,6 +256,7 @@ const useBarberStore = create((set, get) => ({
   // GET /api/barber/appointments/today
   fetchDashboard: async () => {
     const token = useAuthStore.getState().token;
+    const account = accountOf(useAuthStore.getState());
 
     if (!token) {
       return {
@@ -184,7 +270,9 @@ const useBarberStore = create((set, get) => ({
     try {
       const res = await barberService.getTodayAppointments(token);
 
-      const date = res.data?.date || getLocalDateString();
+      if (!sameAccount(account)) return { success: false, error: 'Account changed.' };
+
+      const date = res.data?.date || karachiDate();
 
       const appointments = (res.data?.appointments || [])
         .map((booking) => normalizeBooking(booking, date))
@@ -220,19 +308,23 @@ const useBarberStore = create((set, get) => ({
       };
     }
 
+    const read = ++requestRead;
+    const account = accountOf(useAuthStore.getState());
+    const current = () => read === requestRead && sameAccount(account);
+
+    // A background refresh keeps the booking on screen.
+    const shown = bookingIdOf(get().bookingRequestDetails) === bookingId;
+
     set({
-      bookingRequestLoading: true,
+      bookingRequestLoading: !shown,
       bookingRequestError: null,
-      bookingRequestDetails: null,
+      ...(shown ? {} : { bookingRequestDetails: null }),
     });
 
     try {
-      const res = await barberService.getBookingRequestDetails(
-        bookingId,
-        token
-      );
+      const booking = await readRequest(bookingId, token);
 
-      const booking = res.data;
+      if (!current()) return { success: false, stale: true };
 
       set({
         bookingRequestDetails: booking,
@@ -248,6 +340,8 @@ const useBarberStore = create((set, get) => ({
         'Unable to load booking request details.'
       );
 
+      if (!current()) return { success: false, stale: true };
+
       set({
         bookingRequestError: message,
       });
@@ -257,13 +351,12 @@ const useBarberStore = create((set, get) => ({
         error: message,
       };
     } finally {
-      set({
-        bookingRequestLoading: false,
-      });
+      if (read === requestRead) set({ bookingRequestLoading: false });
     }
   },
 
   clearBookingRequestDetails: () => {
+    requestRead++;
     set({
       bookingRequestDetails: null,
       bookingRequestError: null,
@@ -319,8 +412,9 @@ const useBarberStore = create((set, get) => ({
     }
   },
   // GET /api/barber/dashboard/timeline?date=YYYY-MM-DD
-  fetchDailyTimeline: async (date = getLocalDateString()) => {
+  fetchDailyTimeline: async (date = karachiDate()) => {
     const token = useAuthStore.getState().token;
+    const account = accountOf(useAuthStore.getState());
 
     if (!token) {
       return {
@@ -328,6 +422,9 @@ const useBarberStore = create((set, get) => ({
         error: 'Authentication token not found.',
       };
     }
+
+    const read = ++timelineRead;
+    const current = () => read === timelineRead && sameAccount(account);
 
     set({
       timelineLoading: true,
@@ -341,6 +438,8 @@ const useBarberStore = create((set, get) => ({
       );
 
       const timelineData = res.data;
+
+      if (!current()) return { success: false, stale: true };
 
       set({
         dailyTimeline: timelineData,
@@ -356,6 +455,8 @@ const useBarberStore = create((set, get) => ({
         'Unable to load daily timeline.'
       );
 
+      if (!current()) return { success: false, stale: true };
+
       set({
         timelineError: message,
       });
@@ -365,13 +466,11 @@ const useBarberStore = create((set, get) => ({
         error: message,
       };
     } finally {
-      set({
-        timelineLoading: false,
-      });
+      if (read === timelineRead) set({ timelineLoading: false });
     }
   },
 
-  startBreak: async (durationMinutes, reason) => {
+  startBreak: async (durationMinutes, reason, startTime) => {
     const token = useAuthStore.getState().token;
 
     if (!token) {
@@ -381,12 +480,13 @@ const useBarberStore = create((set, get) => ({
     set({ breakLoading: true });
 
     try {
-      const res = await barberService.startBreak(durationMinutes, reason, token);
+      const res = await barberService.startBreak(durationMinutes, reason, token, startTime);
+      if (res?.success !== true) throw new Error(res?.message || 'The break was not confirmed.');
 
-      set({ activeBreak: res.data, breakLoading: false });
+      set({ breakLoading: false });
 
-      // Refresh the timeline so the break shows on today's slots
-      get().fetchDailyTimeline();
+      // Read totals, the active break and today's slots back from the server
+      get().refreshBreaks();
 
       return { success: true, message: res.message, data: res.data };
     } catch (error) {
@@ -398,16 +498,63 @@ const useBarberStore = create((set, get) => ({
 
       set({ breakLoading: false });
 
+      // The break may have been saved even if the reply was lost
+      get().refreshBreaks();
+
       return { success: false, error: errorMessage };
+    }
+  },
+
+  // GET /api/barber/break/today
+  todayBreaks: null,
+  todayBreaksError: null,
+  fetchTodayBreaks: async () => {
+    const token = useAuthStore.getState().token;
+    const account = accountOf(useAuthStore.getState());
+    if (!token) return;
+
+    try {
+      const res = await barberService.getTodayBreaks(token);
+      if (!sameAccount(account)) return;
+      if (res?.success !== true || !Array.isArray(res.data?.breaks)) throw new Error('Unable to load today\'s breaks.');
+      set({ todayBreaks: res.data, todayBreaksError: null });
+    } catch (error) {
+      if (sameAccount(account)) set({ todayBreaksError: getError(error, 'Unable to load today\'s breaks.') });
+    }
+  },
+
+  refreshBreaks: () =>
+    Promise.all([get().fetchActiveBreak(), get().fetchTodayBreaks(), get().fetchDailyTimeline()]),
+
+  // DELETE /api/barber/break/active ends it; /break/:breakId cancels a future one
+  removeBreak: async (breakId) => {
+    const token = useAuthStore.getState().token;
+    if (!token) return { success: false, error: 'Authentication token not found.' };
+    if (get().breakLoading) return { success: false, error: 'Please wait for the current break change.' };
+
+    set({ breakLoading: true });
+    try {
+      const res = breakId
+        ? await barberService.cancelBreak(breakId, token)
+        : await barberService.endBreak(token);
+      if (res?.success !== true) throw new Error(res?.message || 'The change was not confirmed.');
+      return { success: true, message: res.message };
+    } catch (error) {
+      return { success: false, error: getError(error, 'Could not update the break.') };
+    } finally {
+      set({ breakLoading: false });
+      await get().refreshBreaks();
     }
   },
 
     fetchActiveBreak: async () => {
     const token = useAuthStore.getState().token;
+    const account = accountOf(useAuthStore.getState());
     if (!token) return;
 
     try {
       const res = await barberService.getActiveBreak(token);
+      if (!sameAccount(account)) return;
       set({ activeBreak: res.data || null });
     } catch (error) {
       // keep the current value if the request fails
@@ -789,6 +936,11 @@ const useBarberStore = create((set, get) => ({
       activeBreak: null,
       breakLoading: false,
       incomingBookingRequest: null,
+      pendingRequests: {},
+      todayBreaks: null,
+      todayBreaksError: null,
+      barberProfile: null,
+      barberProfileError: null,
 
       bookingRequestDetails: null,
       bookingRequestLoading: false,
@@ -841,5 +993,13 @@ const computeStats = (appointments) => {
     weekly: [],
   };
 };
+
+// One account never sees another's bookings.
+useAuthStore.subscribe?.((state, previous) => {
+  if (accountOf(state) !== accountOf(previous)) {
+    pendingSync = null;
+    useBarberStore.getState().reset();
+  }
+});
 
 export default useBarberStore;

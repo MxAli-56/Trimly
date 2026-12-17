@@ -7,6 +7,7 @@ import {
   Pressable,
 } from 'react-native';
 import formatDuration from '../../utils/formatDuration';
+import { TIME_ZONE, reference } from '../../utils/bookingUtils';
 
 const TodayAppointmentCard = ({ appointment, onPress }) => {
   if (!appointment) return null;
@@ -36,6 +37,7 @@ const TodayAppointmentCard = ({ appointment, onPress }) => {
     if (Number.isNaN(date.getTime())) return value;
 
     return date.toLocaleTimeString('en-US', {
+      timeZone: TIME_ZONE,
       hour: 'numeric',
       minute: '2-digit',
       hour12: true,
@@ -92,7 +94,7 @@ const TodayAppointmentCard = ({ appointment, onPress }) => {
             </Text>
 
             <Text style={styles.appointmentCode}>
-              {appointment.appointmentCode || 'Appointment'}
+              {reference(appointment._id) || 'Appointment'}
             </Text>
           </View>
         </View>

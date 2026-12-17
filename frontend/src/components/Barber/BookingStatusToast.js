@@ -17,7 +17,7 @@ const MESSAGES = {
   paid: {
     icon: 'checkmark-circle',
     color: Colors.success,
-    text: 'Payment received. The booking is now confirmed.',
+    text: 'Booking confirmed.',
   },
   expired: {
     icon: 'close-circle',
@@ -44,6 +44,7 @@ export default function BookingStatusToast() {
     const refreshBookings = () => {
       useBarberAppointmentsStore.getState().fetchAppointments?.();
       useBarberStore.getState().fetchDashboard?.();
+      useBarberStore.getState().fetchDailyTimeline?.();
     };
 
     const show = (kind, bookingId) => {
