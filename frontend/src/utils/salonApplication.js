@@ -17,8 +17,11 @@ export const SALON_TYPES = [
 export const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 export const DAY_LABEL = { MONDAY: 'Mon', TUESDAY: 'Tue', WEDNESDAY: 'Wed', THURSDAY: 'Thu',
   FRIDAY: 'Fri', SATURDAY: 'Sat', SUNDAY: 'Sun' };
+// Offered as an explicit choice only; never filled in for the owner.
 export const DEFAULT_CITY = 'Karachi';
-export const STEPS = ['Brand', 'Location', 'Photo', 'Review'];
+export const STEPS = ['Brand', 'Location', 'Photos', 'Review'];
+export const MAX_GALLERY = 8;
+export const MAX_AMENITIES = 20;
 
 const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
 export const pad = value => (/^\d:/.test(value) ? '0' + value : value);
@@ -67,10 +70,28 @@ export const copyDay = (hours, from, targets) => {
   return next;
 };
 
+// ---- amenities: up to 20 unique trimmed strings of 1-40 characters ----
+export const cleanAmenities = list => {
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach(item => {
+    const value = String(item ?? '').trim();
+    if (value && value.length <= 40 && !out.some(x => x.toLowerCase() === value.toLowerCase())) out.push(value);
+  });
+  return out.slice(0, MAX_AMENITIES);
+};
+export const amenityProblem = (list, entry) => {
+  const value = String(entry ?? '').trim();
+  if (!value) return 'Type an amenity first.';
+  if (value.length > 40) return 'Keep each amenity under 40 characters.';
+  if ((list || []).some(x => String(x).toLowerCase() === value.toLowerCase())) return 'That amenity is already listed.';
+  if ((list || []).length >= MAX_AMENITIES) return 'You can list up to 20 amenities.';
+  return '';
+};
+
 // ---- form values ----
 export const emptyValues = () => ({
   name: '', businessPhone: '', salonType: '', description: '',
-  city: DEFAULT_CITY, area: '', address: '', location: null, hours: {},
+  city: '', area: '', address: '', location: null, hours: {}, amenities: [],
 });
 
 export const valuesFromApplication = app => ({
@@ -79,38 +100,38 @@ export const valuesFromApplication = app => ({
   businessPhone: app?.businessPhone || '',
   salonType: app?.salonType || '',
   description: app?.description || '',
-  city: app?.city || DEFAULT_CITY,
+  city: app?.city || '',
   area: app?.area || '',
   address: app?.address || '',
   location: pointOf(app?.location),
   hours: hoursFromList(app?.openingHours),
+  amenities: cleanAmenities(app?.amenities),
 });
 
-// Same rule as signup: an 11-digit string, never converted to a number.
-export const PHONE = /^[0-9]{11}$/;
+// The salon API: 11 digits starting with 0, kept as a string (leading zero preserved).
+export const PHONE = /^0\d{10}$/;
 
 const STEP_FIELDS = { 1: ['name', 'businessPhone', 'salonType', 'description'],
-  2: ['city', 'area', 'address', 'location', 'hours'], 3: ['photo'] };
+  2: ['city', 'area', 'address', 'location', 'hours'], 3: ['photo', 'amenities'] };
 export const fieldsOfStep = step => STEP_FIELDS[step] || [];
 
 export function validate(values, { hasPhoto = false } = {}) {
   const errors = {};
-  const name = (values.name || '').trim();
-  if (name.length < 3 || name.length > 100) errors.name = 'Enter the salon name (3–100 characters).';
+  const len = key => (values[key] || '').trim().length;
+  if (len('name') < 3 || len('name') > 100) errors.name = 'Enter the salon name (3–100 characters).';
   const phone = (values.businessPhone || '').trim();
-  if (phone && !PHONE.test(phone)) errors.businessPhone = 'Use an 11-digit number, for example 03001234567.';
+  if (phone && !PHONE.test(phone)) errors.businessPhone = 'Use 11 digits starting with 0, for example 03001234567.';
   if (values.salonType && !SALON_TYPES.some(type => type.value === values.salonType)) errors.salonType = 'Choose Men, Women or Unisex.';
-  if ((values.description || '').length > 500) errors.description = 'Keep the description under 500 characters.';
+  if ((values.description || '').trim().length > 1000) errors.description = 'Keep the description under 1000 characters.';
 
-  if (!(values.city || '').trim()) errors.city = 'Enter the city.';
-  if (!(values.area || '').trim()) errors.area = 'Enter the area.';
-  if (!(values.address || '').trim()) errors.address = 'Enter the full street address.';
+  if (len('city') < 2 || len('city') > 100) errors.city = 'Enter the city (2–100 characters).';
+  if (len('area') < 2 || len('area') > 100) errors.area = 'Enter the area (2–100 characters).';
+  if (len('address') < 5 || len('address') > 300) errors.address = 'Enter the full street address (5–300 characters).';
   if (!pointOf(values.location)) errors.location = 'Drop a pin on the map at your salon.';
 
   const hours = values.hours || {};
-  // The backend treats opening hours as optional; only the days that are set are checked.
-  const decided = DAYS.filter(day => hours[day]);
-  const bad = decided.find(day => {
+  // Opening hours are optional; only the days that are set are checked.
+  const bad = DAYS.filter(day => hours[day]).find(day => {
     const entry = hours[day];
     if (entry.isClosed) return false;
     const open = minutes(entry.openTime);
@@ -118,6 +139,9 @@ export function validate(values, { hasPhoto = false } = {}) {
     return open == null || close == null || close <= open;
   });
   if (bad) errors.hours = `${DAY_LABEL[bad]}: closing time must be after opening time.`;
+
+  const amenities = values.amenities || [];
+  if (amenities.length > MAX_AMENITIES || cleanAmenities(amenities).length !== amenities.length) errors.amenities = 'Amenities: up to 20 unique entries of 1–40 characters.';
 
   if (!hasPhoto) errors.photo = 'Add a storefront photo.';
   return errors;
@@ -128,35 +152,41 @@ export const stepOfError = errors => {
   return 0;
 };
 
-// Only supported, allow-listed fields ever leave the app. Empty optional text is omitted
-// rather than sent blank, and a draft may be incomplete.
-export function payloadOf(values, only) {
+const REQUIRED_TEXT = ['name', 'address', 'area', 'city'];
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+
+// The PATCH body: only what differs from the last confirmed server state, as allow-listed
+// fields. A deliberate clear is sent as the API documents it (null, '' or []); an unset
+// field is omitted. A required text field is never sent blank. A draft may be incomplete.
+export function payloadOf(values, saved = null) {
+  const before = saved || emptyValues();
   const body = {};
-  const put = (key, value) => { if (!only || only.includes(key)) body[key] = value; };
-  const text = key => { const value = (values[key] || '').trim(); if (value) put(key, value); };
-  ['name', 'businessPhone', 'description', 'city', 'area', 'address'].forEach(text);
-  if (SALON_TYPES.some(type => type.value === values.salonType)) put('salonType', values.salonType);
+  REQUIRED_TEXT.forEach(key => {
+    const now = (values[key] || '').trim();
+    if (now && now !== (before[key] || '').trim()) body[key] = now;
+  });
+  const phone = (values.businessPhone || '').trim();
+  const phoneBefore = (before.businessPhone || '').trim();
+  if (phone !== phoneBefore && (phone || phoneBefore)) body.businessPhone = phone || null;
+  const type = SALON_TYPES.some(t => t.value === values.salonType) ? values.salonType : '';
+  if (type !== (before.salonType || '')) body.salonType = type || null;
+  const description = (values.description || '').trim();
+  if (description !== (before.description || '').trim()) body.description = description;
   const point = pointOf(values.location);
-  if (point) put('location', point);
+  if (!same(point, pointOf(before.location))) body.location = point;
   const list = hoursToList(values.hours);
-  if (list.length) put('openingHours', list);
+  if (!same(list, hoursToList(before.hours))) body.openingHours = list;
+  const amenities = cleanAmenities(values.amenities);
+  if (!same(amenities, cleanAmenities(before.amenities))) body.amenities = amenities;
   return body;
 }
 
-// Keys whose value differs from the last confirmed server copy.
-export function changedKeys(values, saved) {
-  const now = payloadOf(values);
-  const before = payloadOf(saved || emptyValues());
-  return Object.keys(now).filter(key => JSON.stringify(now[key]) !== JSON.stringify(before[key]));
-}
+export const changedKeys = (values, saved) => Object.keys(payloadOf(values, saved));
 
-// Keys that had a saved value and are now empty. The API has no documented way to clear a
-// field, so these are never sent and the screen restores the saved value instead.
-export function clearedKeys(values, saved) {
-  const now = payloadOf(values);
-  const before = payloadOf(saved || emptyValues());
-  return Object.keys(before).filter(key => !(key in now) && key !== 'city');
-}
+// Required text the owner blanked although the server holds a value: it cannot be cleared,
+// so it is never sent and the screen restores the saved value.
+export const blockedKeys = (values, saved) => REQUIRED_TEXT.filter(key =>
+  !(values[key] || '').trim() && (saved?.[key] || '').trim());
 
 export function firstIncompleteStep(values, hasPhoto) {
   const errors = validate(values, { hasPhoto });
@@ -172,16 +202,53 @@ export const time12 = value => {
 export const TIME_SLOTS = Array.from({ length: 96 }, (_, index) =>
   `${String(Math.floor(index / 4)).padStart(2, '0')}:${String((index % 4) * 15).padStart(2, '0')}`);
 
-// ---- photo ----
-export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+// ---- photo: JPEG, PNG or WebP, at most 5 MiB (5,242,880 bytes) ----
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const EXT_TYPE = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+const TYPE_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+// The type the file really is, as reported by the picker or its extension. Never guessed upward.
+export const photoMime = asset => {
+  const declared = String(asset?.mimeType || '').toLowerCase();
+  if (declared) return declared === 'image/jpg' ? 'image/jpeg' : declared;
+  const ext = String(asset?.fileName || asset?.uri || '').split('?')[0].split('.').pop().toLowerCase();
+  return EXT_TYPE[ext] || '';
+};
+// A name whose extension agrees with the real type, so nothing is relabelled.
+export const photoName = asset => `photo.${TYPE_EXT[photoMime(asset)] || 'jpg'}`;
 export function photoProblem(asset) {
   if (!asset?.uri) return 'No photo was selected.';
-  const type = String(asset.mimeType || '').toLowerCase();
-  if (type && !PHOTO_TYPES.includes(type)) return 'Use a JPEG, PNG or WebP photo.';
-  if (Number(asset.fileSize) > MAX_PHOTO_BYTES) return 'This photo is too large. Choose one under 8 MB.';
+  if (!PHOTO_TYPES.includes(photoMime(asset))) return 'Use a JPEG, PNG or WebP photo.';
+  const size = Number(asset.fileSize);
+  if (Number.isFinite(size) && size > MAX_PHOTO_BYTES) return 'This photo is too large. Choose one under 5 MB.';
   return '';
 }
+
+// Photos from an application's photos[] array, by purpose (never by position).
+const ASSET_ID = /^[0-9a-f]{24}$/i;
+export function parsePhotos(list) {
+  const out = { storefront: null, cover: null, gallery: [] };
+  (Array.isArray(list) ? list : []).forEach(item => {
+    const assetId = String(item?.assetId || '');
+    if (!ASSET_ID.test(assetId)) return;
+    const purpose = String(item.purpose || '').toUpperCase();
+    const url = typeof item.url === 'string' && /^https:\/\//.test(item.url) ? item.url : '';
+    if (purpose === 'STOREFRONT') { if (item.isPrivate === true && !out.storefront) out.storefront = { assetId }; }
+    else if (purpose === 'COVER') { if (!out.cover) out.cover = { assetId, url }; }
+    else if (purpose === 'GALLERY') out.gallery.push({ assetId, url });
+  });
+  return out;
+}
+// A masked CNIC such as *****-*******-1; anything else (including a raw number) is ignored.
+export const maskedCnic = value => (/^\*{5}-\*{7}-\d$/.test(String(value || '')) ? String(value) : '');
+
+// Backend error details -> the step that can fix each missing item.
+const STEP_OF_MISSING = { name: 1, businessPhone: 1, salonType: 1, description: 1, address: 2, area: 2, city: 2,
+  location: 2, openingHours: 2, storefrontPhoto: 3, amenities: 3 };
+export const stepOfMissing = list => {
+  const steps = (list || []).map(key => (key === 'ownerCnic' ? 4 : STEP_OF_MISSING[key] || 0)).filter(Boolean);
+  return steps.length ? Math.min(...steps) : 0;
+};
 
 // A row of GET /api/owner/salons may run branch-scoped requests only when it explicitly says
 // APPROVED. Rows with no status are not trusted until that endpoint is verified approved-only.
@@ -227,4 +294,122 @@ export function pointFromMapEvent(event) {
   const at = event?.nativeEvent?.lngLat ?? event?.lngLat;
   if (Array.isArray(at)) return toPoint(at[0], at[1]);
   return toPoint(at?.lng ?? at?.longitude, at?.lat ?? at?.latitude);
+}
+
+// ---- recovery of a create whose reply was lost ----
+const VALUE_KEYS = Object.keys(emptyValues());
+const sameValue = (key, a, b) => {
+  if (key === 'hours') return JSON.stringify(hoursToList(a)) === JSON.stringify(hoursToList(b));
+  if (key === 'amenities') return JSON.stringify(cleanAmenities(a)) === JSON.stringify(cleanAmenities(b));
+  if (key === 'location') return JSON.stringify(a || null) === JSON.stringify(b || null);
+  return String(a ?? '').trim() === String(b ?? '').trim();
+};
+
+// Three-way merge. `original` is what this form sent, `local` what the owner has now and
+// `server` what a replay returned (it may include changes made elsewhere since). A field the owner
+// did not touch takes the server value; an owner edit survives; a field changed differently on both
+// sides is a conflict (the local value is kept in `merged` until the owner chooses).
+export function reconcileRecovery({ original, local, server }) {
+  const merged = { ...server };
+  const conflicts = [];
+  VALUE_KEYS.forEach(key => {
+    if (sameValue(key, local[key], original[key])) { merged[key] = server[key]; return; }
+    merged[key] = local[key];
+    if (!sameValue(key, server[key], original[key]) && !sameValue(key, local[key], server[key])) conflicts.push(key);
+  });
+  return { merged, saved: server, conflicts };
+}
+
+// The owner's choice on a conflict. `merged` is the three-way result (untouched fields from the server,
+// the owner's own edits on top); `conflicts` lists fields changed differently on both sides.
+// Keep mine: the merged values stand and the baseline is the server copy, so only the owner's
+// differences are ever sent. Use the saved version: only the conflicting fields return to the
+// server's value; the owner's other edits stay. Values and baseline always move together.
+export function chooseVersion({ keepMine, merged, conflicts = [], server }) {
+  if (keepMine) return { values: merged, saved: server };
+  return { values: { ...merged, ...Object.fromEntries(conflicts.map(key => [key, server[key]])) }, saved: server };
+}
+
+// Saves the form: creates the draft on first use, recovers an unconfirmed create of this same form, or
+// patches what changed since the server copy. `attempt` is { formId, original, discardId } kept by the form.
+// `expectId` is the application this form owns ('' until its own create is confirmed): if another is open,
+// or live() says the form or owner is gone, nothing is written. Never writes to a record that is not
+// editable, never sends a field the owner did not change, and never saves over a conflict.
+export async function persistForm({ store, snapshot, saved, attempt, expectId = '', live = () => true }) {
+  const api = store.getState();
+  const out = { app: api.current, values: snapshot, saved, conflicts: [], conflicted: false, locked: false, aborted: false, created: false };
+  if (!live() || (api.current?.id || '') !== expectId) return { ...out, aborted: true };   // another application is open now
+
+  // One patch. A stale revision has already loaded the server copy into store.conflict: merge it with
+  // the owner's edits against the last confirmed baseline, update values and baseline together, and wait.
+  const patch = async (body, id, base, local) => {
+    try {
+      const app = await store.getState().save(body, id);
+      return { ...out, app, values: local, saved: valuesFromApplication(app) };
+    } catch (error) {
+      const seen = store.getState().conflict;
+      if (!seen || seen.id !== id) throw error;
+      const server = valuesFromApplication(seen);
+      const merge = reconcileRecovery({ original: base, local, server });
+      return { ...out, app: seen, values: merge.merged, saved: server, conflicts: merge.conflicts, conflicted: true };
+    }
+  };
+
+  if (api.current) {
+    const body = payloadOf(snapshot, saved);
+    if (!Object.keys(body).length) return out;
+    return patch(body, expectId, saved, snapshot);
+  }
+  const retry = !!attempt.original;
+  if (!attempt.original) attempt.original = snapshot;
+  const discardId = attempt.discardId || null;
+  attempt.discardId = null;                          // the decision is spent as the new attempt starts
+  let made;
+  try {
+    made = await api.begin(payloadOf(snapshot), { formId: attempt.formId, discardId });
+  } catch (error) {
+    if (!error?.unconfirmed) attempt.original = null;
+    throw error;
+  }
+  if (!made || !live()) return { ...out, aborted: true };
+  const original = attempt.original;
+  attempt.original = null;
+  const server = valuesFromApplication(made);
+  const base = { ...out, app: made, created: true, saved: server };
+  if (made.status !== STATUS.DRAFT) return { ...base, values: server, locked: true };   // in review, approved or rejected: no write
+  if (!retry) {
+    const rest = payloadOf(snapshot, server);
+    if (!Object.keys(rest).length) return base;
+    return { ...await patch(rest, made.id, server, snapshot), created: true };
+  }
+  const merge = reconcileRecovery({ original, local: snapshot, server });
+  if (merge.conflicts.length) {
+    store.setState({ conflict: made, conflictFailed: false });
+    return { ...base, values: merge.merged, conflicts: merge.conflicts, conflicted: true };
+  }
+  const rest = payloadOf(merge.merged, server);
+  if (!Object.keys(rest).length) return { ...base, values: merge.merged };
+  if (!live()) return { ...base, values: merge.merged, aborted: true };
+  return { ...await patch(rest, made.id, server, merge.merged), created: true };
+}
+
+// ---- My salons list ----
+export const UNFINISHED_LIMIT = 10;   // DRAFT + PENDING + REJECTED per owner
+
+export function listChoices(items, hasAccess = false) {
+  const rows = Array.isArray(items) ? items : [];
+  const draft = rows.find(item => item.status === STATUS.DRAFT) || null;
+  const unfinished = rows.filter(item => [STATUS.DRAFT, STATUS.PENDING, STATUS.REJECTED].includes(item.status)).length;
+  return { draft, unfinished, atLimit: unfinished >= UNFINISHED_LIMIT,
+    label: draft ? 'Continue your draft' : (hasAccess || rows.length) ? 'Add another salon' : 'Register your salon' };
+}
+
+// Photo and CNIC claims come only from a loaded detail; a summary says only what it knows.
+export function progressLine(app, labelOf = String) {
+  if (app?.status !== STATUS.DRAFT) return '';
+  if (app.detail) {
+    if (app.missingFields?.length) return 'Saved progress. Still needed: ' + app.missingFields.map(labelOf).join(', ') + '.';
+    return app.canSubmit === false ? 'Saved progress.' : 'Saved progress. Ready to submit.';
+  }
+  return app.canSubmit === true ? 'Saved progress. Ready to submit.' : 'Saved progress.';
 }

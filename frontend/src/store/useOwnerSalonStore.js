@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import useAuthStore from './useAuthStore';
+import api from '../services/api';
 import statisticsService from '../services/statisticsService';
 import { accountOf, idOf } from '../utils/bookingUtils';
 import { messageOf } from '../utils/responseUtils';
@@ -74,6 +75,25 @@ export async function requireSalon() {
   if (state.error) throw new Error('Your salons could not be loaded. ' + state.error);
   throw new Error(state.salons.length ? 'Choose a salon first.' : 'No salon is registered to this account.');
 }
+
+// A salon the server says is not approved (BRANCH_NOT_APPROVED) loses its place in the
+// selection and eligibility is read again. This is about that one salon: it never signs the
+// owner out and never touches another approved salon.
+const BRANCH_ID = /[0-9a-f]{24}/i;
+export function onBranchNotApproved(config) {
+  if (!supports('salonOnboarding')) return;
+  let body = config?.data;
+  if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
+  const id = [config?.params?.branchId, body?.branchId, String(config?.url || '').match(BRANCH_ID)?.[0]]
+    .find(value => typeof value === 'string' && BRANCH_ID.test(value));
+  const state = useOwnerSalonStore.getState();
+  if (id && state.selectedId === id) useOwnerSalonStore.setState({ selectedId: '' });
+  state.load();
+}
+api.interceptors?.response?.use?.(undefined, (error) => {
+  if (error?.response?.data?.error?.code === 'BRANCH_NOT_APPROVED') onBranchNotApproved(error.config);
+  return Promise.reject(error);
+});
 
 // One account never sees another's salons.
 useAuthStore.subscribe?.((state, previous) => {
