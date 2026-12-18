@@ -4,12 +4,14 @@ import useAuthStore from './useAuthStore';
 import statisticsService from '../services/statisticsService';
 import { accountOf, idOf } from '../utils/bookingUtils';
 import { messageOf } from '../utils/responseUtils';
+import { supports } from '../utils/featureFlags';
+import { isOperatingSalon } from '../utils/salonApplication';
 
 // The signed-in owner's salons and the one chosen, shared by every owner screen.
 // Salon ids come only from GET /api/owner/salons; none is guessed or borrowed.
 let pending = null;
 
-const empty = { salons: [], selectedId: '', loading: false, loaded: false, error: '' };
+const empty = { salons: [], selectedId: '', loading: false, loaded: false, error: '', errorKind: '' };
 
 export const activeSalonId = ({ salons, selectedId }) => {
   if (salons.length === 1) return idOf(salons[0]);
@@ -31,11 +33,18 @@ const useOwnerSalonStore = create((set, get) => ({
     const run = statisticsService.getOwnerSalons(token)
       .then((salons) => {
         if (!current()) return;
-        set({ salons: salons.filter((salon) => idOf(salon)), loading: false, loaded: true });
+        // With salon registration on, only explicitly approved rows may operate; anything
+        // else (pending, draft, rejected, deleted, no status) is never selectable.
+        if (!Array.isArray(salons)) throw new Error('Unexpected response. Please refresh.');
+        const usable = salons.filter((salon) => idOf(salon) && (!supports('salonOnboarding') || isOperatingSalon(salon)));
+        const keep = usable.some((salon) => idOf(salon) === get().selectedId);
+        set({ salons: usable, selectedId: keep ? get().selectedId : '', loading: false, loaded: true, error: '', errorKind: '' });
       })
       .catch((error) => {
         if (!current()) return;
+        const status = error?.response?.status;
         set({ salons: [], selectedId: '', loading: false, loaded: false,
+          errorKind: status === 401 || status === 403 ? 'denied' : 'transient',
           error: messageOf(error, 'Your salons could not be loaded.') });
       })
       .finally(() => {
