@@ -97,6 +97,16 @@ const userSchema = new mongoose.Schema(
       reviewedAt: { type: Date, default: null },
       rejectionReason: { type: String, default: null, maxlength: 500 },
     },
+    // Device addresses are private. Only the sender explicitly selects them.
+    pushTokens: {
+      type: [new mongoose.Schema({
+        token: { type: String, required: true },
+        platform: { type: String, enum: ["android", "ios"], required: true },
+        createdAt: { type: Date, default: Date.now },
+      }, { _id: false })],
+      default: undefined,
+      select: false,
+    },
     loyaltyPoints: {
       type: Number,
       default: 0,
@@ -114,6 +124,12 @@ const userSchema = new mongoose.Schema(
 
 userSchema.index({ phone: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
 userSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { deletedAt: null } });
+
+// A shared device may move between accounts but must never belong to two.
+userSchema.index({ "pushTokens.token": 1 }, {
+  unique: true,
+  partialFilterExpression: { "pushTokens.token": { $type: "string" } },
+});
 
 const User = mongoose.model("User", userSchema);
 

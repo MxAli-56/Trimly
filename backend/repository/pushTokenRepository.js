@@ -1,41 +1,29 @@
-
 import User from "../model/userModel.js";
 
-export const registerPushToken = async (
-  userId,
-  token,
-  platform
-) => {
-  // Update platform if this token is already registered.
-  const existing = await User.updateOne(
-    {
-      _id: userId,
-      "pushTokens.token": token,
-    },
-    {
-      $set: {
-        "pushTokens.$.platform": platform,
-      },
-    }
+export const registerPushToken = async (userId, token, platform) => {
+  const account = { _id: userId, deletedAt: null };
+  if (!userId || !(await User.exists(account))) return false;
+
+  // Move this installation only. Old-account logout cannot remove the new binding.
+  await User.updateMany(
+    { _id: { $ne: userId }, "pushTokens.token": token },
+    { $pull: { pushTokens: { token } } },
   );
 
-  if (existing.matchedCount > 0) {
-    return;
-  }
-
-  // Register a new token.
-  await User.updateOne(
-    { _id: userId },
-    {
-      $push: {
-        pushTokens: {
-          token,
-          platform,
-          createdAt: new Date(),
-        },
-      },
-    }
+  // Test membership in the update itself, so parallel restores cannot append twice.
+  const added = await User.updateOne(
+    { ...account, "pushTokens.token": { $ne: token } },
+    { $push: { pushTokens: { token, platform, createdAt: new Date() } } },
+    { runValidators: true },
   );
+  if (added.modifiedCount === 1) return true;
+
+  const refreshed = await User.updateOne(
+    { ...account, "pushTokens.token": token },
+    { $set: { "pushTokens.$.platform": platform } },
+    { runValidators: true },
+  );
+  return refreshed.matchedCount === 1;
 };
 
 export const removePushToken = async (userId, token) => {

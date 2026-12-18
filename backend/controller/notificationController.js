@@ -157,9 +157,10 @@ export const markAllNotificationsAsRead = async (req, res) => {
 export const registerMyPushToken = async (req, res) => {
   try {
     const userId = getUserId(req);
-    const { token, platform } = req.body;
+    if (!userId) return res.status(401).json({ success: false, message: "Authentication required" });
+    const { token, platform } = req.body ?? {};
 
-    if (!token || !Expo.isExpoPushToken(token)) {
+    if (typeof token !== "string" || !Expo.isExpoPushToken(token)) {
       return res.status(400).json({
         success: false,
         message: "Invalid Expo Push Token",
@@ -173,18 +174,20 @@ export const registerMyPushToken = async (req, res) => {
       });
     }
 
-    await pushTokenRepository.registerPushToken(
-      userId,
-      token,
-      platform
-    );
+    const registered = await pushTokenRepository.registerPushToken(userId, token, platform);
+    if (!registered) {
+      return res.status(409).json({ success: false, message: "Push registration not confirmed" });
+    }
 
     return res.status(200).json({
       success: true,
       message: "Push token registered successfully",
     });
   } catch (error) {
-    console.error("Register push token error:", error);
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: "Push registration conflict" });
+    }
+    console.error("Register push token error:", error.name);
 
     return res.status(500).json({
       success: false,
@@ -196,9 +199,10 @@ export const registerMyPushToken = async (req, res) => {
 export const removeMyPushToken = async (req, res) => {
   try {
     const userId = getUserId(req);
-    const { token } = req.body;
+    if (!userId) return res.status(401).json({ success: false, message: "Authentication required" });
+    const { token } = req.body ?? {};
 
-    if (!token) {
+    if (typeof token !== "string" || !token) {
       return res.status(400).json({
         success: false,
         message: "Push token is required",
@@ -215,7 +219,7 @@ export const removeMyPushToken = async (req, res) => {
       message: "Push token removed successfully",
     });
   } catch (error) {
-    console.error("Remove push token error:", error);
+    console.error("Remove push token error:", error.name);
 
     return res.status(500).json({
       success: false,

@@ -226,7 +226,12 @@ describe("moving the queue", () => {
     expect((await getMyQueueEntry(third)).position).toBe(1);
     expect(await noticesFor(first)).toEqual(["BOOKING_REJECTED"]);
     expect(await noticesFor(second)).toEqual(["QUEUE_PROMOTED"]);
-    expect(await noticesFor(barber.userId)).toEqual(["BOOKING_REQUEST"]);
+    // One original request and one promotion. A waiting customer creates no request.
+    const requests = await Notification.find({ userId: barber.userId }).lean();
+    expect(requests.map(n => n.type)).toEqual(["BOOKING_REQUEST", "BOOKING_REQUEST"]);
+    expect(requests.map(n => String(n.bookingId)).sort()).toEqual(
+      [String(bookingId), String((await bookingOf(second))._id)].sort(),
+    );
   });
 
   it("moves on when the barber does not answer in two minutes", async () => {

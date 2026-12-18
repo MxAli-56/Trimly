@@ -26,7 +26,7 @@ import {
   processBarberQueue,
   releaseExpiredHolds,
 } from "./queuePromotionService.js";
-import { emitNewBookingRequest } from "../notification/notificationService.js";
+import { emitNewBookingRequest, notifyBookingRequest } from "../notification/notificationService.js";
 import { addToQueue } from "./queueService.js";
 import { withLock } from "../../utils/keyedLock.js";
 
@@ -382,6 +382,7 @@ const createRequest = async (customerId, payload) => {
   }
 
   await emitNewBookingRequest(booking);
+  await notifyBookingRequest(booking);
 
   return {
     bookingId: booking._id,

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "@jest/globals";
 import { insertApprovedBranch } from "../helpers/approvedBranch.js";
 import mongoose from "mongoose";
 import "../onDutyClock.js";
+import Notification from "../../model/notificationModel.js";
 import Booking from "../../model/bookingModel.js";
 import Status from "../../model/statusModel.js";
 import BarberProfile from "../../model/barberProfileModel.js";
@@ -86,6 +87,9 @@ describe("requestBookingWithTimer - weekly schedule validation", () => {
     expect(result.startTime).toBe("10:00");
     expect(result.endTime).toBe("10:45"); // 30 min + 15 min buffer, unchanged
     expect(await Booking.countDocuments({})).toBe(1);
+    expect(await Notification.countDocuments({
+      userId: barber.userId, bookingId: result.bookingId, type: "BOOKING_REQUEST", status: "SENT",
+    })).toBe(1);
   });
 
   it("accepts the last slot even though the cleanup buffer runs past closing time", async () => {
