@@ -8,7 +8,8 @@ import Colors from '../../../constants/Colors';
 import useAuthStore from '../../../store/useAuthStore';
 import useOwnerSalonStore from '../../../store/useOwnerSalonStore';
 import useSalonApplicationStore from '../../../store/useSalonApplicationStore';
-import { STATUS, nextAction } from '../../../utils/salonApplication';
+import { labelOfMissing } from '../../../services/salonApplicationService';
+import { STATUS, UNFINISHED_LIMIT, listChoices, nextAction, progressLine } from '../../../utils/salonApplication';
 
 const BADGE = {
   DRAFT: ['create-outline', 'Draft', Colors.textSecondary],
@@ -25,7 +26,8 @@ export default function SalonApplicationsScreen() {
   const navigation = useNavigation();
   const route = useRoute();
   const logout = useAuthStore(state => state.logout);
-  const { items, loaded, loading, error } = useSalonApplicationStore();
+  const { items, loaded, loading, error, recovery } = useSalonApplicationStore();
+  const [recoverNote, setRecoverNote] = useState('');
   const operating = useOwnerSalonStore(state => state.salons);
   const [refreshing, setRefreshing] = useState(false);
   const alive = useRef(true);
@@ -45,7 +47,17 @@ export default function SalonApplicationsScreen() {
   }, [refresh]);
 
   const hasAccess = operating.length > 0;
-  const draft = items.find(item => item.status === STATUS.DRAFT);
+  const { draft, atLimit, label: addLabel } = listChoices(items, hasAccess);
+  // An explicit check of an earlier new salon whose reply was lost: same request, never a guess.
+  const checkEarlier = async () => {
+    setRecoverNote('');
+    try {
+      const found = await useSalonApplicationStore.getState().recover({});
+      if (found) { await refresh(); if (alive.current) setRecoverNote(`Found: ${found.name || 'your salon'} (${found.status.toLowerCase()}).`); }
+    } catch (e) {
+      if (alive.current && !e?.stale) setRecoverNote(e?.unconfirmed ? 'It still could not be confirmed. Try again in a moment.' : (e?.message || 'It could not be checked.'));
+    }
+  };
   const open = app => navigation.navigate('OwnerApplicationForm', { applicationId: app.id });
 
   const act = app => {
@@ -78,6 +90,22 @@ export default function SalonApplicationsScreen() {
             <Text style={styles.okText}>Application submitted. We will show its status here.</Text>
           </View>
         )}
+        {!!route.params?.recovered && (
+          <View style={styles.ok} accessibilityRole="alert">
+            <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
+            <Text style={styles.okText}>Your earlier salon was found and is listed below{route.params.recovered === STATUS.REJECTED ? '. Open it to make the requested changes.' : '.'}</Text>
+          </View>
+        )}
+        {!!recovery && (
+          <View style={styles.warn} accessibilityRole="alert">
+            <Text style={styles.text}>A new salon{recovery.name ? ` (${recovery.name})` : ''} may have been saved but we did not get the reply. Check it before starting another.</Text>
+            <Pressable accessibilityRole="button" disabled={refreshing || loading} style={styles.ghost} onPress={checkEarlier}><Text style={styles.ghostText}>Check now</Text></Pressable>
+          </View>
+        )}
+        {!!recoverNote && <Text style={styles.hint} accessibilityLiveRegion="polite">{recoverNote}</Text>}
+        {atLimit && (
+          <View style={styles.warn}><Text style={styles.text}>You have {UNFINISHED_LIMIT} unfinished applications, which is the most allowed. Continue a draft or correct a rejected one; a new one can be added after one is approved.</Text></View>
+        )}
         {!!error && !loaded && (
           <View style={styles.warn} accessibilityRole="alert">
             <Text style={styles.text}>{error}</Text>
@@ -107,7 +135,7 @@ export default function SalonApplicationsScreen() {
                 </View>
               </View>
               {!!app.area && <Text style={styles.hint}>{[app.area, app.city].filter(Boolean).join(', ')}</Text>}
-              {app.status === STATUS.DRAFT && <Text style={styles.text}>Saved progress{app.missingFields.length ? `. Still needed: ${app.missingFields.join(', ')}` : '.'}</Text>}
+              {app.status === STATUS.DRAFT && <Text style={styles.text}>{progressLine(app, labelOfMissing)}</Text>}
               {app.status === STATUS.PENDING && <Text style={styles.text}>
                 {app.submittedAt ? `Submitted ${when(app.submittedAt)}. ` : ''}An admin is reviewing it. You cannot edit while it is in review.</Text>}
               {app.status === STATUS.REJECTED && <Text style={styles.text}>{app.rejectionReason ? `Reason: ${app.rejectionReason}` : 'The admin asked for changes.'}</Text>}
@@ -125,7 +153,7 @@ export default function SalonApplicationsScreen() {
           <Pressable accessibilityRole="button" style={styles.ghost}
             onPress={() => (draft ? open(draft) : navigation.navigate('OwnerApplicationForm'))}>
             <Ionicons name="add" size={20} color={Colors.primary} />
-            <Text style={styles.ghostText}>{draft ? 'Continue your draft' : hasAccess || items.length ? 'Add another salon' : 'Register your salon'}</Text>
+            <Text style={styles.ghostText}>{addLabel}</Text>
           </Pressable>
         )}
         {!hasAccess && (
