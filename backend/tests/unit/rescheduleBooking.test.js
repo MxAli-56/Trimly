@@ -11,7 +11,6 @@ import BarberSchedule from "../../model/barberScheduleModel.js";
 import BarberBreak from "../../model/barberBreakModel.js";
 import BarberLeave from "../../model/barberLeaveModel.js";
 import Service from "../../model/serviceModel.js";
-import "../../model/branchModel.js";
 import { insertApprovedBranch } from "../helpers/approvedBranch.js";
 
 import {
