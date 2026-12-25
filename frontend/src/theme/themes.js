@@ -23,6 +23,21 @@ const shared = {
 // Native fonts retain the platform's fallback glyphs and font scaling.
 const type = (fontSize, lineHeight, fontWeight) => ({ fontSize, lineHeight, fontWeight });
 const foundation = {
+  // Shared material for the customer profile and floating navigation.
+  luxury: {
+    canvas: '#F5F0E8', paper: '#FFFDFA', gold: '#AD824A',
+    glass: {
+      backgroundColor: ink, borderWidth: 1, borderColor: '#64605D',
+      backgroundImage: 'linear-gradient(125deg, #070707 0%, #1C1B1A 34%, #302E2D 43%, #151413 57%, #090909 100%)',
+      boxShadow: '0px 6px 14px rgba(25, 17, 8, 0.27)',
+    },
+    portrait: 'linear-gradient(90deg, rgba(10,10,10,0.28), transparent 28%, transparent 61%, #1C1B1A 100%)',
+    fade: 'linear-gradient(180deg, #151413 0%, transparent 13%, transparent 68%, #151413 100%)',
+    highlight: { backgroundColor: '#393735', borderColor: '#555250', borderWidth: 1 },
+    raised: { boxShadow: '0px 5px 12px rgba(57, 36, 12, 0.14)' },
+    panel: { boxShadow: '0px 3px 10px rgba(57, 36, 12, 0.09)' },
+    pressed: { backgroundColor: '#ECE4D9' },
+  },
   typography: {
     title: type(30, 38, '800'),
     heading: type(23, 30, '700'),

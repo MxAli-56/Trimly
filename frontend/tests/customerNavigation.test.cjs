@@ -69,3 +69,40 @@ test('late preference read cannot override a newer reduced-motion event', async 
   assert.equal(h.options().animation, 'none');
   h.tabs.unmount();
 });
+
+test('the highlight tracks each destination, interrupts glides and snaps for reduced motion', () => {
+  const { react, mount } = hookRuntime();
+  const calls = [];
+  const Animated = {
+    View: 'Animated.View',
+    Value: class { constructor(n) { this.n = n; } setValue(n) { this.n = n; calls.push(['snap', n]); } },
+    multiply: (position, size) => position.n * size,
+    timing: (position, options) => ({
+      start() { calls.push(['move', options.toValue, options.useNativeDriver]); position.n = options.toValue; },
+      stop() { calls.push(['stop']); },
+    }),
+  };
+  const load = loader({ react, zustand, 'react-native': { ...native, Animated, I18nManager: { isRTL: false } } });
+  const props = { ...setup().options('Profile').tabBarBackground().props };
+  assert.equal(props.index, 3);
+  assert.equal(props.count, 4);
+  const view = mount(load('components/ui/TabGlass').default, props);
+  const measure = width => all(view.render(), 'View').find(v => v.props.onLayout)
+    .props.onLayout({ nativeEvent: { layout: { width } } });
+  const offset = () => all(view.render(), 'Animated.View')[0].props.style[1].transform[0].translateX;
+  measure(320);
+  assert.equal(offset(), 240);
+  measure(400);
+  assert.equal(offset(), 300);
+  props.animate = true;
+  props.index = 1;
+  view.render();
+  props.index = 2;
+  view.render();
+  props.animate = false;
+  props.index = 0;
+  view.render();
+  assert.deepEqual(calls, [['snap', 3], ['move', 1, true], ['stop'], ['move', 2, true], ['stop'], ['snap', 0]]);
+  assert.equal(offset(), 0);
+  view.unmount();
+});

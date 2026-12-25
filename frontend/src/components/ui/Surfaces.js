@@ -30,12 +30,12 @@ export function Card({ children, flush = false }) {
 }
 
 // Use as tabBarIcon. React Navigation owns the hit target, label and unread badge.
-export function TabIcon({ name, focused, size = 22 }) {
+export function TabIcon({ name, focused, size = 22, sliding = false }) {
   const s = useThemedStyles(styles);
   return (
-    <View style={[s.icon, focused && s.pill]} pointerEvents="none">
+    <View style={[s.icon, focused && !sliding && s.pill]} pointerEvents="none">
       <Ionicons name={focused ? name : name + '-outline'} size={size}
-        color={focused ? s.active.color : s.inactive.color} accessible={false} />
+        color={focused && sliding ? s.brand.color : focused ? s.active.color : s.inactive.color} accessible={false} />
     </View>
   );
 }
