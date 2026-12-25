@@ -29,14 +29,15 @@ import EditCustomerProfileScreen from '../screens/Customer/Profile/EditCustomerP
 import BarberEditAboutScreen from '../screens/Barber/BarberEditAboutScreen';
 import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import ServiceInProgressScreen from '../screens/Barber/ServiceInProgressScreen';
+import NoSalonScreen from '../screens/Barber/NoSalonScreen';
 import { SalonGateContext, withSalonGate } from '../components/Barber/SalonGate';
 import useBarberStore from '../store/useBarberStore';
 import { getLanguage, onLanguageChange, t } from '../utils/barberText';
 import { loadLanguage } from '../services/language';
 
 // Screens that need a salon show a "waiting for salon" message instead.
-const GatedDashboard = withSalonGate(BarberDashboardScreen);
-const GatedSchedule = withSalonGate(BarberScheduleScreen);
+const GatedDashboard = withSalonGate(BarberDashboardScreen, NoSalonScreen);
+const GatedSchedule = withSalonGate(BarberScheduleScreen, NoSalonScreen);
 
 const Tab = createBottomTabNavigator();
 const ProfileStack = createNativeStackNavigator();
@@ -53,7 +54,7 @@ const TABS = {
   Inbox: { label: 'Inbox', icon: 'chatbubble' },
 };
 
-const GatedAppointments = withSalonGate(BarberAppointmentsScreen);
+const GatedAppointments = withSalonGate(BarberAppointmentsScreen, NoSalonScreen);
 
 // Profile Stack
 const BarberProfileStackNavigator = () => (

@@ -8,7 +8,7 @@ import { accountId, closesForms, isFeedbackAlert, isLoyaltyNotice, isReviewReque
 import { askToLeave } from '../../../utils/unsavedEdits';
 import navigationRef from '../../../navigation/navigationRef';
 import { serverNow } from '../../../utils/serverClock';
-import { request } from '../../../services/apiRequest';
+import { readAppointment, readAppointmentCode } from '../../../services/bookingReads';
 import useAuthStore from '../../../store/useAuthStore';
 import Colors from '../../../constants/Colors';
 
@@ -224,9 +224,7 @@ const NotificationsScreen = ({ navigation, route }) => {
     };
     const open = async () => {
       if (!current()) return;
-      const path = 'bookings/' + target.bookingId;
-      const get = resource => request(useAuthStore.getState().token, 'GET', resource);
-      const row = await get(path);
+      const row = await readAppointment(useAuthStore.getState().token, target.bookingId);
       if (!current()) return;
       if ((row._id || row.bookingId) !== target.bookingId) throw new Error('Unexpected appointment');
       const status = row.statusId?.name || row.status?.name || row.status;
@@ -236,7 +234,7 @@ const NotificationsScreen = ({ navigation, route }) => {
         code = row.appointmentCode;
         if (!code) {
           try {
-            const reply = await get(path + '/appointment-code');
+            const reply = await readAppointmentCode(useAuthStore.getState().token, target.bookingId);
             if (reply.bookingId === target.bookingId && reply.status === 'CONFIRMED') {
               code = reply.appointmentCode;
             }

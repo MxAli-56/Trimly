@@ -12,7 +12,7 @@ import Colors from '../../../constants/Colors';
 import PinPickerModal from '../../../components/shared/PinPickerModal';
 import useAuthStore from '../../../store/useAuthStore';
 import { accountOf } from '../../../utils/bookingUtils';
-import { requestId } from '../../../services/apiRequest';
+import { requestId } from '../../../utils/requestId';
 import useSalonApplicationStore from '../../../store/useSalonApplicationStore';
 import salonService, { applicationMessage, classify, fieldErrorsOf, labelOfMissing, missingOf } from '../../../services/salonApplicationService';
 import {

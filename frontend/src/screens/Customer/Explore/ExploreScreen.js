@@ -7,7 +7,8 @@ import * as MapLibreGL from '@maplibre/maplibre-react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { ScreenHeader } from '../../../components/ui/Surfaces';
 import { SearchField } from '../../../components/ui/Controls';
-import exploreMapStyle from '../../../utils/exploreMapStyle';
+import useMapStyle from '../../../hooks/useMapStyle';
+import useExploreLayout from '../../../hooks/useExploreLayout';
 
 import { useTheme, useThemedStyles } from '../../../theme/useTheme';
 import useRecommendations from '../../../hooks/useRecommendations';
@@ -21,11 +22,8 @@ import SalonPreview from '../../../components/Customer/SalonPreview';
 import SalonRow from '../../../components/Customer/SalonRow';
 import { boundsOf, clampZoom, distanceLabel, groupSalons, isOnePlace, salonCoordinates } from '../../../utils/salonMap';
 
-const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-const MAP_WAIT = 15000;
 const KARACHI = [67.0011, 24.8607];
 const START_ZOOM = 12;
-const MARKER_HEIGHT = 60;
 
 const FILTERS = [
   { mode: 'nearby', label: 'Nearby', icon: 'navigate-outline' },
@@ -34,14 +32,6 @@ const FILTERS = [
 ];
 
 const salonCount = count => `${count} ${count === 1 ? 'salon' : 'salons'}`;
-
-async function fetchMapStyle(signal) {
-  const response = await fetch(MAP_STYLE_URL, { signal });
-  if (!response.ok) throw new Error('Map style unavailable');
-  const style = await response.json();
-  if (!Array.isArray(style?.layers) || style.layers.some(layer => !layer?.type)) throw new Error('Invalid map style');
-  return style;
-}
 
 function RoundButton({ icon, label, onPress, color, busy = false, style }) {
   const styles = useThemedStyles(makeStyles);
@@ -93,59 +83,14 @@ const ExploreScreen = ({ navigation }) => {
   }, [focused, cancelLocation]);
   const inputRef = useRef(null);
   const typing = useRef(false);
-  const [mapStyle, setMapStyle] = useState(null);
-  const tiles = useMemo(() => exploreMapStyle(mapStyle, map), [mapStyle, map]);
-  const [mapFailed, setMapFailed] = useState(false);
-  const [mapReady, setMapReady] = useState(false);
-  const [mapTry, setMapTry] = useState(0);
+  const { tiles, failed: mapFailed, ready: mapReady, retry: reloadMap,
+    attempt: mapTry, onReady, onFailure } = useMapStyle(true, map);
   const [view, setView] = useState({ zoom: START_ZOOM, bounds: null });
   const zoomTarget = useRef(null);
   const [locating, setLocating] = useState(false);
 
-  const [size, setSize] = useState({ screen: 0, top: 130, heading: 76, preview: 190 });
-  const measure = (name, ignore) => event => {
-    const height = Math.round(event.nativeEvent.layout.height);
-    // The keyboard shrinks the screen for a moment; the sheet must not jump with it.
-    if (!height || ignore?.()) return;
-    setSize(previous => (Math.abs(previous[name] - height) < 2 ? previous : { ...previous, [name]: height }));
-  };
-
-  const screenHeight = size.screen || 600;
-  const sheetMax = Math.max(200, screenHeight - size.top - 8);
-  // Leave a strip of map visible above the preview on short phones.
-  const photoHeight = sheetMax < 390 ? 0 : Math.min(144, sheetMax - 310);
-  const stops = useMemo(() => {
-    const fit = height => Math.min(sheetMax, height);
-    if (selected) return { collapsed: fit(size.heading), half: fit(size.heading + size.preview) };
-    return { collapsed: fit(size.heading), half: fit(Math.round(screenHeight * 0.5)), full: sheetMax };
-  }, [selected, size.heading, size.preview, screenHeight, sheetMax]);
-  const currentStop = stops[stop] ? stop : 'half';
-
-  // Space the search bar and the sheet take from the map, so nothing is centred behind them.
-  const padding = useCallback((sheet) => {
-    const bottom = sheet + 16;
-    const top = Math.max(0, Math.min(size.top + MARKER_HEIGHT, screenHeight - bottom - 40));
-    return { top, bottom, left: 60, right: 60 };
-  }, [size.top, screenHeight]);
-
-  // ---------- map ----------
-  useEffect(() => {
-    let active = true;
-    const request = new AbortController();
-    const timer = setTimeout(() => request.abort(), MAP_WAIT);
-    setMapFailed(false);
-    fetchMapStyle(request.signal)
-      .then(style => { if (active) setMapStyle(style); })
-      .catch(() => { if (active) setMapFailed(true); })
-      .finally(() => clearTimeout(timer));
-    return () => { active = false; clearTimeout(timer); request.abort(); };
-  }, [mapTry]);
-
-  const reloadMap = () => {
-    setMapStyle(null);
-    setMapReady(false);
-    setMapTry(value => value + 1);
-  };
+  const { measure, size, screenHeight, sheetMax, photoHeight, stops, currentStop, padding } =
+    useExploreLayout(selected, stop);
 
   // A map that failed leaves the list as the way to find a salon.
   useEffect(() => { if (mapFailed) setStop(now => (now === 'collapsed' ? 'half' : now)); }, [mapFailed]);
@@ -411,12 +356,12 @@ const ExploreScreen = ({ navigation }) => {
   return (
     <View style={styles.screen} testID="explore" onLayout={measure('screen', () => typing.current)}>
       {focused && <StatusBar barStyle="light-content" backgroundColor={colors.chrome} />}
-      {!!mapStyle && !mapFailed && (
+      {!!tiles && !mapFailed && (
         <MapLibreGL.Map key={mapTry} style={styles.map} mapStyle={tiles} logo={false} attribution
           attributionPosition={{ top: size.top + 8, left: 8 }} compass={false} touchRotate={false} touchPitch={false}
           onPress={() => { Keyboard.dismiss(); dismiss(); }} onRegionDidChange={onRegion}
-          onDidFinishLoadingStyle={() => setMapReady(true)} onDidFinishLoadingMap={() => setMapReady(true)}
-          onDidFailLoadingMap={() => { if (!mapReady) setMapFailed(true); }}>
+          onDidFinishLoadingStyle={onReady} onDidFinishLoadingMap={onReady}
+          onDidFailLoadingMap={onFailure}>
           <MapLibreGL.Camera ref={cameraRef} initialViewState={{ center: KARACHI, zoom: START_ZOOM }} />
           {!!userLocation && (
             <MapLibreGL.GeoJSONSource id="userLocation" data={{ type: 'Feature', properties: {},
