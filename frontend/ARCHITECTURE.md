@@ -44,4 +44,4 @@ The architecture test checks direct imports and fetch calls in source JavaScript
 
 ## Remaining migration
 
-Before redesigning another screen, extract its workflow separately from visual changes. Start with booking selection, booking review and My Bookings. Then address owner services and salon onboarding. Keep existing tests and public exports working. Legacy navigation helpers and older UI components remain in place until their callers are migrated.
+Before redesigning another screen, extract its workflow separately from visual changes. Booking selection, booking review and My Bookings now use `useBookingSelection`, `useBookingReview` and `useMyBookings`. Keep booking card action rules in `utils/bookingCard.js` and submission recovery in `services/bookingRecovery.js`. Next, address owner services and salon onboarding. Keep existing tests and public exports working. Legacy navigation helpers and older UI components remain in place until their callers are migrated.
