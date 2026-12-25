@@ -1,12 +1,13 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, PanResponder, StyleSheet, View } from 'react-native';
-import Colors from '../../constants/Colors';
+import { Animated, PanResponder, View } from 'react-native';
+import { useThemedStyles } from '../../theme/useTheme';
 
 /**
  * The sheet over the map. `stops` gives the visible height at each resting place, in points,
  * and `stop` names the current one. The heading is also the drag handle.
  */
 export default function MapSheet({ max, stops, stop, onStop, onHeading, heading, children }) {
+  const styles = useThemedStyles(makeStyles);
   const y = useRef(new Animated.Value(max)).current;
   const start = useRef(0);
   const rest = max - stops[stop];
@@ -54,10 +55,10 @@ export default function MapSheet({ max, stops, stop, onStop, onHeading, heading,
   );
 }
 
-const styles = StyleSheet.create({
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: Colors.surface,
-    borderTopLeftRadius: 24, borderTopRightRadius: 24, elevation: 14, shadowColor: Colors.black, shadowOpacity: 0.12,
+const makeStyles = ({ colors }) => ({
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24, elevation: 14, shadowColor: colors.chrome, shadowOpacity: 0.12,
     shadowRadius: 12, shadowOffset: { width: 0, height: -3 } },
   handle: { alignSelf: 'center', width: 40, height: 4, marginTop: 9, marginBottom: 5, borderRadius: 2,
-    backgroundColor: Colors.border },
+    backgroundColor: colors.onCardMuted },
 });

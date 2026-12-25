@@ -14,7 +14,7 @@ export function ScreenHeader({ title, actions, children, insetTop = true }) {
         <Text style={s.brand}>trimly</Text>
         {actions}
       </View>
-      <Text accessibilityRole="header" style={s.title}>{title}</Text>
+      {!!title && <Text accessibilityRole="header" style={s.title}>{title}</Text>}
       {children}
     </View>
   );

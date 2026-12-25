@@ -12,6 +12,7 @@ const shared = {
   action: ink, onAction: ivory,
   selected: ivory, onSelected: ink,
   onPhoto: '#FFFFFF', photoShade: 'rgba(0,0,0,0.75)',
+  favourite: '#A23B33', location: '#2583E9',
   goldOnCard: '#81591F',
   success: '#E7EEC9', onSuccess: '#263118',
   warning: '#FFE7BA', onWarning: '#603C06',
@@ -49,6 +50,8 @@ const foundation = {
 
 export const themes = {
   graphite: {
+    map: { ground: '#19191B', blocks: '#242426', building: '#303032', road: '#515154',
+      casing: '#222224', water: '#182A34', park: '#23322D' },
     ...foundation,
     colors: {
       ...shared,
@@ -58,6 +61,7 @@ export const themes = {
     },
   },
   light: {
+    map: null, // Use the tile provider's original daytime palette.
     ...foundation,
     colors: {
       ...shared,

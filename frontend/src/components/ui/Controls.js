@@ -56,18 +56,22 @@ export function SegmentedTabs({ options, value, onChange }) {
   );
 }
 
-export function SearchField({ value, onChangeText, placeholder, accessibilityLabel, ...input }) {
+export function SearchField({ value, onChangeText, placeholder, accessibilityLabel, inputRef, onSearch, onClear, showClear = !!value, ...input }) {
   const s = useThemedStyles(styles);
   return (
     <View style={s.search}>
-      <Ionicons name="search-outline" size={21} color={s.input.color} accessible={false} />
-      <TextInput returnKeyType="search" autoCorrect={false} {...input}
+      {onSearch ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Search" style={s.clear} onPress={onSearch}>
+          <Ionicons name="search-outline" size={21} color={s.input.color} />
+        </Pressable>
+      ) : <Ionicons name="search-outline" style={s.leading} size={21} color={s.input.color} accessible={false} />}
+      <TextInput ref={inputRef} returnKeyType="search" autoCorrect={false} {...input}
         style={s.input} value={value} onChangeText={onChangeText}
         placeholder={placeholder} placeholderTextColor={s.hint.color}
         accessibilityLabel={accessibilityLabel || placeholder || 'Search'} />
-      {!!value && input.editable !== false && (
+      {showClear && input.editable !== false && (
         <Pressable accessibilityRole="button" accessibilityLabel="Clear search"
-          style={s.clear} onPress={() => onChangeText('')}>
+          style={s.clear} onPress={onClear || (() => onChangeText(''))}>
           <Ionicons name="close-circle" size={20} color={s.input.color} />
         </Pressable>
       )}
@@ -91,8 +95,9 @@ function styles({ colors: c, typography: t, spacing: p, radius, minTouchSize }) 
     tab: { flex: 1 },
     tabText: { ...label, color: c.onChromeMuted },
     hint: { color: c.onSurfaceMuted },
-    search: { flexDirection: 'row', alignItems: 'center', paddingStart: p.lg, gap: p.sm,
+    search: { flexDirection: 'row', alignItems: 'center', gap: p.xs,
       borderRadius: radius.pill, borderWidth: 1, borderColor: c.outline, backgroundColor: c.surface },
+    leading: { marginStart: p.lg, marginEnd: p.xs },
     input: { ...t.body, color: c.onSurface, flex: 1, minHeight: minTouchSize, paddingEnd: p.sm },
     clear: { ...center, minWidth: minTouchSize },
   };

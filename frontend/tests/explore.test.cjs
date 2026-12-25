@@ -91,12 +91,18 @@ function hookRuntime() {
   return { react, mount };
 }
 
-// Building blocks without hooks are expanded so their text and buttons are visible.
-const PURE = ['SalonRow', 'SalonPreview', 'PhotoHero', 'BarberCard', 'ServiceRow', 'FavoriteCard', 'Notice', 'RoundButton'];
+// Render presentational children with their own hook slots. Stateful flows stay mounted in the host.
+const screenRuntime = hookRuntime();
+const PURE = ['ScreenHeader', 'SearchField', 'ActionButton', 'SalonRow', 'SalonPreview', 'PhotoHero', 'BarberCard', 'ServiceRow', 'FavoriteCard', 'Notice', 'RoundButton'];
 function expand(node) {
   if (Array.isArray(node)) return node.map(expand);
   if (!node || typeof node !== 'object') return node;
-  if (typeof node.type === 'function' && PURE.includes(node.type.name)) return expand(node.type(node.props));
+  if (typeof node.type === 'function' && PURE.includes(node.type.name)) {
+    const child = screenRuntime.mount(node.type, node.props);
+    const tree = child.render();
+    child.unmount();
+    return expand(tree);
+  }
   const props = { ...node.props, children: expand(node.props?.children) };
   if (props.heading) props.children = [expand(props.heading), props.children];
   if (node.type === 'FlatList') {
@@ -122,7 +128,7 @@ const { rankBarbers } = loader({ 'services/api': { __esModule: true, default: {}
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 
 function harness(over = {}) {
-  const { mount, react } = hookRuntime();
+  const { mount, react } = screenRuntime;
   const session = { token: 'tok', user: { _id: 'me' } };
   const auth = Object.assign(select => (select ? select(session) : session), { getState: () => session });
   const calls = [], alerts = [], routes = [], camera = [], backs = [];
@@ -145,7 +151,10 @@ function harness(over = {}) {
     isFocused: () => true, setParams() {}, addListener: () => () => {}, getParent: () => nav };
   const load = loader({
     react,
+    zustand: require('./support/ui.cjs').zustand,
+    'hooks/useMotionEnabled': () => false,
     'react-native': {
+      StatusBar: 'StatusBar',
       View: 'View', Text: 'Text', ScrollView: 'ScrollView', FlatList: 'FlatList', Pressable: 'Pressable', TextInput: 'TextInput',
       ActivityIndicator: 'ActivityIndicator', Image: 'Image', Modal: 'Modal', RefreshControl: 'RefreshControl',
       StyleSheet: { create: v => v, absoluteFill: {}, absoluteFillObject: {}, hairlineWidth: 1 },
@@ -670,3 +679,61 @@ test('favourites of the previous account are never shown', async () => {
 });
 
 module.exports = { harness, settle, all, words, labelled, pressText, nodes, expand, deferred, id, salon, loader, hookRuntime, A, B };
+
+test('Explore header opens favourites and notifications without submitting a search', using({}, async h => {
+  const tree = await h.tree();
+  labelled(tree, /^Your favourites$/).props.onPress();
+  labelled(tree, /^Notifications$/).props.onPress();
+  assert.deepEqual(h.routes.slice(-2), [['Favorites'], ['Notifications']]);
+  assert.equal(h.calls.filter(call => call[0] === 'search').length, 0);
+}));
+
+test('the map palette changes without mutating sources, filters, geometry or the original daytime style', () => {
+  const load = loader();
+  const style = load('utils/exploreMapStyle').default;
+  const { graphite, light } = load('theme/themes').themes;
+  const raw = { sources: { streets: {} }, layers: [
+    { id: 'road', type: 'line', filter: ['==', 'class', 'primary'], paint: { 'line-width': 3, 'line-color': 'red' } },
+    { id: 'lake', type: 'fill', 'source-layer': 'water' },
+    { id: 'labels', type: 'symbol' },
+  ] };
+  const dark = style(raw, graphite.map);
+  assert.equal(dark.layers.length, 2);
+  assert.equal(dark.sources, raw.sources);
+  assert.deepEqual(dark.layers[0].filter, raw.layers[0].filter);
+  assert.equal(dark.layers[0].paint['line-width'], 3);
+  assert.equal(dark.layers[0].paint['line-color'], graphite.map.road);
+  assert.equal(dark.layers[1].paint['fill-color'], graphite.map.water);
+  assert.equal(style(raw, light.map).layers[0].paint['line-color'], 'red');
+  assert.equal(raw.layers.length, 3);
+});
+
+test('selection uses only public photos, limits the preview to three and links to the right salon', using({
+  salons: { getSalonDetails: async key => ({ _id: key, coverPhoto: pic('cover'),
+    gallery: [pic('secret', 'private'), pic('one'), pic('two'), pic('three')] }) },
+}, async h => {
+  markerFor(await h.tree(), 'Salon 2').props.onPress(press());
+  const tree = await h.tree();
+  const gallery = all(tree, 'PreviewPhotos')[0];
+  assert.deepEqual(gallery.props.photos, ['cover', 'one', 'two', 'three'].map(name => pic(name)));
+  const view = h.mount(gallery.type, gallery.props);
+  const tiles = view.render();
+  assert.equal(all(tiles, 'Image').length, 3);
+  assert.match(words(tiles), /\+1/);
+  tiles.props.onPress();
+  assert.deepEqual(h.routes.at(-1), ['SalonDetails', { branchId: B._id }]);
+  for (let i = 0; i < 10; i++) all(view.render(), 'Image')[0]?.props.onError();
+  assert.equal(all(view.render(), 'SalonThumb').length, 1);
+  view.unmount();
+}));
+
+test('a short screen keeps a compact thumbnail and the salon action', using({}, async h => {
+  const first = await h.tree();
+  all(first, 'View').find(v => v.props.testID === 'explore').props.onLayout({
+    nativeEvent: { layout: { height: 420, width: 320 } },
+  });
+  markerFor(await h.tree(), 'Salon 2').props.onPress(press());
+  const tree = await h.tree();
+  assert.equal(all(tree, 'PreviewPhotos').length, 0);
+  assert.ok(pressText(tree, 'View salon details'));
+}));
