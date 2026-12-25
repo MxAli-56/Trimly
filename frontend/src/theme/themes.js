@@ -1,0 +1,69 @@
+// Semantic pairs keep text readable on both the dark shell and ivory tickets.
+const ink = '#100F0E';
+const ivory = '#FFF5E6';
+const graphite = '#343230';
+const charcoal = '#22201F';
+const stone = '#C9C4BE';
+const slate = '#57514B';
+
+const shared = {
+  chrome: ink, onChrome: ivory, onChromeMuted: stone,
+  card: ivory, onCard: ink, onCardMuted: slate, cardDivider: '#C5BDB2',
+  action: ink, onAction: ivory,
+  selected: ivory, onSelected: ink,
+  onPhoto: '#FFFFFF', photoShade: 'rgba(0,0,0,0.75)',
+  goldOnCard: '#81591F',
+  success: '#E7EEC9', onSuccess: '#263118',
+  warning: '#FFE7BA', onWarning: '#603C06',
+  error: '#FDE0D8', onError: '#762319',
+  info: '#DFEBFA', onInfo: '#193858',
+};
+
+// Native fonts retain the platform's fallback glyphs and font scaling.
+const type = (fontSize, lineHeight, fontWeight) => ({ fontSize, lineHeight, fontWeight });
+const foundation = {
+  typography: {
+    title: type(30, 38, '800'),
+    heading: type(23, 30, '700'),
+    subheading: type(18, 24, '700'),
+    body: type(16, 23, '400'),
+    label: type(16, 22, '600'),
+    caption: type(13, 18, '500'),
+  },
+  spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
+  radius: { sm: 8, md: 14, card: 22, pill: 999 },
+  minTouchSize: 48,
+  motion: { press: 100, transition: 220 },
+  shadows: {
+    photoText: {
+      textShadowColor: 'rgba(0,0,0,0.65)',
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 4,
+    },
+    card: {
+      shadowColor: '#000000', shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.16, shadowRadius: 8, elevation: 3,
+    },
+  },
+};
+
+export const themes = {
+  graphite: {
+    ...foundation,
+    colors: {
+      ...shared,
+      background: graphite, text: ivory, textMuted: stone,
+      surface: charcoal, onSurface: ivory, onSurfaceMuted: stone,
+      outline: '#938D87', danger: '#FFAC94',
+    },
+  },
+  light: {
+    ...foundation,
+    colors: {
+      ...shared,
+      background: '#F0EAE2', text: ink, textMuted: slate,
+      surface: '#FFFFFF', onSurface: ink, onSurfaceMuted: slate,
+      outline: '#817870', danger: '#942D20',
+    },
+  },
+};
