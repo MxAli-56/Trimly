@@ -8,6 +8,7 @@ import { Button, Field, Panel, State, ui, useAction, useResource } from '../../.
 import useSalonForm from '../../../hooks/useSalonForm';
 import SalonPicker from '../SalonPicker';
 import ownerService from '../../../services/ownerService';
+import { scopeNow, sameScope } from '../../../store/ownerScope';
 import useAuthStore from '../../../store/useAuthStore';
 import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
 import { accountOf, idOf } from '../../../utils/bookingUtils';
@@ -23,13 +24,6 @@ const LIMITS = 'The discount applies to the chosen services on this day only, in
 // Off until the rollout is switched on. Suggestions and Ignore stay available.
 const canApply = () => supports('discountApplication');
 const PAUSED = 'Applying discounts is switched off for now. You can still review quiet days and ignore suggestions.';
-
-// The salon and account a decision was started for must still be current when it returns.
-const scopeNow = () => ({
-  branchId: activeSalonId(useOwnerSalonStore.getState()),
-  account: accountOf(useAuthStore.getState()),
-});
-const sameScope = (a, b) => !!a.branchId && a.branchId === b.branchId && a.account === b.account;
 
 async function allServices(token, branchId) {
   const rows = [];

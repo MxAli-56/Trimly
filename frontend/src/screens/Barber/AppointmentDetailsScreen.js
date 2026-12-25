@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+import { pkr as formatMoney } from '../../utils/formatMoney';
 import Colors from '../../constants/Colors';
 import AppointmentOptions from '../../components/Barber/AppointmentOptions';
 import useBarberStore from '../../store/useBarberStore';
@@ -23,8 +24,6 @@ import { serverNow } from '../../utils/serverClock';
 
 /* Helpers */
 
-const formatMoney = (amount) =>
-  `PKR ${Number(amount || 0).toLocaleString('en-PK')}`;
 
 const formatDate = (date) => {
   if (!date) return 'Not available';

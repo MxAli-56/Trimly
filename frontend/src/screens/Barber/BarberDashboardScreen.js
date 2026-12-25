@@ -11,6 +11,7 @@ import { serverNow } from '../../utils/serverClock';
 import BreakModal from '../../components/Barber/BreakModal';
 import RiskBadge from '../../components/Barber/RiskBadge';
 import { riskView } from '../../utils/noShowRisk';
+import { rupees as formatMoney } from '../../utils/formatMoney';
 import Colors from '../../constants/Colors';
 import useAuthStore from '../../store/useAuthStore';
 import useBarberStore from '../../store/useBarberStore';
@@ -38,7 +39,6 @@ const getGreeting = () => {
   return t('Good evening');
 };
 
-const formatMoney = (n) => `Rs ${Number(n || 0).toLocaleString('en-PK')}`;
 
 const SectionHeader = ({ title, action }) => (
   <View style={styles.sectionHeader}>

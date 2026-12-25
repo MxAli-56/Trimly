@@ -19,11 +19,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { getBarberSocket } from '../../../services/barberSocket';
 import useChatStore from '../../../store/useChatStore';
 import useAuthStore from '../../../store/useAuthStore';
+import { pkr as formatPKR } from '../../../utils/formatMoney';
 import Colors from '../../../constants/Colors';
 import { ACCESS_MESSAGES, MESSAGE_MAX, hasOlder, visibleCode } from '../../../utils/chatRules';
 
-const formatPKR = (amount) =>
-    `PKR ${Number(amount || 0).toLocaleString('en-PK')}`;
 
 const formatDate = (date) =>
     date

@@ -1,10 +1,10 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { localRupees as money } from '../../utils/formatMoney';
 import Colors from '../../constants/Colors';
 import { BLOCK } from '../../utils/redemption';
 
-const money = value => 'Rs. ' + Number(value || 0).toLocaleString();
 const clock = ms => new Date(ms + 5 * 3600000).toISOString().slice(11, 16);
 
 // P4-31: optional points on the booking review. Amounts shown come from the server quote.

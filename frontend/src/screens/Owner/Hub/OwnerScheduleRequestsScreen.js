@@ -9,6 +9,7 @@ import useSalonForm from '../../../hooks/useSalonForm';
 import SalonPicker from '../SalonPicker';
 import ownerService from '../../../services/ownerService';
 import { staffDate } from '../../../services/ownerStaffService';
+import { scopeNow, sameScope } from '../../../store/ownerScope';
 import useAuthStore from '../../../store/useAuthStore';
 import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
 import { accountOf, idOf } from '../../../utils/bookingUtils';
@@ -22,13 +23,6 @@ const DAY = {
 const dayText = (day) => (day.isWorkingDay
   ? `${day.startTime} – ${day.endTime}${day.breakStart && day.breakEnd ? ` · break ${day.breakStart} – ${day.breakEnd}` : ''}`
   : 'Day off');
-
-// Salon and account a decision was started for must still be current when it returns.
-const scopeNow = () => ({
-  branchId: activeSalonId(useOwnerSalonStore.getState()),
-  account: accountOf(useAuthStore.getState()),
-});
-const sameScope = (a, b) => !!a.branchId && a.branchId === b.branchId && a.account === b.account;
 
 export default function OwnerScheduleRequestsScreen({ navigation }) {
   const token = useAuthStore(state => state.token);

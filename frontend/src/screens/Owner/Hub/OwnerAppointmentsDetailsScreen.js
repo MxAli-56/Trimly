@@ -1,5 +1,5 @@
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -14,77 +14,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+import AppointmentStatus from '../../../components/Owner/AppointmentStatus';
+import {
+  getCustomerName, getBarberName, getServiceName, formatDate, formatTime,
+} from '../../../utils/ownerAppointments';
 import Colors from '../../../constants/Colors';
-
-const getCustomerName = (item) =>
-  item?.customer?.name || item?.customerName || 'Customer';
-
-const getBarberName = (item) =>
-  item?.barber?.name || item?.barberName || 'Barber not assigned';
-
-const getServiceName = (item) => {
-  if (item?.serviceName) return item.serviceName;
-
-  if (Array.isArray(item?.services)) {
-    return item.services
-      .map((service) => service.name || service.title)
-      .filter(Boolean)
-      .join(', ');
-  }
-
-  return 'Service details unavailable';
-};
-
-const formatDate = (value) => {
-  if (!value) return 'Date unavailable';
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-
-  return date.toLocaleDateString([], {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-};
-
-const formatTime = (value) => {
-  if (!value) return 'Time unavailable';
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-
-  return date.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
-
-const getStatusStyle = (status) => {
-  const value = String(status || '').toUpperCase();
-
-  if (['CONFIRMED', 'ACCEPTED'].includes(value)) {
-    return { backgroundColor: '#E5F3EA', color: Colors.success };
-  }
-
-  if (value === 'PENDING') {
-    return { backgroundColor: '#FFF2D9', color: '#B47B21' };
-  }
-
-  if (value === 'COMPLETED') {
-    return { backgroundColor: '#E8E0D5', color: Colors.textSecondary };
-  }
-
-  if (['CANCELLED', 'REJECTED'].includes(value)) {
-    return { backgroundColor: '#FCE8E6', color: Colors.error };
-  }
-
-  return {
-    backgroundColor: Colors.surfaceSecondary,
-    color: Colors.textSecondary,
-  };
-};
 
 const DetailRow = ({ icon, label, value }) => (
   <View style={styles.detailRow}>
@@ -132,11 +66,6 @@ const OwnerAppointmentsDetailsScreen = ({ navigation, route }) => {
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('');
   const [reason, setReason] = useState('');
-
-  const statusStyle = useMemo(
-    () => getStatusStyle(appointment?.status),
-    [appointment?.status]
-  );
 
   if (!appointment) {
     return (
@@ -215,16 +144,7 @@ const OwnerAppointmentsDetailsScreen = ({ navigation, route }) => {
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
             <Text style={styles.eyebrow}>BOOKING REFERENCE</Text>
-            <View
-              style={[
-                styles.statusPill,
-                { backgroundColor: statusStyle.backgroundColor },
-              ]}
-            >
-              <Text style={[styles.statusText, { color: statusStyle.color }]}>
-                {appointment.status || 'Unknown'}
-              </Text>
-            </View>
+            <AppointmentStatus status={appointment.status} />
           </View>
 
           <Text style={styles.bookingReference}>
@@ -497,16 +417,6 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '700',
     letterSpacing: 1.3,
-  },
-  statusPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  statusText: {
-    fontSize: 9,
-    fontWeight: '700',
-    textTransform: 'capitalize',
   },
   bookingReference: {
     color: Colors.accent,
