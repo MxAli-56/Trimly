@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Feedback, readState } from '../../../components/ui/Feedback';
 import Colors from '../../../constants/Colors';
 import { BarberAvatar, barberName, barberPhoto, barberSkills } from '../../../components/Customer/BarberCard';
 import SalonThumb from '../../../components/Customer/SalonThumb';
@@ -148,18 +149,15 @@ const FavoritesScreen = ({ navigation }) => {
     );
   };
 
-  const message = (title, text, action, onPress) => (
-    <View style={styles.message}>
-      <Text style={styles.messageTitle}>{title}</Text>
-      <Text style={styles.messageText}>{text}</Text>
-      <Pressable style={styles.button} onPress={onPress} accessibilityRole="button">
-        <Text style={styles.buttonText}>{action}</Text>
-      </Pressable>
-    </View>
-  );
-  let empty = message(`No saved ${TABS[tab].title.toLowerCase()} yet`, TABS[tab].empty, 'Find a salon', () => navigation.navigate('ExploreHome'));
-  if (loading) empty = <ActivityIndicator style={styles.message} size="large" color={Colors.secondary} />;
-  else if (error) empty = message('Favourites could not be loaded', error, 'Try again', () => load(tab));
+  const state = readState({ loading, error, empty: !rows.length, keepData: !!rows.length });
+  const failed = state === 'error';
+  const empty = <Feedback state={state} size="large" color={Colors.secondary}
+    styles={{ container: styles.message, title: styles.messageTitle, message: styles.messageText,
+      button: styles.button, label: styles.buttonText }}
+    title={loading ? undefined : failed ? 'Favourites could not be loaded' : `No saved ${TABS[tab].title.toLowerCase()} yet`}
+    message={loading ? undefined : failed ? error : TABS[tab].empty}
+    action={failed ? 'Try again' : 'Find a salon'}
+    onAction={failed ? () => load(tab) : () => navigation.navigate('ExploreHome')} />;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -182,7 +180,7 @@ const FavoritesScreen = ({ navigation }) => {
       </View>
       <FlatList data={rows} onViewableItemsChanged={onVisiblePhotos} keyExtractor={row => String(row.favoriteId || row[tab]._id)} renderItem={renderItem}
         contentContainerStyle={styles.list} ListEmptyComponent={empty}
-        ListHeaderComponent={error && rows.length ? <Text style={styles.stale}>Not refreshed: {error}</Text> : null}
+        ListHeaderComponent={state === 'stale' ? <Text style={styles.stale}>Not refreshed: {error}</Text> : null}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={Colors.secondary} colors={[Colors.secondary]} />} />
     </View>
   );

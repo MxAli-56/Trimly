@@ -42,6 +42,14 @@ git diff --check
 
 The architecture test checks direct imports and fetch calls in source JavaScript. It cannot prove runtime behavior. On Android check opening and retrying the map, keeping the selected pin, navigating between roles, and handling real device insets.
 
+## Loading and recovery
+
+Use `readState` and `Feedback` from `components/ui/Feedback` for ordinary reads. Get the default styles with `useThemedStyles(feedbackStyles)` on the page background. Existing screens may pass their own styles. Keep translations, actions and authorization with the caller.
+
+- Show loading while waiting for the initial response. Only show empty results after a successful read.
+- Pass `keepData` only for reusable data belonging to the same account, role, salon and filters. A failed refresh can then show a stale warning alongside those rows. Clear prior data on a scope change.
+- Pass a zero-argument retry callback for a failed read. Keep payment, cancellation, submission and other write recovery in their dedicated workflows.
+
 ## Remaining migration
 
 Before redesigning another screen, extract its workflow separately from visual changes. Booking selection, booking review and My Bookings now use `useBookingSelection`, `useBookingReview` and `useMyBookings`. Keep booking card action rules in `utils/bookingCard.js` and submission recovery in `services/bookingRecovery.js`. Owner service editing uses `useOwnerServices` and the validation rules in `utils/ownerServiceForm.js`. Salon onboarding uses `useSalonApplications` for the list, `useSalonApplicationForm` for draft updates and submission, and `useStorefrontPreview` for private photos.

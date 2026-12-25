@@ -12,6 +12,7 @@ import BreakModal from '../../components/Barber/BreakModal';
 import RiskBadge from '../../components/Barber/RiskBadge';
 import { riskView } from '../../utils/noShowRisk';
 import { rupees as formatMoney } from '../../utils/formatMoney';
+import { Feedback, readState } from '../../components/ui/Feedback';
 import Colors from '../../constants/Colors';
 import { t } from '../../utils/barberText';
 
@@ -42,6 +43,8 @@ export default function BarberDashboardScreen({ navigation }) {
     onRefresh, dailyTimeline, timelineLoading, timelineError, fetchDailyTimeline,
     activeBreak, onBreak, canBreak, barberProfile, request, left, reviewRequest, openAppointment,
   } = useBarberDashboard(navigation);
+  const blocking = dashboardLoading && !refreshing;
+  const state = readState({ loading: blocking, error: dashboardError, keepData: !unknown && !blocking });
   const [breakVisible, setBreakVisible] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
 
@@ -202,21 +205,18 @@ export default function BarberDashboardScreen({ navigation }) {
 
         {renderRequest()}
 
-        {dashboardLoading && !refreshing ? (
-          <ActivityIndicator color={Colors.secondary} style={{ marginVertical: 60 }} />
-        ) : unknown ? (
-          <View style={[styles.card, styles.center, styles.spaced]}>
-            <MaterialCommunityIcons name="cloud-alert" size={28} color={Colors.error} />
-            <Text style={styles.cardTitle}>{t("Today's appointments could not be loaded")}</Text>
-            <Text style={[styles.muted, styles.centerText]}>{dashboardError}</Text>
-            <TouchableOpacity style={styles.retry} activeOpacity={0.85} onPress={() => fetchDashboard()}
-              accessibilityRole="button">
-              <Text style={styles.retryText}>{t('Try again')}</Text>
-            </TouchableOpacity>
-          </View>
+        {state === 'loading' ? (
+          <Feedback state="loading" color={Colors.secondary} styles={{ container: { marginVertical: 60 } }} />
+        ) : state === 'error' ? (
+          <Feedback state="error" message={dashboardError} action={t('Try again')}
+            title={t("Today's appointments could not be loaded")}
+            icon={<MaterialCommunityIcons name="cloud-alert" size={28} color={Colors.error} />}
+            onAction={fetchDashboard}
+            styles={{ container: [styles.card, styles.center, styles.spaced], title: styles.cardTitle,
+              message: [styles.muted, styles.centerText], button: styles.retry, label: styles.retryText }} />
         ) : (
           <>
-            {!!dashboardError && (
+            {state === 'stale' && (
               <TouchableOpacity style={styles.stale} onPress={() => fetchDashboard()} accessibilityRole="button"
                 accessibilityLabel={`Not refreshed: ${dashboardError}. Try again`}>
                 <Text style={styles.error}>{t('Not refreshed: {error}', { error: dashboardError })}</Text>

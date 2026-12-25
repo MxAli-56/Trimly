@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import {
   View,
@@ -6,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
-  ActivityIndicator,
   RefreshControl,
   StatusBar,
 } from 'react-native';
@@ -15,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
+import { Feedback, readState } from '../../components/ui/Feedback';
 import Colors from '../../constants/Colors';
 import useAuthStore from '../../store/useAuthStore';
 import useOwnerHub from './Hub/useOwnerHub';
@@ -111,37 +110,20 @@ const SectionHeader = ({ title, action, onPress }) => (
 );
 
 const LoadingState = () => (
-  <View style={styles.stateContainer}>
-    <ActivityIndicator size="small" color={Colors.secondary} />
-    <Text style={styles.stateText}>Loading...</Text>
-  </View>
+  <Feedback state="loading" color={Colors.secondary} message="Loading..."
+    styles={{ container: styles.stateContainer, message: styles.stateText }} />
 );
 
 const EmptyState = ({ icon, title, description }) => (
-  <View style={styles.emptyState}>
-    <View style={styles.emptyIcon}>
-      <Ionicons name={icon} size={25} color={Colors.secondary} />
-    </View>
-
-    <Text style={styles.emptyTitle}>{title}</Text>
-    <Text style={styles.emptyDescription}>{description}</Text>
-  </View>
+  <Feedback state="empty" title={title} message={description}
+    icon={<View style={styles.emptyIcon}><Ionicons name={icon} size={25} color={Colors.secondary} /></View>}
+    styles={{ container: styles.emptyState, title: styles.emptyTitle, message: styles.emptyDescription }} />
 );
 
 const ErrorState = ({ message, onRetry }) => (
-  <View style={styles.errorState}>
-    <Ionicons
-      name="alert-circle-outline"
-      size={22}
-      color={Colors.error}
-    />
-
-    <Text style={styles.errorText}>{message}</Text>
-
-    <Pressable onPress={onRetry}>
-      <Text style={styles.retryText}>Retry</Text>
-    </Pressable>
-  </View>
+  <Feedback state="error" message={message} action="Retry" onAction={onRetry}
+    icon={<Ionicons name="alert-circle-outline" size={22} color={Colors.error} />}
+    styles={{ container: styles.errorState, message: styles.errorText, label: styles.retryText }} />
 );
 
 const OwnerHubScreen = () => {
@@ -187,6 +169,8 @@ const OwnerHubScreen = () => {
     else salonName = 'No approved salon yet';
   }
 
+  const scheduleState = readState({ loading: scheduleLoading, error: scheduleError, empty: !schedule?.length });
+  const reviewsState = readState({ loading: reviewsLoading, error: reviewsError, empty: !reviews?.length });
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar
@@ -300,9 +284,9 @@ const OwnerHubScreen = () => {
         <View style={styles.section}>
           <SectionHeader title="Today's Schedule" />
 
-          {scheduleLoading ? (
+          {scheduleState === 'loading' ? (
             <LoadingState />
-          ) : scheduleError ? (
+          ) : scheduleState === 'error' ? (
             <ErrorState
               message={scheduleError}
               onRetry={retrySchedule}
@@ -313,7 +297,7 @@ const OwnerHubScreen = () => {
               title="Today's schedule is not available yet"
               description="Appointments for today cannot be shown in the app yet. Customers' bookings still reach your barbers as normal."
             />
-          ) : schedule.length === 0 ? (
+          ) : scheduleState === 'empty' ? (
             <EmptyState
               icon="calendar-clear-outline"
               title="No appointments today"
@@ -399,9 +383,9 @@ const OwnerHubScreen = () => {
           />
 
           {!!reviewSalon && <Text style={styles.reviewScope}>{reviewSalon}</Text>}
-          {reviewsLoading ? (
+          {reviewsState === 'loading' ? (
             <LoadingState />
-          ) : reviewsError ? (
+          ) : reviewsState === 'error' ? (
             <ErrorState
               message={reviewsError}
               onRetry={retryReviews}
@@ -412,7 +396,7 @@ const OwnerHubScreen = () => {
               title="Choose a salon"
               description="Select an approved salon to see its customer reviews."
             />
-          ) : reviews.length === 0 ? (
+          ) : reviewsState === 'empty' ? (
             <EmptyState
               icon="chatbubble-ellipses-outline"
               title="No reviews yet"

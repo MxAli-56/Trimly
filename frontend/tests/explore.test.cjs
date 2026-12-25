@@ -93,7 +93,7 @@ function hookRuntime() {
 
 // Render presentational children with their own hook slots. Stateful flows stay mounted in the host.
 const screenRuntime = hookRuntime();
-const PURE = ['ScreenHeader', 'SearchField', 'ActionButton', 'SalonRow', 'SalonPreview', 'PhotoHero', 'BarberCard', 'ServiceRow', 'FavoriteCard', 'Notice', 'RoundButton'];
+const PURE = ['Feedback', 'ScreenHeader', 'SearchField', 'ActionButton', 'SalonRow', 'SalonPreview', 'PhotoHero', 'BarberCard', 'ServiceRow', 'FavoriteCard', 'Notice', 'RoundButton'];
 function expand(node) {
   if (Array.isArray(node)) return node.map(expand);
   if (!node || typeof node !== 'object') return node;

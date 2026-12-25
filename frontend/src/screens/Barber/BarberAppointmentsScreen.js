@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
+import { Feedback, readState } from '../../components/ui/Feedback';
 import Colors from '../../constants/Colors';
 import useBarberAppointments from '../../hooks/useBarberAppointments';
 import { appointmentAction, isOverdue, getServicesText, getDuration } from '../../utils/barberSchedule';
@@ -140,6 +141,9 @@ export default function BarberAppointmentsScreen({ navigation }) {
     loading, actionId, error, unknown, fetchAppointments, tab, setTab,
     refreshing, onRefresh, upcoming, completed, list, openDetails, openAction,
   } = useBarberAppointments(navigation);
+  const blocking = loading && !refreshing;
+  const state = readState({ loading: blocking, error, empty: !list.length,
+    keepData: !unknown && !blocking && !!list.length });
 
   /* --------------------------- pieces ------------------------------ */
 
@@ -356,48 +360,24 @@ export default function BarberAppointmentsScreen({ navigation }) {
         </View>
 
         {/* List */}
-        {loading && !refreshing ? (
-          <ActivityIndicator
-            color={Colors.secondary}
-            style={{ marginVertical: 60 }}
-          />
-        ) : unknown ? (
-          <View style={styles.emptyCard}>
-            <MaterialCommunityIcons name="cloud-alert" size={30} color={Colors.error} />
-            <Text style={styles.emptyTitle}>{t('Appointments could not be loaded')}</Text>
-            <Text style={styles.emptySub}>{error}</Text>
-            <TouchableOpacity style={styles.retryButton} activeOpacity={0.85} onPress={() => fetchAppointments()}
-              accessibilityRole="button">
-              <Text style={styles.retryText}>{t('Try again')}</Text>
-            </TouchableOpacity>
-          </View>
-        ) : list.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <MaterialCommunityIcons
-              name={
-                tab === 'upcoming'
-                  ? 'calendar-blank-outline'
-                  : 'check-circle-outline'
-              }
-              size={30}
-              color={Colors.textMuted}
-            />
-
-            <Text style={styles.emptyTitle}>
-              {tab === 'upcoming'
-                ? t('No upcoming appointments')
-                : t('No completed appointments yet')}
-            </Text>
-
-            <Text style={styles.emptySub}>
-              {tab === 'upcoming'
-                ? t('New bookings from your clients will appear here.')
-                : t('Finished services will be listed here.')}
-            </Text>
-          </View>
+        {state === 'loading' ? (
+          <Feedback state="loading" color={Colors.secondary} styles={{ container: { marginVertical: 60 } }} />
+        ) : state === 'error' ? (
+          <Feedback state="error" message={error} action={t('Try again')}
+            title={t('Appointments could not be loaded')}
+            icon={<MaterialCommunityIcons name="cloud-alert" size={30} color={Colors.error} />}
+            onAction={fetchAppointments}
+            styles={{ container: styles.emptyCard, title: styles.emptyTitle,
+              message: styles.emptySub, button: styles.retryButton, label: styles.retryText }} />
+        ) : state === 'empty' ? (
+          <Feedback state="empty" styles={{ container: styles.emptyCard, title: styles.emptyTitle, message: styles.emptySub }}
+            icon={<MaterialCommunityIcons name={tab === 'upcoming' ? 'calendar-blank-outline' : 'check-circle-outline'}
+              size={30} color={Colors.textMuted} />}
+            title={tab === 'upcoming' ? t('No upcoming appointments') : t('No completed appointments yet')}
+            message={tab === 'upcoming' ? t('New bookings from your clients will appear here.') : t('Finished services will be listed here.')} />
         ) : (
           <>
-          {!!error && (
+          {state === 'stale' && (
             <TouchableOpacity style={styles.staleNotice} onPress={() => fetchAppointments()} accessibilityRole="button"
               accessibilityLabel={`Not refreshed: ${error}. Try again`}>
               <Text style={styles.staleText}>{t('Not refreshed: {error}. Try again', { error })}</Text>
