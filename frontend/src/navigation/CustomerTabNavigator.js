@@ -3,7 +3,8 @@ import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { TabIcon } from '../components/ui/Surfaces';
+import useMotionEnabled from '../hooks/useMotionEnabled';
 
 import ChatStackNavigator from './ChatStackNavigator';
 import ExploreTabNavigator from './ExploreTabNavigator';
@@ -14,7 +15,7 @@ import UpdatePasswordScreen from '../screens/Auth/UpdatePasswordScreen';
 import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import NotificationsScreen from '../screens/shared/notifications/NotificationsScreen';
 
-import Colors from '../constants/Colors';
+import { useTheme } from '../theme/useTheme';
 import useUnreadChats, { inboxOptions } from '../hooks/useUnreadChats';
 
 const Tab = createBottomTabNavigator();
@@ -42,6 +43,8 @@ const ProfileStackNavigator = () => (
 const CustomerTabs = () => {
   const insets = useSafeAreaInsets();
   const unread = useUnreadChats();
+  const { colors, minTouchSize, spacing, typography } = useTheme();
+  const motion = useMotionEnabled();
 
   return (
     <Tab.Navigator
@@ -52,33 +55,23 @@ const CustomerTabs = () => {
 
         return {
           headerShown: false,
-          tabBarActiveTintColor: Colors.accent,
-          tabBarInactiveTintColor: Colors.textMuted,
+          animation: motion ? 'fade' : 'none',
+          tabBarActiveTintColor: colors.onChrome,
+          tabBarInactiveTintColor: colors.onChromeMuted,
           tabBarStyle: {
             display: hideTabBar ? 'none' : 'flex',
-            backgroundColor: Colors.primary,
-            borderTopColor: Colors.borderDark,
-            height: 64 + insets.bottom,
-            paddingTop: 6,
-            paddingBottom: insets.bottom + 6,
+            backgroundColor: colors.chrome,
+            borderTopColor: colors.chrome,
+            height: 68 + insets.bottom,
+            paddingTop: spacing.sm,
+            paddingBottom: insets.bottom + spacing.sm,
           },
           tabBarLabelPosition: 'below-icon',
           tabBarAllowFontScaling: false,
-          tabBarLabelStyle: {
-            fontSize: 11,
-            lineHeight: 15,
-            fontWeight: '600',
-          },
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={
-                focused
-                  ? ICONS[route.name]
-                  : `${ICONS[route.name]}-outline`
-              }
-              size={22}
-              color={color}
-            />
+          tabBarLabelStyle: typography.caption,
+          tabBarIconStyle: { width: minTouchSize, height: 30 },
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name={ICONS[route.name]} focused={focused} />
           ),
         };
       }}

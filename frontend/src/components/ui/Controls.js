@@ -1,21 +1,36 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useThemedStyles } from '../../theme/useTheme';
+import { useTheme, useThemedStyles } from '../../theme/useTheme';
+import useMotionEnabled from '../../hooks/useMotionEnabled';
 
 export function ActionButton({ label, onPress, loading = false, disabled = false, icon, inverse = false }) {
   const s = useThemedStyles(styles);
   const blocked = disabled || loading || !onPress;
   const text = inverse ? s.inverseText : s.actionText;
+  const { motion } = useTheme();
+  const animate = useMotionEnabled() && !blocked;
+  const [scale] = React.useState(() => new Animated.Value(1));
+  React.useEffect(() => {
+    if (!animate) scale.setValue(1);
+    return () => scale.stopAnimation();
+  }, [animate, scale]);
+  const move = toValue => {
+    if (animate) Animated.timing(scale, {
+      toValue, duration: motion.press, useNativeDriver: true,
+    }).start();
+  };
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label}
       accessibilityState={{ disabled: blocked, busy: loading }}
       disabled={blocked} onPress={blocked ? undefined : onPress}
-      style={({ pressed }) => [s.control, s.action, inverse && s.inverse,
-        blocked ? s.disabled : pressed && s.pressed]}>
-      {loading && <ActivityIndicator color={text.color} />}
-      <Text style={text}>{label}</Text>
-      {!loading && !!icon && <Ionicons name={icon} size={20} color={text.color} accessible={false} />}
+      onPressIn={() => move(0.97)} onPressOut={() => move(1)}
+      style={({ pressed }) => blocked ? s.disabled : pressed && s.pressed}>
+      <Animated.View style={[s.control, s.action, inverse && s.inverse, { transform: [{ scale }] }]}>
+        {loading && <ActivityIndicator color={text.color} />}
+        <Text style={text}>{label}</Text>
+        {!loading && !!icon && <Ionicons name={icon} size={20} color={text.color} accessible={false} />}
+      </Animated.View>
     </Pressable>
   );
 }

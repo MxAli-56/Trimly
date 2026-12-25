@@ -2,10 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { hookRuntime, loader, native, zustand, all, text } = require('./support/ui.cjs');
 
-function setup() {
+function setup(overrides = {}) {
   const { react, mount } = hookRuntime();
   const load = loader({
-    react, zustand, 'react-native': native,
+    react, zustand, 'react-native': { ...native,
+      Animated: { View: 'View', Value: class { setValue() {} stopAnimation() {} } },
+      ...overrides,
+    },
+    'hooks/useMotionEnabled': () => true,
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 32 }) },
   });
@@ -95,4 +99,28 @@ test('tab icon follows focus without taking over touches', () => {
   assert.equal(tree.props.pointerEvents, 'none');
   assert.equal(all(tree, 'Icon')[0].props.name, 'calendar');
   assert.ok(tree.props.style[1].backgroundColor);
+});
+
+test('press animation resets on release and when a pending action interrupts it', () => {
+  const steps = [];
+  const Animated = {
+    View: 'View',
+    Value: class {
+      setValue(n) { steps.push(n); }
+      stopAnimation() { steps.push('stop'); }
+    },
+    timing: (_, config) => ({ start: () => {
+      assert.equal(config.useNativeDriver, true);
+      steps.push(config.toValue);
+    } }),
+  };
+  const props = { label: 'Save', onPress() {} };
+  const button = setup({ Animated }).view('ActionButton', props);
+  const press = button.render().props;
+  press.onPressIn();
+  press.onPressOut();
+  press.onPressIn();
+  props.loading = true;
+  button.render();
+  assert.deepEqual(steps, [0.97, 1, 0.97, 'stop', 1]);
 });
