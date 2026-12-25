@@ -318,6 +318,7 @@ test('zoom buttons move one level at a time', using({}, async h => {
   labelled(tree, /^Zoom in/).props.onPress();
   labelled(tree, /^Zoom in/).props.onPress();
   labelled(tree, /^Zoom out/).props.onPress();
+  assert.deepEqual(h.camera.slice(before).map(c => c[2].duration), [0, 0, 0]);
   assert.deepEqual(h.camera.slice(before).map(c => [c[0], c[1]]), [['zoomTo', 13], ['zoomTo', 14], ['zoomTo', 13]]);
 }));
 
@@ -326,6 +327,7 @@ test('several results are fitted on the map, one result is centred', using({}, a
   await h.search('Gulshan');
   const last = h.camera.at(-1);
   assert.equal(last[0], 'easeTo');
+  assert.equal(last[1].duration, 0, 'reduced motion keeps the destination and skips camera animation');
   assert.deepEqual(last[1].center, [67.09, 24.92]);
   assert.ok(last[1].padding.bottom > 0, 'the sheet does not cover the salon');
 }));

@@ -40,7 +40,7 @@ node --test tests/*.test.cjs
 git diff --check
 ```
 
-The architecture test checks direct imports and fetch calls in source JavaScript. It cannot prove runtime behavior. On Android check opening and retrying the map, keeping the selected pin, navigating between roles, and handling real device insets.
+The architecture test checks direct imports and fetch calls, relative path casing, circular dependencies and literal hex or RGB colors in components/ui. It follows static imports and literal require paths. It cannot prove runtime behavior. On Android check opening and retrying the map, keeping the selected pin, navigating between roles, and handling real device insets.
 
 ## Loading and recovery
 
@@ -50,7 +50,9 @@ Use `readState` and `Feedback` from `components/ui/Feedback` for ordinary reads.
 - Pass `keepData` only for reusable data belonging to the same account, role, salon and filters. A failed refresh can then show a stale warning alongside those rows. Clear prior data on a scope change.
 - Pass a zero-argument retry callback for a failed read. Keep payment, cancellation, submission and other write recovery in their dedicated workflows.
 
-## Remaining migration
+## Screen migration
+
+Migrate one screen at a time. Use the theme for styles, retain translated text, and check both palettes, large fonts and reduced motion. Explore uses the same motion preference for camera moves and settling the sheet. Dragging must still work when animation is disabled. Test short screens where two stops can have the same visible height.
 
 Before redesigning another screen, extract its workflow separately from visual changes. Booking selection, booking review and My Bookings now use `useBookingSelection`, `useBookingReview` and `useMyBookings`. Keep booking card action rules in `utils/bookingCard.js` and submission recovery in `services/bookingRecovery.js`. Owner service editing uses `useOwnerServices` and the validation rules in `utils/ownerServiceForm.js`. Salon onboarding uses `useSalonApplications` for the list, `useSalonApplicationForm` for draft updates and submission, and `useStorefrontPreview` for private photos.
 

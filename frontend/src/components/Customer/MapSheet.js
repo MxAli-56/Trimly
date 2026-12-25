@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, PanResponder, View } from 'react-native';
 import { useThemedStyles } from '../../theme/useTheme';
 
@@ -6,21 +6,30 @@ import { useThemedStyles } from '../../theme/useTheme';
  * The sheet over the map. `stops` gives the visible height at each resting place, in points,
  * and `stop` names the current one. The heading is also the drag handle.
  */
-export default function MapSheet({ max, stops, stop, onStop, onHeading, heading, children }) {
+export default function MapSheet({ animate = false, max, stops, stop, onStop, onHeading, heading, children }) {
   const styles = useThemedStyles(makeStyles);
-  const y = useRef(new Animated.Value(max)).current;
-  const start = useRef(0);
   const rest = max - stops[stop];
+  const [y] = React.useState(() => new Animated.Value(rest));
+  const start = useRef(0);
   const now = useRef({});
-  now.current = { max, stops, stop, onStop, rest };
+  now.current = { max, stops, stop, onStop, rest, animate };
 
-  const settle = useRef(toValue => Animated.spring(y, {
-    toValue, useNativeDriver: true, tension: 70, friction: 13, overshootClamping: true,
-  }).start()).current;
+  const settle = useMemo(() => toValue => {
+    if (!now.current.animate) {
+      y.setValue(toValue);
+      return;
+    }
+    Animated.spring(y, {
+      toValue, useNativeDriver: true, tension: 70, friction: 13, overshootClamping: true,
+    }).start();
+  }, [y]);
 
-  useEffect(() => { settle(rest); }, [rest, settle]);
+  useEffect(() => {
+    settle(rest);
+    return () => y.stopAnimation();
+  }, [rest, animate, settle, y]);
 
-  const pan = useRef(PanResponder.create({
+  const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, move) => Math.abs(move.dy) > 6 && Math.abs(move.dy) > Math.abs(move.dx),
     onPanResponderGrant: () => {
       start.current = now.current.rest;
@@ -38,11 +47,12 @@ export default function MapSheet({ max, stops, stop, onStop, onHeading, heading,
         (Math.abs(state.stops[name] - visible) < Math.abs(state.stops[best] - visible) ? name : best));
       if (move.vy < -0.5) next = names[Math.min(names.length - 1, at + 1)];
       if (move.vy > 0.5) next = names[Math.max(0, at - 1)];
-      if (next === state.stop) settle(state.rest);
-      else state.onStop(next);
+      // Two named stops may share a height on short displays.
+      if (state.stops[next] === state.stops[state.stop]) settle(state.rest);
+      if (next !== state.stop) state.onStop(next);
     },
     onPanResponderTerminate: () => settle(now.current.rest),
-  })).current;
+  }), [settle, y]);
 
   return (
     <Animated.View style={[styles.sheet, { height: max, transform: [{ translateY: y }] }]}>

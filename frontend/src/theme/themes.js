@@ -34,7 +34,7 @@ const foundation = {
   spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
   radius: { sm: 8, md: 14, card: 22, pill: 999 },
   minTouchSize: 48,
-  motion: { press: 100, transition: 220 },
+  motion: { press: 100, transition: 220, zoom: 250, focus: 500, locate: 600 },
   shadows: {
     photoText: {
       textShadowColor: 'rgba(0,0,0,0.65)',

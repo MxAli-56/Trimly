@@ -15,6 +15,7 @@ import useRecommendations from '../../../hooks/useRecommendations';
 import useSalonDiscovery, { NEARBY_KM, readPosition } from '../../../hooks/useSalonDiscovery';
 import useSalonPhotos from '../../../hooks/useSalonPhotos';
 import useFavorites from '../../../hooks/useFavorites';
+import useMotionEnabled from '../../../hooks/useMotionEnabled';
 import MapSheet from '../../../components/Customer/MapSheet';
 import RecommendationsPanel from '../../../components/Customer/RecommendationsPanel';
 import SalonMarker from '../../../components/Customer/SalonMarker';
@@ -46,7 +47,12 @@ function RoundButton({ icon, label, onPress, color, busy = false, style }) {
 
 const ExploreScreen = ({ navigation }) => {
   const focused = useIsFocused();
-  const { colors, map } = useTheme();
+  const { colors, map, motion } = useTheme();
+  const animate = useMotionEnabled();
+  // A location request may finish after the user changes their motion preference.
+  const allowMotion = useRef(animate);
+  allowMotion.current = animate;
+  const duration = ms => allowMotion.current ? ms : 0;
   const styles = useThemedStyles(makeStyles);
 
   // P4-36: loads on focus, separately from salon discovery, so a failure never blocks the map.
@@ -105,7 +111,7 @@ const ExploreScreen = ({ navigation }) => {
   const zoomBy = (step) => {
     cancelLocation();
     zoomTarget.current = clampZoom((zoomTarget.current ?? view.zoom) + step);
-    cameraRef.current?.zoomTo(zoomTarget.current, { duration: 250 });
+    cameraRef.current?.zoomTo(zoomTarget.current, { duration: duration(motion.zoom) });
   };
 
   const locate = async () => {
@@ -117,7 +123,7 @@ const ExploreScreen = ({ navigation }) => {
     setLocating(false);
     if (position) {
       setUserLocation(position);
-      cameraRef.current?.easeTo({ center: position, zoom: 14, padding: padding(stops[currentStop]), duration: 600 });
+      cameraRef.current?.easeTo({ center: position, zoom: 14, padding: padding(stops[currentStop]), duration: duration(motion.locate) });
     } else if (reason === 'denied') {
       Alert.alert('Location is off', 'Allow location for Trimly in your phone settings to see where you are.', [
         { text: 'Not now', style: 'cancel' },
@@ -164,7 +170,7 @@ const ExploreScreen = ({ navigation }) => {
     setChoices(group.salons);
     setStop('half');
     const bounds = boundsOf(group.salons.map(salonCoordinates));
-    if (!isOnePlace(bounds)) cameraRef.current?.fitBounds(bounds, { padding: padding(screenHeight * 0.5), duration: 500 });
+    if (!isOnePlace(bounds)) cameraRef.current?.fitBounds(bounds, { padding: padding(screenHeight * 0.5), duration: duration(motion.focus) });
   };
 
   const openDetails = salon => navigation.navigate('SalonDetails', { branchId: salon._id });
@@ -185,7 +191,7 @@ const ExploreScreen = ({ navigation }) => {
   useEffect(() => {
     const center = salonCoordinates(selected);
     if (!mapReady || !center) return;
-    cameraRef.current?.easeTo({ center, zoom: Math.max(zoomNow.current, 15), padding: padding(stops.half), duration: 500 });
+    cameraRef.current?.easeTo({ center, zoom: Math.max(zoomNow.current, 15), padding: padding(stops.half), duration: duration(motion.focus) });
   }, [selectedId, mapReady, stops.half]);
 
   // Shows new results: several are fitted, one is centred. A salon chosen meanwhile keeps the map.
@@ -203,12 +209,12 @@ const ExploreScreen = ({ navigation }) => {
     const bounds = boundsOf(mode === 'nearby' && userLocation && places.length ? [...places, userLocation] : places);
     if (!bounds) {
       if (userLocation && mode === 'nearby') {
-        cameraRef.current?.easeTo({ center: userLocation, zoom: 13, padding: space, duration: 600 });
+        cameraRef.current?.easeTo({ center: userLocation, zoom: 13, padding: space, duration: duration(motion.locate) });
       }
     } else if (isOnePlace(bounds)) {
-      cameraRef.current?.easeTo({ center: places[0], zoom: 15, padding: space, duration: 600 });
+      cameraRef.current?.easeTo({ center: places[0], zoom: 15, padding: space, duration: duration(motion.locate) });
     } else {
-      cameraRef.current?.fitBounds(bounds, { padding: space, duration: 600 });
+      cameraRef.current?.fitBounds(bounds, { padding: space, duration: duration(motion.locate) });
     }
   }, [results, loading, mapReady, size.screen]);
 
@@ -398,7 +404,7 @@ const ExploreScreen = ({ navigation }) => {
         </View>
       )}
 
-      <MapSheet max={sheetMax} stops={stops} stop={currentStop} heading={heading} onHeading={measure('heading')}
+      <MapSheet animate={animate} max={sheetMax} stops={stops} stop={currentStop} heading={heading} onHeading={measure('heading')}
         onStop={next => { if (next === 'collapsed' && (selected || choices)) dismiss(); else setStop(next); }}>
         {selected ? (
           <ScrollView showsVerticalScrollIndicator={false}>

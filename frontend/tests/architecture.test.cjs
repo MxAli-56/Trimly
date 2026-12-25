@@ -7,15 +7,25 @@ const { SRC, loader, hookRuntime, native, tick, deferred, pressText, all } = req
 
 test('UI uses domain services, reusable controls stay independent, and only navigation or screens compose screens', () => {
   const problems = [];
-  for (const file of fs.readdirSync(SRC, { recursive: true })) {
+  const paths = new Set(fs.readdirSync(SRC, { recursive: true }).map(file => file.split(path.sep).join('/')));
+  const graph = new Map();
+  for (const file of paths) {
     if (!file.endsWith('.js')) continue;
-    const name = file.split(path.sep).join('/');
+    const name = file;
+    const imports = new Set();
+    graph.set(name, imports);
     const ui = /^(screens|components|navigation|hooks)\//.test(name);
     const report = message => problems.push(name + ' ' + message);
     function check(spec) {
       if (!spec) return;
       const target = spec.startsWith('.') ?
         path.posix.join(path.posix.dirname(name), spec).replace(/\.js$/, '') : spec;
+      if (spec.startsWith('.')) {
+        const resolved = [target, target + '.js', target + '/index.js']
+          .find(candidate => paths.has(candidate) && !fs.statSync(path.join(SRC, candidate)).isDirectory());
+        if (!resolved) report('missing or incorrectly cased import ' + spec);
+        else if (resolved.endsWith('.js')) imports.add(resolved);
+      }
       if (ui && ['axios', 'services/api', 'services/apiRequest'].includes(target)) report('imports ' + spec);
       if (target.startsWith('screens/') && !/^(screens|navigation)\//.test(name)) report('imports ' + spec);
       if (/^(theme|components\/ui)\//.test(name) &&
@@ -26,6 +36,11 @@ test('UI uses domain services, reusable controls stay independent, and only navi
     });
     babel.traverse(ast, {
       noScope: true,
+      StringLiteral({ node }) {
+        if (name.startsWith('components/ui/') && /^(#[0-9a-f]{3,8}$|rgba?\()/i.test(node.value)) {
+          report('use a semantic theme color for ' + node.value);
+        }
+      },
       ImportDeclaration({ node }) { check(node.source.value); },
       ExportNamedDeclaration({ node }) { check(node.source?.value); },
       ExportAllDeclaration({ node }) { check(node.source.value); },
@@ -35,6 +50,18 @@ test('UI uses domain services, reusable controls stay independent, and only navi
       },
     });
   }
+  const visited = new Set();
+  const stack = [];
+  function visit(name) {
+    const start = stack.indexOf(name);
+    if (start >= 0) problems.push('Circular import: ' + [...stack.slice(start), name].join(' -> '));
+    if (visited.has(name)) return;
+    visited.add(name);
+    stack.push(name);
+    for (const dependency of graph.get(name)) visit(dependency);
+    stack.pop();
+  }
+  for (const name of graph.keys()) visit(name);
   assert.deepEqual(problems, []);
 });
 
@@ -95,4 +122,53 @@ test('booking reads keep identifiers in one URL segment and forward the session 
     ['readAppointment', 'bookings/a%2Fb'],
     ['readAppointmentCode', 'bookings/a%2Fb/appointment-code'],
   ]) assert.deepEqual(await reads[method]('session', 'a/b'), ['session', 'GET', path]);
+});
+
+function sheet(animate) {
+  const { react, mount } = hookRuntime();
+  const events = [];
+  let pan;
+  const Animated = {
+    View: 'AnimatedView',
+    Value: class {
+      constructor(value) { this.value = value; }
+      setValue(value) { this.value = value; events.push(['move', value]); }
+      stopAnimation(callback) { events.push(['stop']); callback?.(this.value); }
+    },
+    spring: (_, config) => ({ start: () => events.push(['spring', config.toValue]) }),
+  };
+  const load = loader({
+    react, 'theme/useTheme': { useThemedStyles: () => ({}) },
+    'react-native': { ...native, Animated, PanResponder: { create: handlers => {
+      pan = handlers;
+      return { panHandlers: {} };
+    } } },
+  });
+  const props = { animate, max: 300, stops: { half: 200, full: 200 }, stop: 'half',
+    onStop: name => events.push(['select', name]) };
+  const view = mount(load('components/Customer/MapSheet').default, props);
+  view.render();
+  return { view, pan, props, events };
+}
+
+test('dragging to a second stop of equal height settles even without a layout change', () => {
+  const { view, pan, events } = sheet(false);
+  pan.onPanResponderGrant();
+  pan.onPanResponderMove(null, { dy: -25 });
+  pan.onPanResponderRelease(null, { dy: -25, vy: -1 });
+  assert.deepEqual(events.slice(-3), [['move', 75], ['move', 100], ['select', 'full']]);
+  assert.ok(!events.some(([kind]) => kind === 'spring'));
+  view.unmount();
+});
+
+test('a change to reduced motion stops the spring and applies to existing drag callbacks', () => {
+  const { view, pan, props, events } = sheet(true);
+  assert.deepEqual(events.at(-1), ['spring', 100]);
+  props.animate = false;
+  view.render();
+  assert.deepEqual(events.slice(-2), [['stop'], ['move', 100]]);
+  pan.onPanResponderTerminate();
+  assert.deepEqual(events.at(-1), ['move', 100]);
+  view.unmount();
+  assert.deepEqual(events.at(-1), ['stop']);
 });
