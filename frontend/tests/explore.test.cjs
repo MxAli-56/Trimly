@@ -739,3 +739,31 @@ test('a short screen keeps a compact thumbnail and the salon action', using({}, 
   assert.equal(all(tree, 'PreviewPhotos').length, 0);
   assert.ok(pressText(tree, 'View salon details'));
 }));
+
+test('photo preview has one salon heading and separate save and close buttons', using({
+  salons: { getSalonDetails: async key => ({ _id: key, coverPhoto: pic('cover') }) },
+}, async h => {
+  markerFor(await h.tree(), 'Salon 2').props.onPress(press());
+  const tree = await h.tree();
+  const headings = all(tree, 'Text').filter(n => n.props.accessibilityRole === 'header' && words(n) === B.name);
+  assert.equal(headings.length, 1);
+  assert.match(words(tree), /4\.5 \(10 reviews\)/);
+  labelled(tree, /^Save to favourites: Salon 2/).props.onPress();
+  const saved = await h.tree();
+  assert.ok(labelled(saved, /^Remove from favourites: Salon 2/));
+  assert.equal(h.routes.length, 0);
+  labelled(saved, /^Close$/).props.onPress();
+  assert.equal(pressText(await h.tree(), 'View salon details'), undefined);
+}));
+
+test('a preview combines the address once and leaves unknown opening hours unspecified', using({}, async h => {
+  const view = h.mount(h.load('components/Customer/SalonPreview').default, {
+    salon: { ...B, isOpen: undefined, address: 'Street 2, Gulshan, Karachi' },
+    distance: '1 km', gallery: true, onOpen() {},
+  });
+  const copy = words(view.render());
+  assert.equal(copy.match(/Gulshan/g)?.length, 1);
+  assert.match(copy, /Karachi.*1 km/);
+  assert.doesNotMatch(copy, /Open|Closed/);
+  view.unmount();
+}));

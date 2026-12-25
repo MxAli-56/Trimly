@@ -19,7 +19,7 @@ import useMotionEnabled from '../../../hooks/useMotionEnabled';
 import MapSheet from '../../../components/Customer/MapSheet';
 import RecommendationsPanel from '../../../components/Customer/RecommendationsPanel';
 import SalonMarker from '../../../components/Customer/SalonMarker';
-import SalonPreview from '../../../components/Customer/SalonPreview';
+import SalonPreview, { PreviewPhotos } from '../../../components/Customer/SalonPreview';
 import SalonRow from '../../../components/Customer/SalonRow';
 import { boundsOf, clampZoom, distanceLabel, groupSalons, isOnePlace, salonCoordinates } from '../../../utils/salonMap';
 
@@ -38,16 +38,16 @@ function RoundButton({ icon, label, onPress, color, busy = false, style }) {
   const styles = useThemedStyles(makeStyles);
   const { colors } = useTheme();
   return (
-    <Pressable style={[styles.round, style]} onPress={onPress} disabled={busy} hitSlop={4}
+    <Pressable style={({ pressed }) => [styles.round, style, pressed && styles.pressed]} onPress={onPress} disabled={busy} hitSlop={4}
       accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy }}>
-      {busy ? <ActivityIndicator size="small" color={colors.goldOnCard} /> : <Ionicons name={icon} size={21} color={color || colors.onCard} />}
+      {busy ? <ActivityIndicator size="small" color={color || colors.onCard} /> : <Ionicons name={icon} size={21} color={color || colors.onCard} />}
     </Pressable>
   );
 }
 
 const ExploreScreen = ({ navigation }) => {
   const focused = useIsFocused();
-  const { colors, map, motion } = useTheme();
+  const { colors, map, motion, minTouchSize } = useTheme();
   const animate = useMotionEnabled();
   // A location request may finish after the user changes their motion preference.
   const allowMotion = useRef(animate);
@@ -296,20 +296,37 @@ const ExploreScreen = ({ navigation }) => {
   else if (error) summary = 'Could not load salons';
 
   const saved = favourites.has(selectedId);
-  const heading = (
+  const controlBottom = stops[currentStop] + 12;
+  const mapSpace = screenHeight - size.top - controlBottom;
+  const selectedPhotos = selected ? photosOf(selectedId) : [];
+  const gallery = selectedPhotos.length > 0 && photoHeight > 0;
+  const saveButton = selected && (
+    <RoundButton busy={favourites.isBusy(selectedId)} onPress={() => favourites.toggle(selectedId)}
+      icon={saved ? 'heart' : 'heart-outline'} style={gallery && styles.photoControl}
+      color={saved ? (gallery ? colors.favouriteOnPhoto : colors.favourite) : (gallery ? colors.onPhoto : colors.onCard)}
+      label={`${saved ? 'Remove from favourites' : 'Save to favourites'}: ${title}`} />
+  );
+  const closeButton = (
+    <RoundButton icon="close" label={selected && (choices || fromList.current) ? 'Back to the list' : 'Close'}
+      style={gallery && styles.photoControl} color={gallery ? colors.onPhoto : colors.onCard} onPress={stepBack} />
+  );
+  const heading = gallery ? (
+    <View style={styles.gallery}>
+      <PreviewPhotos key={selectedId} name={title} photos={selectedPhotos} height={photoHeight}
+        onOpen={() => openDetails(selected)} />
+      <View pointerEvents="box-none" style={styles.photoActions}>
+        {saveButton}
+        {closeButton}
+      </View>
+    </View>
+  ) : (
     <View style={styles.heading}>
       <View style={styles.flex}>
         <Text style={styles.title} numberOfLines={2} accessibilityRole="header" maxFontSizeMultiplier={1.4}>{title}</Text>
         {!!summary && <Text style={styles.summary} accessibilityLiveRegion="polite">{summary}</Text>}
       </View>
-      {!!selected && (
-        <RoundButton busy={favourites.isBusy(selectedId)} onPress={() => favourites.toggle(selectedId)}
-          icon={saved ? 'heart' : 'heart-outline'} color={saved ? colors.favourite : colors.onCard}
-          label={`${saved ? 'Remove from favourites' : 'Save to favourites'}: ${title}`} />
-      )}
-      {selected || choices ? (
-        <RoundButton icon="close" label={selected && (choices || fromList.current) ? 'Back to the list' : 'Close'} onPress={stepBack} />
-      ) : (
+      {saveButton}
+      {selected || choices ? closeButton : (
         <RoundButton icon={stop === 'collapsed' ? 'chevron-up' : 'chevron-down'}
           label={stop === 'collapsed' ? 'Show the list of salons' : 'Hide the list of salons'}
           onPress={() => setStop(stop === 'collapsed' ? 'half' : 'collapsed')} />
@@ -341,7 +358,7 @@ const ExploreScreen = ({ navigation }) => {
           <Ionicons name="star-outline" size={19} color={colors.goldOnCard} />
           <View style={styles.flex}>
             <Text style={styles.forYouTitle} numberOfLines={1}>{recommendations.view.title}</Text>
-            <Text style={styles.forYouText} numberOfLines={2}>Barbers, services and salons picked from ratings and bookings</Text>
+            <Text style={styles.forYouText} numberOfLines={2}>Based on ratings and bookings</Text>
           </View>
           <Ionicons name="chevron-forward" size={17} color={colors.onCardMuted} />
         </Pressable>
@@ -395,12 +412,13 @@ const ExploreScreen = ({ navigation }) => {
         </View>
       )}
 
-      {/* The controls sit above the closed sheet and go under it when it opens. */}
-      {!mapFailed && (
-        <View style={[styles.controls, { bottom: stops.collapsed + 16 }]}>
-          <RoundButton icon="add" label="Zoom in" onPress={() => zoomBy(1)} />
-          <RoundButton icon="remove" label="Zoom out" onPress={() => zoomBy(-1)} />
-          <RoundButton icon="locate-outline" label="Show my location" onPress={locate} busy={locating} />
+      {/* Keep the controls together above the sheet, including on short screens. */}
+      {!mapFailed && mapSpace >= minTouchSize + 8 && (
+        <View style={[styles.controls, mapSpace < minTouchSize * 3 + 8 && styles.compactControls,
+          { bottom: controlBottom }]}>
+          <RoundButton style={styles.headerAction} color={colors.onChrome} icon="add" label="Zoom in" onPress={() => zoomBy(1)} />
+          <RoundButton style={styles.headerAction} color={colors.onChrome} icon="remove" label="Zoom out" onPress={() => zoomBy(-1)} />
+          <RoundButton style={styles.headerAction} color={colors.onChrome} icon="locate-outline" label="Show my location" onPress={locate} busy={locating} />
         </View>
       )}
 
@@ -409,7 +427,7 @@ const ExploreScreen = ({ navigation }) => {
         {selected ? (
           <ScrollView showsVerticalScrollIndicator={false}>
             <View onLayout={measure('preview')}>
-              <SalonPreview photoHeight={photoHeight} salon={selected} photos={photosOf(selectedId)} distance={distanceLabel(userLocation, selected)}
+              <SalonPreview gallery={gallery} salon={selected} photos={selectedPhotos} distance={distanceLabel(userLocation, selected)}
                 onOpen={() => openDetails(selected)} />
             </View>
           </ScrollView>
@@ -475,17 +493,22 @@ function makeStyles({ colors, typography, shadows, radius, minTouchSize }) {
     filterOn: { backgroundColor: colors.selected, borderColor: colors.selected },
     filterText: { ...typography.caption, fontWeight: '600', color: colors.onChrome },
     filterTextOn: { color: colors.onSelected },
+    gallery: { marginHorizontal: 12, marginBottom: 8 },
+    photoActions: { position: 'absolute', top: 6, left: 6, right: 6, flexDirection: 'row', justifyContent: 'space-between' },
+    photoControl: { backgroundColor: colors.photoShade },
+    pressed: { opacity: 0.75 },
     round: { width: minTouchSize, height: minTouchSize, borderRadius: radius.pill,
       alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
+    compactControls: { flexDirection: 'row' },
     controls: { position: 'absolute', right: 12, borderRadius: radius.pill,
-      backgroundColor: colors.card, ...shadows.card },
+      backgroundColor: colors.chrome, borderWidth: 1, borderColor: colors.outline, ...shadows.card },
     mapState: { position: 'absolute', left: 16, right: 16, padding: 12, alignItems: 'center', gap: 8 },
     mapError: { marginTop: 8, backgroundColor: colors.card, borderRadius: radius.md },
     heading: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 20, paddingRight: 14, paddingBottom: 10 },
     title: { ...typography.heading, color: colors.onCard },
     summary: { marginTop: 1, ...typography.caption, color: colors.onCardMuted },
 
-    forYou: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginTop: 2, marginBottom: 6, padding: 14,
+    forYou: { borderWidth: 1, borderColor: colors.cardDivider, flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginTop: 2, marginBottom: 6, padding: 14,
       borderRadius: 16, backgroundColor: colors.card },
     forYouTitle: { fontSize: 15, fontWeight: '700', color: colors.onCard },
     forYouText: { marginTop: 1, fontSize: 13, lineHeight: 18, color: colors.onCardMuted },

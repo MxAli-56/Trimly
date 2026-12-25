@@ -12,7 +12,7 @@ const shared = {
   action: ink, onAction: ivory,
   selected: ivory, onSelected: ink,
   onPhoto: '#FFFFFF', photoShade: 'rgba(0,0,0,0.75)',
-  favourite: '#A23B33', location: '#2583E9',
+  favouriteOnPhoto: '#FFAB9F', favourite: '#A23B33', location: '#2583E9',
   goldOnCard: '#81591F',
   success: '#E7EEC9', onSuccess: '#263118',
   warning: '#FFE7BA', onWarning: '#603C06',
