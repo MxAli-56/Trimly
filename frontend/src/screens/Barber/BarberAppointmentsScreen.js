@@ -1,5 +1,4 @@
-
-import React, { useEffect, useMemo, useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -16,15 +15,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 import Colors from '../../constants/Colors';
-import useBarberAppointmentsStore from '../../store/useBarberAppointmentsStore';
+import useBarberAppointments from '../../hooks/useBarberAppointments';
+import { appointmentAction, isOverdue, getServicesText, getDuration } from '../../utils/barberSchedule';
 import BarberHeader from '../../components/Barber/BarberHeader';
 import { offPeakDeadlineFromStart, respondByText } from '../../utils/respondBy';
 import RiskBadge from '../../components/Barber/RiskBadge';
 import { t } from '../../utils/barberText';
 
-/* ------------------------------------------------------------------ */
-/* Helpers                                                             */
-/* ------------------------------------------------------------------ */
+export { isOverdue };
+
+const ACTIONS = {
+  review: { icon: 'checkmark', label: 'Review request' },
+  start: { icon: 'play', label: 'Start Service' },
+  continue: { icon: 'play', label: 'Continue Service' },
+};
 
 const STATUS = {
   PENDING: {
@@ -91,10 +95,6 @@ const STATUS = {
 
 // A confirmed visit whose start time has passed and that nobody started yet.
 const OVERDUE = { label: 'Overdue', bg: '#FBE9E9', border: '#F2D8D8', color: '#B33A3A' };
-export const isOverdue = (item, now = Date.now()) =>
-  item?.status === 'CONFIRMED' && new Date(item.startTime).getTime() < now;
-
-const DONE = ['COMPLETED', 'CANCELLED', 'REJECTED', 'PENDING_BARBER', 'PENDING_CUSTOMER', 'EXPIRED', 'PENDING'];
 
 const formatWhen = (value) => {
   if (!value) return 'Time unavailable';
@@ -135,101 +135,11 @@ const formatWhen = (value) => {
   return `${day}, ${time}`;
 };
 
-const getServicesText = (item) => {
-  // Supports the backend's services array.
-  if (Array.isArray(item.services) && item.services.length > 0) {
-    return item.services
-      .map((service) => service.name)
-      .filter(Boolean)
-      .join(', ');
-  }
-
-  // Supports the older single-service response.
-  if (item.service?.name) {
-    return item.service.name;
-  }
-
-  return 'Service';
-};
-
-const getDuration = (item) => {
-  if (item.durationMinutes) return item.durationMinutes;
-
-  if (Array.isArray(item.services)) {
-    return item.services.reduce(
-      (total, service) => total + Number(service.durationMinutes || 0),
-      0
-    ) || 30;
-  }
-
-  return 30;
-};
-
 export default function BarberAppointmentsScreen({ navigation }) {
   const {
-    appointments,
-    loading,
-    actionId,
-    error,
-    loaded,
-    fetchAppointments,
-  } = useBarberAppointmentsStore();
-  // A failed first load is not an empty list: nothing is known about the counts.
-  const unknown = !!error && !loaded;
-
-  const [tab, setTab] = useState('upcoming');
-  const [refreshing, setRefreshing] = useState(false);
-  const openServiceScreen = (item) => {
-    navigation.navigate('ServiceInProgress', {
-      booking: item,
-    });
-  };
-  useEffect(() => {
-    fetchAppointments();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-
-    try {
-      await fetchAppointments();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  /* -------------------------- derived ------------------------------ */
-
-  const upcoming = useMemo(
-    () =>
-      appointments
-        .filter((a) => !DONE.includes(a.status))
-        .sort(
-          (a, b) =>
-            new Date(a.startTime) - new Date(b.startTime)
-        ),
-    [appointments]
-  );
-
-  const completed = useMemo(
-    () =>
-      appointments
-        .filter((a) => a.status === 'COMPLETED')
-        .sort(
-          (a, b) =>
-            new Date(b.startTime) - new Date(a.startTime)
-        ),
-    [appointments]
-  );
-
-  const list = tab === 'upcoming' ? upcoming : completed;
-
-  const openDetails = (id) => {
-    navigation.navigate('AppointmentDetails', {
-      appointmentId: id,
-    });
-  };
+    loading, actionId, error, unknown, fetchAppointments, tab, setTab,
+    refreshing, onRefresh, upcoming, completed, list, openDetails, openAction,
+  } = useBarberAppointments(navigation);
 
   /* --------------------------- pieces ------------------------------ */
 
@@ -255,39 +165,13 @@ export default function BarberAppointmentsScreen({ navigation }) {
 
   const ActionButton = ({ item }) => {
     const busy = actionId === item._id;
-
-    let config = null;
-
-    if (
-      item.status === 'PENDING_BARBER' ||
-      item.status === 'PENDING' ||
-      item.status === 'PENDING_BARBER_APPROVAL'
-    ) {
-      config = {
-        icon: 'checkmark',
-        label: 'Review request',
-        onPress: () => navigation.navigate('BookingRequestDetails', { bookingId: item._id }),
-      };
-    } else if (item.status === 'CONFIRMED') {
-      config = {
-        icon: 'play',
-        label: 'Start Service',
-        onPress: () => openServiceScreen(item),
-      };
-    } else if (item.status === 'IN_PROGRESS') {
-      config = {
-        icon: 'play',
-        label: 'Continue Service',
-        onPress: () => openServiceScreen(item),
-      };
-    }
-
+    const config = ACTIONS[appointmentAction(item.status)];
     if (!config) return null;
 
     return (
       <TouchableOpacity
         style={[styles.primaryButton, busy && styles.disabled]}
-        onPress={config.onPress}
+        onPress={() => openAction(item)}
         disabled={busy}
         activeOpacity={0.85}
       >

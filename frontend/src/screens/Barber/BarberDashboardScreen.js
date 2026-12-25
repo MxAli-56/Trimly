@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, RefreshControl, ActivityIndicator, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -6,30 +6,19 @@ import TodayAppointmentCard from '../../components/Barber/TodayAppointmentCard';
 import BarberHeader from '../../components/Barber/BarberHeader';
 import BarberMenu from '../../components/Barber/BarberMenu';
 import StatusChip from '../../components/Barber/StatusChip';
-import { karachiTime } from '../../utils/bookingUtils';
-import { serverNow } from '../../utils/serverClock';
+import useBarberDashboard from '../../hooks/useBarberDashboard';
+import { slotKind } from '../../utils/barberSchedule';
 import BreakModal from '../../components/Barber/BreakModal';
 import RiskBadge from '../../components/Barber/RiskBadge';
 import { riskView } from '../../utils/noShowRisk';
 import { rupees as formatMoney } from '../../utils/formatMoney';
 import Colors from '../../constants/Colors';
-import useAuthStore from '../../store/useAuthStore';
-import useBarberStore from '../../store/useBarberStore';
 import { t } from '../../utils/barberText';
 
 const SLOT = {
   AVAILABLE: { bg: '#1F4D36', label: 'Free' },
   BOOKED: { bg: '#6E2B2B', label: 'Booked' },
   OTHER: { bg: '#4A4A4A', label: 'Unavailable' },
-};
-
-// Booking statuses that mean a customer has taken the slot
-const TAKEN = ['BOOKED', 'PENDING', 'PENDING_BARBER_APPROVAL', 'ACCEPTED', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'HELD', 'RESERVED'];
-
-const getSlotStyle = (slot) => {
-  const status = String(slot.status).toUpperCase();
-  if (TAKEN.includes(status) || slot.bookingId || slot.booking) return SLOT.BOOKED;
-  return SLOT[status] || SLOT.OTHER;
 };
 
 const getGreeting = () => {
@@ -48,59 +37,13 @@ const SectionHeader = ({ title, action }) => (
 );
 
 export default function BarberDashboardScreen({ navigation }) {
-  const { user } = useAuthStore();
   const {
-    appointments, dashboardLoading, dashboardError, dashboardLoaded, fetchDashboard, setAvailable,
-    dailyTimeline, timelineLoading, timelineError, fetchDailyTimeline, activeBreak, fetchActiveBreak,
-    incomingBookingRequest: request, clearIncomingBookingRequest, barberProfile, fetchMyProfile,
-  } = useBarberStore();
-
-  const [refreshing, setRefreshing] = useState(false);
-  const [now, setNow] = useState(serverNow());
+    user, sorted, dashboardLoading, dashboardError, unknown, fetchDashboard, refreshing,
+    onRefresh, dailyTimeline, timelineLoading, timelineError, fetchDailyTimeline,
+    activeBreak, onBreak, canBreak, barberProfile, request, left, reviewRequest, openAppointment,
+  } = useBarberDashboard(navigation);
   const [breakVisible, setBreakVisible] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
-
-  useEffect(() => {
-    if (!request?.holdExpiresAt) return;
-    setNow(serverNow());
-    const timer = setInterval(() => setNow(serverNow()), 1000);
-    return () => clearInterval(timer);
-  }, [request?.holdExpiresAt]);
-
-  useEffect(() => {
-    setAvailable(user?.barberProfile?.isAvailable);
-    fetchDashboard();
-    fetchDailyTimeline();
-    fetchActiveBreak();
-  }, [user?.barberProfile?.isAvailable, setAvailable, fetchDashboard, fetchDailyTimeline, fetchActiveBreak]);
-
-  // New requests are received globally (useBarberIncomingRequests)
-  // so they also reach the barber on other screens.
-
-  // The availability switch shows what the owner set; it is read with the barber's own profile.
-  useEffect(() => {
-    fetchMyProfile?.();
-  }, [fetchMyProfile]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await Promise.all([fetchDashboard(), fetchDailyTimeline(), fetchActiveBreak(), fetchMyProfile?.()]);
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const sorted = useMemo(
-    () => [...appointments].sort((a, b) => new Date(a.startTime) - new Date(b.startTime)),
-    [appointments]
-  );
-
-  // A failed first load is not an empty day: the counts are unknown.
-  const unknown = !!dashboardError && !dashboardLoaded;
-
-  const nowHM = karachiTime();
-  const onBreak = activeBreak && activeBreak.startTime <= nowHM && activeBreak.endTime > nowHM;
 
   // Where the barber stands right now, from existing data only: the break and today's timeline.
   const status = (() => {
@@ -113,18 +56,9 @@ export default function BarberDashboardScreen({ navigation }) {
     const hours = dailyTimeline.workingHours;
     return { kind: 'working', text: t('Working {from} to {to}', { from: hours?.start || '--:--', to: hours?.end || '--:--' }) };
   })();
-  const canBreak = !!dailyTimeline?.isWorkingDay || onBreak;
-
-  const reviewRequest = () => {
-    const bookingId = request.bookingId || request._id;
-    if (!bookingId) return;
-    navigation.navigate('BookingRequestDetails', { bookingId });
-    clearIncomingBookingRequest();
-  };
 
   const renderRequest = () => {
     if (!request) return null;
-    const left = Math.max(0, Math.ceil((new Date(request.holdExpiresAt) - now) / 1000)) || 0;
     const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     const services = (request.services || []).map((s) => s.name).join(', ');
 
@@ -172,7 +106,7 @@ export default function BarberDashboardScreen({ navigation }) {
         <>
           <View style={styles.slots}>
             {slots.map((slot, i) => {
-              const s = getSlotStyle(slot);
+              const s = SLOT[slotKind(slot)];
               // Only a real booking the customer has not reached yet carries a risk badge.
               // That row is full width so the badge can be read and tapped.
               const risky = !!slot.bookingId && !!riskView(slot, slot.status);
@@ -238,7 +172,7 @@ export default function BarberDashboardScreen({ navigation }) {
         </Text>
         {!unknown && (
           <Text style={styles.count}>
-            {t(appointments.length === 1 ? '{n} appointment today' : '{n} appointments today', { n: appointments.length })}
+            {t(sorted.length === 1 ? '{n} appointment today' : '{n} appointments today', { n: sorted.length })}
           </Text>
         )}
 
@@ -296,9 +230,7 @@ export default function BarberDashboardScreen({ navigation }) {
                 <TodayAppointmentCard
                   key={a._id || a.id}
                   appointment={a}
-                  onPress={() => navigation.navigate('Appointments', {
-                    screen: 'AppointmentDetails', initial: false, params: { appointmentId: a._id || a.id },
-                  })}
+                  onPress={() => openAppointment(a)}
                 />
               ))
             ) : (
