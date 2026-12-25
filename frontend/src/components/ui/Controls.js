@@ -1,0 +1,84 @@
+import React from 'react';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useThemedStyles } from '../../theme/useTheme';
+
+export function ActionButton({ label, onPress, loading = false, disabled = false, icon, inverse = false }) {
+  const s = useThemedStyles(styles);
+  const blocked = disabled || loading || !onPress;
+  const text = inverse ? s.inverseText : s.actionText;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{ disabled: blocked, busy: loading }}
+      disabled={blocked} onPress={blocked ? undefined : onPress}
+      style={({ pressed }) => [s.control, s.action, inverse && s.inverse,
+        blocked ? s.disabled : pressed && s.pressed]}>
+      {loading && <ActivityIndicator color={text.color} />}
+      <Text style={text}>{label}</Text>
+      {!loading && !!icon && <Ionicons name={icon} size={20} color={text.color} accessible={false} />}
+    </Pressable>
+  );
+}
+
+// Controlled by the screen. Switching the same tab must not trigger another fetch.
+export function SegmentedTabs({ options, value, onChange }) {
+  const s = useThemedStyles(styles);
+  return (
+    <View accessibilityRole="tablist" style={s.track}>
+      {options.map(({ key, label, disabled }) => {
+        const selected = value === key;
+        return (
+          <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label}
+            accessibilityState={{ selected, disabled: !!disabled }} disabled={!!disabled}
+            onPress={selected || disabled ? undefined : () => onChange(key)}
+            style={({ pressed }) => [s.control, s.tab, selected && s.inverse,
+              disabled ? s.disabled : pressed && s.pressed]}>
+            <Text style={selected ? s.inverseText : s.tabText}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function SearchField({ value, onChangeText, placeholder, accessibilityLabel, ...input }) {
+  const s = useThemedStyles(styles);
+  return (
+    <View style={s.search}>
+      <Ionicons name="search-outline" size={21} color={s.input.color} accessible={false} />
+      <TextInput returnKeyType="search" autoCorrect={false} {...input}
+        style={s.input} value={value} onChangeText={onChangeText}
+        placeholder={placeholder} placeholderTextColor={s.hint.color}
+        accessibilityLabel={accessibilityLabel || placeholder || 'Search'} />
+      {!!value && input.editable !== false && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Clear search"
+          style={s.clear} onPress={() => onChangeText('')}>
+          <Ionicons name="close-circle" size={20} color={s.input.color} />
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function styles({ colors: c, typography: t, spacing: p, radius, minTouchSize }) {
+  const label = { ...t.label, flexShrink: 1, textAlign: 'center' };
+  const center = { alignItems: 'center', justifyContent: 'center', minHeight: minTouchSize };
+  return {
+    control: { ...center, paddingVertical: p.sm, paddingHorizontal: p.md, borderRadius: radius.pill },
+    action: { flexDirection: 'row', gap: p.sm, backgroundColor: c.action },
+    actionText: { ...label, color: c.onAction },
+    inverse: { backgroundColor: c.selected },
+    inverseText: { ...label, color: c.onSelected },
+    disabled: { opacity: 0.55 },
+    pressed: { opacity: 0.8 },
+    track: { flexDirection: 'row', backgroundColor: c.chrome, padding: p.xs, borderRadius: radius.pill,
+      borderWidth: 1, borderColor: c.outline },
+    tab: { flex: 1 },
+    tabText: { ...label, color: c.onChromeMuted },
+    hint: { color: c.onSurfaceMuted },
+    search: { flexDirection: 'row', alignItems: 'center', paddingStart: p.lg, gap: p.sm,
+      borderRadius: radius.pill, borderWidth: 1, borderColor: c.outline, backgroundColor: c.surface },
+    input: { ...t.body, color: c.onSurface, flex: 1, minHeight: minTouchSize, paddingEnd: p.sm },
+    clear: { ...center, minWidth: minTouchSize },
+  };
+}
