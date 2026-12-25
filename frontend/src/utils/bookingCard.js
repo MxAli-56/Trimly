@@ -2,6 +2,21 @@ import { reviewAction } from '../services/reviewService';
 import { paymentOpen } from '../services/appointmentActions';
 import { cancellableStatus } from './cancellation';
 
+const active = new Set(['CONFIRMED', 'PENDING', 'PENDING_BARBER', 'PENDING_BARBER_APPROVAL',
+  'PENDING_CUSTOMER', 'PENDING_CUSTOMER_RESCHEDULE', 'ACCEPTED', 'IN_PROGRESS']);
+
+export function bookingBranch(row) {
+  const id = row.branchId?._id || row.branchId || row.salonId?._id || row.salonId || row.salon?._id;
+  return typeof id === 'string' && /^[a-f\d]{24}$/i.test(id) ? id : '';
+}
+
+const statusOf = row => String(row.status?.name || row.status || row.statusId?.name || '').toUpperCase();
+
+// The server sorts upcoming visits by date and time, including cancelled visits.
+export function featuredIndex(rows) {
+  return rows.findIndex(row => active.has(statusOf(row)));
+}
+
 // Re-evaluate on render so server deadlines aren't cached in UI state.
 // A notification's verification outcome can restrict the normal review action.
 export function bookingCard(booking, activeTab, outcome) {
@@ -17,9 +32,7 @@ export function bookingCard(booking, activeTab, outcome) {
       ? booking.barberId
       : booking.barber || {};
 
-  const status = String(
-    booking.status || booking.statusId?.name || 'PENDING'
-  ).toUpperCase();
+  const status = statusOf(booking) || 'PENDING';
 
   const isExpired = status === 'EXPIRED';
 
@@ -50,7 +63,7 @@ export function bookingCard(booking, activeTab, outcome) {
 
   const upcoming = activeTab === 'upcoming';
   return {
-    salon, barberName, bookingId, bookingDate, services, status, isExpired,
+    salon, barberName, barberPhoto: barber.profilePhoto || barber.userId?.profilePhoto, bookingId, bookingDate, services, status, isExpired,
     saved, action, canRefreshStatus,
     canMessage: upcoming && status === 'CONFIRMED',
     awaitingReschedule: upcoming && status === 'PENDING_CUSTOMER_RESCHEDULE',
