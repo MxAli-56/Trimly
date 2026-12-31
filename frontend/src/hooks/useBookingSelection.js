@@ -188,6 +188,8 @@ export default function useBookingSelection({ navigation, route }) {
     let active = true;
 
     const fetchDates = async () => {
+      // Coming back to this screen keeps the day that was being looked at.
+      if (selectedDate && suggestion.current) suggestion.current.date = selectedDate;
       setCheckOtherDates(false);
       setCanCheckQueue(false);
       setAvailableDates([]);
@@ -375,6 +377,26 @@ export default function useBookingSelection({ navigation, route }) {
     setSelectedSlot(slot);
   };
 
+  // A time the customer typed. The server judges it like any slot of the grid.
+  const chooseCustomTime = async (startTime) => {
+    if (!selectedBarberId || !selectedDate || !hasValidServices || !token) return 'Choose a barber and date first.';
+    try {
+      const response = await bookingService.getAvailableSlots(
+        selectedBarberId, selectedDate, serviceIds, token, startTime);
+      const slots = slotOptions(response, selectedBarberId, selectedDate, branchId, serviceIds);
+      const slot = slots.find(item => item.startTime === startTime);
+      if (!slot) return 'That time is outside the working hours or has already passed.';
+      if (!slot.isAvailable && !slot.canJoinQueue) {
+        return slot.message || 'The barber is not free at that time. Please choose another one.';
+      }
+      setAvailableSlots(slots);
+      setSelectedSlot({ ...slot, custom: true });
+      return '';
+    } catch (error) {
+      return error.response?.data?.error?.message || error.response?.data?.message || 'Could not check that time. Try again.';
+    }
+  };
+
   const handleContinue = () => {
     if (
       !hasValidServices ||
@@ -418,7 +440,7 @@ export default function useBookingSelection({ navigation, route }) {
     barbers, selectedBarber, selectedBarberId, reminding, remindMe,
     availableDates, selectedDate, checkOtherDates, otherDates,
     toggleOtherDates: () => setCheckOtherDates(value => !value),
-    availableSlots, selectedSlot, canCheckQueue, slotMessage, suggestions,
+    availableSlots, selectedSlot, chooseCustomTime, canCheckQueue, slotMessage, suggestions,
     loadingBarbers, loadingDates, loadingSlots, barberError, dateError, slotError, retry,
     handleBarberSelect, handleDateSelect, handleSlotSelect, canContinue, handleContinue,
   };

@@ -246,7 +246,9 @@ const ChatScreen = ({ route, navigation }) => {
     const formatTime = (date) => {
         if (!date) return '';
 
-        return new Date(date).toLocaleTimeString([], {
+        return new Date(date).toLocaleTimeString('en-US', {
+            timeZone: 'Asia/Karachi',
+            hour12: true,
             hour: '2-digit',
             minute: '2-digit',
         });

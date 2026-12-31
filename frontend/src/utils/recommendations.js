@@ -1,3 +1,5 @@
+import { clock12 } from './bookingUtils';
+
 // P4-36: reads GET /api/customer/me/recommendations for display.
 // Ranking, groups, scores and reasons come from the server; nothing is re-ranked here.
 
@@ -22,10 +24,10 @@ export const ratingLabel = (avg, count) =>
 export function barberStatus(group, availability = {}) {
   const info = availability || {};
   if (group === 'onBreak') {
-    return { bookable: false, canRemind: true, label: info.backAt ? `On break · back at ${info.backAt}` : 'On break' };
+    return { bookable: false, canRemind: true, label: info.backAt ? `On break · back at ${clock12(info.backAt)}` : 'On break' };
   }
   if (group === 'onLeave') {
-    const back = info.backOn ? `Back ${info.backOn}${info.backAt ? ` at ${info.backAt}` : ''}` : 'Return date not set';
+    const back = info.backOn ? `Back ${info.backOn}${info.backAt ? ` at ${clock12(info.backAt)}` : ''}` : 'Return date not set';
     const bookable = info.isBookable === true;
     return { bookable, canRemind: false, label: `On leave · ${back}${bookable ? ' · Book ahead' : ''}` };
   }

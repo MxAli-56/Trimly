@@ -166,13 +166,14 @@ const bookingService = {
   },
 
   // Get available time slots for multiple selected services
-  getAvailableSlots: async (barberId, date, serviceIds, token) => {
+  getAvailableSlots: async (barberId, date, serviceIds, token, time) => {
     const response = await api.get(
       `/api/customer/barbers/${barberId}/available-slots`,
       {
         params: {
           date,
           serviceIds: serializeServiceIds(serviceIds),
+          ...(time && { time }),
         },
         ...getAuthConfig(token),
       }

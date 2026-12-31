@@ -19,6 +19,7 @@ import { statusOf } from '../../../utils/responseUtils';
 import staff from '../../../services/ownerStaffService';
 import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
 import { toast } from '../../../utils/toast';
+import { clock12 } from '../../../utils/bookingUtils';
 
 // Push destinations already started. A remounted inbox must not replay one.
 const startedTargets = new WeakSet();
@@ -40,7 +41,7 @@ function AppointmentActions({ booking, account, navigation, refresh }) {
   const respond = action => {
     const accept = action === 'ACCEPT';
     Alert.alert(accept ? 'Accept this new time?' : 'Reject and cancel this booking?',
-      accept ? proposal.date + ' at ' + proposal.start + ' PKT. Your deposit carries over.'
+      accept ? proposal.date + ' at ' + clock12(proposal.start) + ' PKT. Your deposit carries over.'
         : 'Rejecting cancels the appointment and requests a full deposit refund. No response keeps the original time.', [
         { text: 'Back', style: 'cancel' },
         { text: accept ? 'Accept' : 'Reject and cancel', onPress: async () => {
@@ -83,7 +84,7 @@ function AppointmentActions({ booking, account, navigation, refresh }) {
   </TouchableOpacity>;
   return (
     <View>
-      <Text style={styles.message}>New time: {proposal.date} {proposal.start} - {proposal.end} PKT</Text>
+      <Text style={styles.message}>New time: {proposal.date} {clock12(proposal.start)} - {clock12(proposal.end)} PKT</Text>
       <Text style={styles.message}>Reason: {proposal.reason}</Text>
       <Text style={styles.message}>Respond by {new Date(proposal.expires).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })} PKT. No response keeps your original time.</Text>
       <TouchableOpacity disabled={busy} style={styles.action} onPress={() => respond('ACCEPT')}>
@@ -102,7 +103,7 @@ const INITIAL_VISIBLE_COUNT = 5;
 const formatWhen = (value) => {
   const date = new Date(value);
   if (date.toDateString() === new Date().toDateString()) {
-    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return date.toLocaleTimeString('en-US', { timeZone: 'Asia/Karachi', hour: 'numeric', minute: '2-digit' });
   }
   return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
 };
@@ -269,7 +270,7 @@ const NotificationsScreen = ({ navigation, route }) => {
       }
       if (!current()) return;
       const lines = [row.branchName, row.barberName || row.barberId?.name,
-        String(row.bookingDate || '').slice(0, 10), row.startTime, status.replace(/_/g, ' ')];
+        String(row.bookingDate || '').slice(0, 10), clock12(row.startTime), status.replace(/_/g, ' ')];
       if (code && ['string', 'number'].includes(typeof code)) lines.push('Appointment code ' + code);
       setBooking({ row, target });
       setDetail(lines.filter(value => typeof value === 'string' && value).join(' | '));

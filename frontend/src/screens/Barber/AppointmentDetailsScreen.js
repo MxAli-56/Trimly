@@ -472,7 +472,12 @@ export default function AppointmentDetailsScreen({ navigation, route }) {
             value={branchName}
           />
 
-          <InfoRow icon="bookmark-outline" label="Booking reference" value={String(appointmentId).slice(-8)} />
+          <InfoRow
+            icon="bookmark-outline"
+            label={base.appointmentCode ? 'Appointment code' : 'Booking reference'}
+            value={base.appointmentCode || String(appointmentId).slice(-8)}
+            highlight={!!base.appointmentCode}
+          />
         </View>
 
         {/* Services */}

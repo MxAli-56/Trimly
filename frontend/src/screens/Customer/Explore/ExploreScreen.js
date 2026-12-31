@@ -276,6 +276,24 @@ const ExploreScreen = ({ navigation }) => {
     discovery.clear();
   };
 
+  // Results follow the typing: a short pause after a letter, no search button needed.
+  useEffect(() => {
+    const words = text.trim();
+    if (!words) {
+      if (mode === 'search' || mode === 'area') { setSelected(null); setChoices(null); discovery.clear(); }
+      return undefined;
+    }
+    const next = entering === 'area' || mode === 'area' ? 'area' : 'search';
+    if (words === query && next === mode) return undefined;
+    const timer = setTimeout(() => {
+      cancelLocation();
+      setSelected(null);
+      setChoices(null);
+      discovery.load(next, words);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [text]);
+
   const onFilter = (nextMode) => {
     if (nextMode === 'area') { submit('area'); return; }
     setText('');
@@ -292,7 +310,8 @@ const ExploreScreen = ({ navigation }) => {
     [salons, view, selected, selectedId]
   );
 
-  const rows = choices || (loading ? [] : salons);
+  // While a newer search loads, the last results stay, so the list does not blink per letter.
+  const rows = choices || (loading && mode !== 'search' && mode !== 'area' ? [] : salons);
   const [visiblePhotos, setVisiblePhotos] = useState([]);
   const onVisiblePhotos = useRef(({ viewableItems }) => {
     setVisiblePhotos(viewableItems.map(row => row.item?._id).filter(Boolean));

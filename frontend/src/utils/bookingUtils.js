@@ -17,3 +17,6 @@ export function time12(value) {
   const hour = Number(match[1]);
   return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? 'PM' : 'AM'}`;
 }
+
+// For display: 24-hour "14:30" becomes "2:30 PM"; anything else is shown as it came.
+export const clock12 = value => time12(value) || value || '';

@@ -138,7 +138,8 @@ export function barberAction(id, owner, action, input, current) {
     } else if (action === 'START') {
       // An unreadable date or time is never treated as a time that has passed.
       check(input === true && state === 'CONFIRMED' && Number.isFinite(starts));
-      if (starts > Date.now()) throw new Error('You can start this service from ' + pkt(starts) + '.');
+      // The server lets a service start up to 10 minutes before the appointment.
+      if (starts - 600000 > Date.now()) throw new Error('You can start this service from ' + pkt(starts - 600000) + '.');
       result = verified(await barberService.startBooking(id, token), id, 'IN_PROGRESS');
     } else if (action === 'COMPLETE') {
       check(state === 'IN_PROGRESS' && typeof input?.paid === 'boolean' &&

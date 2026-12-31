@@ -103,6 +103,13 @@ export default function BookingTicket({ booking, card, featured, highlighted, ph
       {featured && <View style={s.cta}>
         <ActionButton label={show} icon={expanded ? 'chevron-up' : 'arrow-forward'} onPress={toggle} />
       </View>}
+      {/* Why the barber said no, in their words. */}
+      {status === 'REJECTED' && !!booking.cancelReason && (
+        <View style={s.details}>
+          <Text style={s.value}>Reason from barber</Text>
+          <Text style={s.detail}>{booking.cancelReason}</Text>
+        </View>
+      )}
       {expanded && (
         <View style={s.details}>
           {!featured && !!address && <Text style={s.detail}>{address}</Text>}
@@ -114,7 +121,7 @@ export default function BookingTicket({ booking, card, featured, highlighted, ph
             </View>
           ))}
           <View style={s.pair}><Text style={s.value}>Total</Text><Text style={s.value}>{amount(booking.totalAmount)}</Text></View>
-          {status === 'CONFIRMED' && !!booking.appointmentCode && (
+          {['CONFIRMED', 'IN_PROGRESS'].includes(status) && !!booking.appointmentCode && (
             <View style={s.pair}><Text style={s.detail}>Appointment code</Text><Text selectable style={s.value}>{booking.appointmentCode}</Text></View>
           )}
           {children}

@@ -24,6 +24,7 @@ import { useNavigation } from '@react-navigation/native';
 import { accountId } from '../../../utils/noticeRoute';
 import { QueueCard } from '../Explore/QueueStatus';
 import CancelBooking, { RefundNote } from './CancelBooking';
+import { openRebook } from '../../../utils/rebook';
 import { bookingCard, bookingBranch, featuredIndex } from '../../../utils/bookingCard';
 import useMyBookings from '../../../hooks/useMyBookings';
 
@@ -80,7 +81,7 @@ const BookingList = ({ account, route }) => {
       canMessage, awaitingReschedule, canCancel, canPay, completedVisit } = card;
     const photos = publicPhotos(salon);
     const refreshingStatus = refreshingBookingId === bookingId;
-    const actions = (canRefreshStatus || canPay || awaitingReschedule || completedVisit || status === 'CANCELLED') ? (
+    const actions = (canRefreshStatus || canPay || awaitingReschedule || completedVisit || status === 'CANCELLED' || booking.rebook) ? (
       <View style={styles.actions}>
         {canPay && (
           <TouchableOpacity style={styles.reviewButton} accessibilityRole="button"
@@ -113,6 +114,14 @@ const BookingList = ({ account, route }) => {
           <Text style={styles.reviewComment}>Awaiting barber approval. Your off-peak deposit is recorded.</Text>
         )}
         {status === 'CANCELLED' && <RefundNote bookingId={bookingId} account={account} />}
+        {/* Same salon, barber and services; only a new time has to be chosen. */}
+        {!!booking.rebook && (
+          <TouchableOpacity style={styles.reviewButton} accessibilityRole="button"
+            onPress={() => openRebook(booking.rebook, token)}>
+            <Ionicons name="calendar-outline" size={17} color={colors.onAction} />
+            <Text style={styles.reviewButtonText}>Book again</Text>
+          </TouchableOpacity>
+        )}
         {/* REVIEW BUTTON */}
         {completedVisit && (
           <View>

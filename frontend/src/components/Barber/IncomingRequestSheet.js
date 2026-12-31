@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { bk, press } from '../../constants/bookingTheme';
 import { t } from '../../utils/barberText';
+import { time12 } from '../../utils/bookingUtils';
 import ToastHost from '../shared/ToastHost';
 
 const REASONS = ['Busy with another customer', 'Not available at this time', 'My shift is ending'];
@@ -26,7 +27,8 @@ export default function IncomingRequestSheet({ request, time, waiting, working, 
   );
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onLater}>
-      <View style={styles.shade}>
+      {/* The keyboard pushes the sheet up, so the reason stays visible while typing. */}
+      <KeyboardAvoidingView style={styles.shade} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={[styles.sheet, { paddingBottom: insets.bottom + bk.spacing.lg }]} accessibilityViewIsModal>
           <View style={styles.row}>
             <View style={styles.flex}>
@@ -47,7 +49,7 @@ export default function IncomingRequestSheet({ request, time, waiting, working, 
             <View style={styles.flex}>
               <Text style={styles.name} numberOfLines={1}>{name}</Text>
               {!!services && <Text style={styles.muted} numberOfLines={2}>{services}</Text>}
-              <Text style={styles.when}>{request.date}, {request.startTime} - {request.endTime}</Text>
+              <Text style={styles.when}>{request.date}, {time12(request.startTime) || request.startTime} - {time12(request.endTime) || request.endTime}</Text>
               {Number.isFinite(request.totalAmount) && <Text style={styles.price}>Rs. {request.totalAmount.toLocaleString()}</Text>}
               {!!request.exceedsWorkingHours && <Text style={styles.warning}>Ends after your working hours</Text>}
             </View>
@@ -64,9 +66,12 @@ export default function IncomingRequestSheet({ request, time, waiting, working, 
                   </Pressable>
                 ))}
               </View>
+              <TextInput style={styles.input} value={reason} onChangeText={setReason} maxLength={500} multiline
+                placeholder={t('Or write your own reason (shown to customer)')} placeholderTextColor={bk.muted.color}
+                accessibilityLabel="Rejection reason" />
               <View style={styles.row}>
                 {button('Go back', () => setRejecting(false), true)}
-                {button('Reject request', () => onReject(reason), false, working === 'REJECT', !reason)}
+                {button('Reject request', () => onReject(reason.trim()), false, working === 'REJECT', reason.trim().length < 3)}
               </View>
             </>
           ) : (
@@ -79,7 +84,7 @@ export default function IncomingRequestSheet({ request, time, waiting, working, 
             <Text style={styles.detailsText}>View details</Text>
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
       <ToastHost />
     </Modal>
   );
@@ -108,6 +113,7 @@ const styles = StyleSheet.create({
     backgroundColor: bk.c.surface, borderWidth: 1, borderColor: bk.c.border },
   chipOn: { ...bk.chosen },
   chipText: { ...bk.muted, fontSize: 12, color: bk.c.text },
+  input: { ...bk.field, minHeight: 64, padding: bk.spacing.md, textAlignVertical: 'top', fontSize: 14, color: bk.c.text },
   button: { flex: 1 },
   quiet: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: bk.radius.pill,
     backgroundColor: bk.c.surface, borderWidth: 1, borderColor: bk.c.border },

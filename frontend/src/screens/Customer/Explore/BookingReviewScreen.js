@@ -14,6 +14,7 @@ import DepositSheet from '../../../components/Customer/DepositSheet';
 import QueueStatus from './QueueStatus';
 import useBookingReview from '../../../hooks/useBookingReview';
 import ToastHost from '../../../components/shared/ToastHost';
+import { clock12 } from '../../../utils/bookingUtils';
 
 export { findExisting } from '../../../services/bookingRecovery';
 
@@ -62,7 +63,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
           <SummaryRow icon="person-outline" label="Barber" value={barberName} />
           <SummaryRow icon="calendar-outline" label="Date" value={formatDate(selectedDate)} />
           <SummaryRow icon="time-outline" label="Time"
-            value={(selectedSlot?.startTime || 'Not selected') + (selectedSlot?.endTime ? ` – ${selectedSlot.endTime}` : '')} />
+            value={(clock12(selectedSlot?.startTime) || 'Not selected') + (selectedSlot?.endTime ? ` – ${clock12(selectedSlot.endTime)}` : '')} />
           <SummaryRow icon="hourglass-outline" label="Duration" value={formatDuration(totalDuration)} />
         </View>
 
@@ -241,7 +242,7 @@ const BookingReviewScreen = ({ navigation, route }) => {
         transparent
         animationType="fade"
         statusBarTranslucent
-        onRequestClose={() => {}}
+        onRequestClose={() => navigation.popToTop()}
       >
         <View style={styles.modalOverlay}>
           <ScrollView style={styles.successModal} contentContainerStyle={styles.successContent}>

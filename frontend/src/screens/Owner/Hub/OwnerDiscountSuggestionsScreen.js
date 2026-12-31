@@ -12,7 +12,7 @@ import ownerService from '../../../services/ownerService';
 import { scopeNow, sameScope } from '../../../store/ownerScope';
 import useAuthStore from '../../../store/useAuthStore';
 import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
-import { accountOf, idOf } from '../../../utils/bookingUtils';
+import { accountOf, idOf, clock12 } from '../../../utils/bookingUtils';
 import { supports } from '../../../utils/featureFlags';
 import {
   DISCOUNT_STATUS_TEXT, STATUS_TEXT, barPercent, dayLabel, decisionFailure, hours, readDay, readDiscount, readWindow,
@@ -272,7 +272,7 @@ export function DiscountList({ token, branchId, account, version, onNew, onNotic
               </Text>
             </View>
             <Text style={ui.text}>
-              <Text style={ui.gold}>{row.discountPercentage}%</Text> off{row.startTime ? ` · ${row.startTime}–${row.endTime}` : ' · whole day'}
+              <Text style={ui.gold}>{row.discountPercentage}%</Text> off{row.startTime ? ` · ${clock12(row.startTime)}–${clock12(row.endTime)}` : ' · whole day'}
             </Text>
             <Text style={ui.muted}>
               {row.appliesToAllServices ? 'All services' : row.services.map(service => service.name).filter(Boolean).join(', ') ||

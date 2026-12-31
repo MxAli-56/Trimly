@@ -1,8 +1,6 @@
 import Colors from './Colors';
 import { themes } from '../theme/themes';
 
-// The booking journey: salon, services, barber, time, review, payment and confirmation.
-// Light and warm: cream page, white cards, brand gold for the main actions.
 const { spacing: p, radius: r, typography: t, minTouchSize, colors: tones, luxury } = themes.light;
 
 const c = {
@@ -14,7 +12,7 @@ const c = {
   muted: Colors.textSecondary,
   gold: Colors.secondary,
   goldSoft: Colors.goldDeep,
-  // Buttons and chosen dates or times are brand gold with ink writing.
+
   fill: Colors.secondary,
   onGold: Colors.primary,
   onPhoto: tones.onPhoto,

@@ -9,6 +9,7 @@ import useSalonForm from '../../../hooks/useSalonForm';
 import { useStaffRead, useStaffWrite } from './useOwnerStaff';
 import { toast } from '../../../utils/toast';
 import ToastHost from '../../../components/shared/ToastHost';
+import { clock12 } from '../../../utils/bookingUtils';
 
 export default function SubstituteModal({ scope, booking, close, refresh }) {
   const load = useCallback(() => staff.options(scope, booking), [scope, booking]);
@@ -34,7 +35,7 @@ export default function SubstituteModal({ scope, booking, close, refresh }) {
       else toast.success('Booking cancelled. Refund recorded: Rs ' + result.refundedAmount, 4000);
     });
     Alert.alert(label + '?', (booking.customerName || 'Customer') + ' · ' + staffDate(booking.bookingDate) +
-      ' at ' + booking.startTime + '\n' + terms, [
+      ' at ' + clock12(booking.startTime) + '\n' + terms, [
       { text: 'Go back', style: 'cancel' },
       { text: label, style: choice ? 'default' : 'destructive', onPress: send },
     ]);
@@ -50,7 +51,7 @@ export default function SubstituteModal({ scope, booking, close, refresh }) {
             </Pressable>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-            <Text style={styles.muted}>{booking.customerName || 'Customer'} · {staffDate(booking.bookingDate)} · {booking.startTime} – {booking.endTime}</Text>
+            <Text style={styles.muted}>{booking.customerName || 'Customer'} · {staffDate(booking.bookingDate)} · {clock12(booking.startTime)} – {clock12(booking.endTime)}</Text>
             {loading && <ActivityIndicator color={Colors.secondary} />}
             {!!error && <Text style={styles.danger}>{error}</Text>}
             {!!data && <>

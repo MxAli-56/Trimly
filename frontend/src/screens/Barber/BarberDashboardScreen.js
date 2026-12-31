@@ -15,6 +15,7 @@ import { rupees as formatMoney } from '../../utils/formatMoney';
 import { Feedback, readState } from '../../components/ui/Feedback';
 import Colors from '../../constants/Colors';
 import { t } from '../../utils/barberText';
+import { time12 } from '../../utils/bookingUtils';
 
 const SLOT = {
   AVAILABLE: { bg: '#1F4D36', label: 'Free' },
@@ -48,14 +49,14 @@ export default function BarberDashboardScreen({ navigation }) {
 
   // Where the barber stands right now, from existing data only: the break and today's timeline.
   const status = (() => {
-    if (onBreak) return { kind: 'break', text: t('On break until {time}', { time: activeBreak.endTime }) };
+    if (onBreak) return { kind: 'break', text: t('On break until {time}', { time: time12(activeBreak.endTime) || activeBreak.endTime }) };
     if (!dailyTimeline) return null;
     if (dailyTimeline.isUnavailable) {
       return { kind: 'off', text: `${t('Unavailable')}${dailyTimeline.unavailabilityReason ? `: ${dailyTimeline.unavailabilityReason}` : ''}` };
     }
     if (!dailyTimeline.isWorkingDay) return { kind: 'off', text: t('Off today') };
     const hours = dailyTimeline.workingHours;
-    return { kind: 'working', text: t('Working {from} to {to}', { from: hours?.start || '--:--', to: hours?.end || '--:--' }) };
+    return { kind: 'working', text: t('Working {from} to {to}', { from: time12(hours?.start) || '--:--', to: time12(hours?.end) || '--:--' }) };
   })();
 
   const renderRequest = () => {
@@ -71,7 +72,7 @@ export default function BarberDashboardScreen({ navigation }) {
         </View>
         <Text style={styles.requestText}>{services || t('Service not available')}</Text>
         <Text style={styles.requestText}>
-          {request.date}, {request.startTime} to {request.endTime}
+          {request.date}, {time12(request.startTime) || request.startTime} to {time12(request.endTime) || request.endTime}
         </Text>
         <View style={styles.requestBottom}>
           <Text style={styles.requestAmount}>{formatMoney(request.totalAmount)}</Text>
@@ -115,8 +116,8 @@ export default function BarberDashboardScreen({ navigation }) {
                 <View key={`${slot.time}-${i}`} style={[styles.slotWrap, risky && styles.slotWrapWide]}>
                   <View style={[styles.slot, { backgroundColor: s.bg }, risky && styles.slotWide]}>
                     <View style={risky ? styles.slotWideText : undefined}>
-                      <Text style={styles.slotTime}>{slot.time}</Text>
-                      <Text style={styles.slotLabel}>{t(s.label)}</Text>
+                      <Text style={styles.slotTime}>{time12(slot.time) || slot.time}</Text>
+                      <Text style={styles.slotLabel}>{t(slot.status === 'ON_BREAK' ? 'Break' : slot.status === 'ON_LEAVE' ? 'On leave' : s.label)}</Text>
                     </View>
                     {risky && <RiskBadge booking={slot} status={slot.status} />}
                   </View>

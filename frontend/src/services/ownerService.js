@@ -200,6 +200,18 @@ const ownerService = {
     return data;
   },
 
+  async getCancelledBookings(token, branchId, page = 1) {
+    const response = await api.get('/api/owner/cancelled-bookings', {
+      ...pricingConfig(token, branchId),
+      params: { branchId, page },
+    });
+    const data = response.data?.data;
+    if (response.data?.success !== true || data?.branchId !== branchId || !Array.isArray(data.bookings)) {
+      throw new Error('Could not load cancelled bookings.');
+    }
+    return data;
+  },
+
   // Schedule change requests that barbers sent to this salon's owner.
   async getScheduleRequests(token, branchId) {
     const response = await api.get('/api/owner/schedule/requests', {

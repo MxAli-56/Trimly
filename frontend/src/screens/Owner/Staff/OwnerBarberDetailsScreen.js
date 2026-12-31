@@ -22,7 +22,7 @@ import Colors from '../../../constants/Colors';
 import useSalonForm from '../../../hooks/useSalonForm';
 import { useStaffRead, useStaffScope, useStaffWrite } from './useOwnerStaff';
 import ownerStaffService from '../../../services/ownerStaffService';
-import { karachiDate } from '../../../utils/bookingUtils';
+import { karachiDate, clock12 } from '../../../utils/bookingUtils';
 import { toast } from '../../../utils/toast';
 
 const formatDay = (day) => {
@@ -236,7 +236,7 @@ const OwnerBarberDetailsScreen = () => {
 
               <Text style={styles.scheduleTime}>
                 {item.isWorkingDay
-                  ? `${item.startTime || '—'} – ${item.endTime || '—'}`
+                  ? `${clock12(item.startTime) || '—'} – ${clock12(item.endTime) || '—'}`
                   : 'Day off'}
               </Text>
             </View>

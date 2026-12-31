@@ -12,7 +12,7 @@ import { staffDate } from '../../../services/ownerStaffService';
 import { scopeNow, sameScope } from '../../../store/ownerScope';
 import useAuthStore from '../../../store/useAuthStore';
 import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
-import { accountOf, idOf } from '../../../utils/bookingUtils';
+import { accountOf, idOf, clock12 } from '../../../utils/bookingUtils';
 
 const DAY = {
   MONDAY: 'Monday', TUESDAY: 'Tuesday', WEDNESDAY: 'Wednesday', THURSDAY: 'Thursday',
@@ -21,7 +21,7 @@ const DAY = {
 
 // What a requested day says: hours and break, or a day off.
 const dayText = (day) => (day.isWorkingDay
-  ? `${day.startTime} – ${day.endTime}${day.breakStart && day.breakEnd ? ` · break ${day.breakStart} – ${day.breakEnd}` : ''}`
+  ? `${clock12(day.startTime)} – ${clock12(day.endTime)}${day.breakStart && day.breakEnd ? ` · break ${clock12(day.breakStart)} – ${clock12(day.breakEnd)}` : ''}`
   : 'Day off');
 
 export default function OwnerScheduleRequestsScreen({ navigation }) {

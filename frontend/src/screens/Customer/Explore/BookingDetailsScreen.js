@@ -8,26 +8,30 @@ import formatDuration from '../../../utils/formatDuration';
 import SuggestedTimes from '../../../components/shared/SuggestedTimes';
 import BookingHeader from '../../../components/Customer/booking/BookingHeader';
 import { BarberAvatar, barberPhoto } from '../../../components/Customer/BarberCard';
+import { clock12 } from '../../../utils/bookingUtils';
+import CustomTime from '../../../components/Customer/booking/CustomTime';
 
 const heading = barber => ({ available: 'Available', onBreak: 'On break', onLeave: 'On leave' })[barber.group];
 
 const availabilityLabel = barber => {
   const info = barber.recommendation?.availability;
-  if (barber.currentBreak) return barber.currentBreak.endTime ? 'Back at ' + barber.currentBreak.endTime : 'On break';
+  if (barber.currentBreak) return barber.currentBreak.endTime ? 'Back at ' + clock12(barber.currentBreak.endTime) : 'On break';
   if (barber.group === 'onLeave') {
-    const back = info?.backOn ? 'Back ' + info.backOn + (info.backAt ? ' at ' + info.backAt : '') : 'On leave';
+    const back = info?.backOn ? 'Back ' + info.backOn + (info.backAt ? ' at ' + clock12(info.backAt) : '') : 'On leave';
     return back + (canBook(barber) ? ' · Book ahead' : '');
   }
   if (!canBook(barber)) return 'Unavailable';
   return info?.bookingFlow === 'OFF_PEAK' ? 'Off-peak · Barber confirms later' : 'Available';
 };
 
+const CLOSED_LABELS = { BOOKED: 'Booked', BARBER_ON_BREAK: 'Break', BARBER_ON_LEAVE: 'On leave' };
+
 const BookingDetailsScreen = ({ navigation, route }) => {
   const {
     salon, totalAmount, totalDuration, selectedServices, hasValidServices,
     barbers, selectedBarber, selectedBarberId, reminding, remindMe,
     availableDates, selectedDate, checkOtherDates, otherDates, toggleOtherDates,
-    availableSlots, selectedSlot, canCheckQueue, slotMessage, suggestions,
+    availableSlots, selectedSlot, chooseCustomTime, canCheckQueue, slotMessage, suggestions,
     loadingBarbers, loadingDates, loadingSlots, barberError, dateError, slotError, retry,
     handleBarberSelect, handleDateSelect, handleSlotSelect, canContinue, handleContinue,
   } = useBookingSelection({ navigation, route });
@@ -258,10 +262,10 @@ const BookingDetailsScreen = ({ navigation, route }) => {
                         accessibilityRole="button"
                         onPress={() => handleSlotSelect(slot)}
                       >
-                        <Text style={[styles.slotText, isSelected && styles.onGold]}>{slot.startTime}</Text>
+                        <Text style={[styles.slotText, isSelected && styles.onGold]}>{clock12(slot.startTime)}</Text>
                         {!slot.isAvailable && (
                           <Text style={[styles.slotNote, isSelected && styles.onGold]}>
-                            {slot.canJoinQueue ? 'Queue' : slot.unavailableReason === 'BARBER_ON_BREAK' ? 'Break' : 'Unavailable'}
+                            {slot.canJoinQueue ? 'Queue' : CLOSED_LABELS[slot.unavailableReason] || 'Unavailable'}
                           </Text>
                         )}
                         {slot.endsAfterClosing && slot.isAvailable ? (
@@ -271,6 +275,8 @@ const BookingDetailsScreen = ({ navigation, route }) => {
                     );
                   })}
                 </View>
+                {/* Remounted on another barber or date, so an old answer does not linger. */}
+                <CustomTime key={`${selectedBarber?._id}-${selectedDate}`} onChoose={chooseCustomTime} />
               </>
             )}
 
@@ -296,7 +302,7 @@ const BookingDetailsScreen = ({ navigation, route }) => {
         <View style={styles.footerLine}>
           <Text style={[styles.muted, styles.flex]} accessibilityLiveRegion="polite">
             {onTime
-              ? [dateLabel, selectedSlot ? `${selectedSlot.startTime} - ${selectedSlot.endTime}` : ''].filter(Boolean).join(', ') || 'Choose a date and time'
+              ? [dateLabel, selectedSlot ? `${clock12(selectedSlot.startTime)} - ${clock12(selectedSlot.endTime)}` : ''].filter(Boolean).join(', ') || 'Choose a date and time'
               : selectedBarber ? getBarberName(selectedBarber) : 'Choose a barber'}
           </Text>
           <Text style={styles.total}>Rs. {formatAmount(totalAmount)}</Text>

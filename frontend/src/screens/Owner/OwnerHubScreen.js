@@ -27,7 +27,8 @@ const formatTime = (value) => {
 
   if (Number.isNaN(date.getTime())) return value;
 
-  return date.toLocaleTimeString([], {
+  return date.toLocaleTimeString('en-US', {
+    hour12: true,
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -277,6 +278,22 @@ const OwnerHubScreen = () => {
           <View style={styles.quietText}>
             <Text style={styles.quietTitle}>Schedule requests</Text>
             <Text style={styles.quietSubtitle}>Approve or reject barbers' schedule changes.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={Colors.textSecondary} />
+        </Pressable>
+
+        {/* Bookings customers or the salon called off */}
+        <Pressable
+          style={touch(styles.quietCard)}
+          accessibilityRole="button"
+          onPress={() => navigation.navigate('OwnerCancelledBookings')}
+        >
+          <View style={styles.quietIcon}>
+            <Ionicons name="close-circle-outline" size={20} color={Colors.secondary} />
+          </View>
+          <View style={styles.quietText}>
+            <Text style={styles.quietTitle}>Cancelled bookings</Text>
+            <Text style={styles.quietSubtitle}>See cancelled visits and their reasons.</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={Colors.textSecondary} />
         </Pressable>

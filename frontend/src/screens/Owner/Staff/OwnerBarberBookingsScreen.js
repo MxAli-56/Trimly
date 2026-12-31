@@ -6,6 +6,7 @@ import Colors from '../../../constants/Colors';
 import staff, { staffDate } from '../../../services/ownerStaffService';
 import { useStaffRead, useStaffScope } from './useOwnerStaff';
 import SubstituteModal from './SubstituteModal';
+import { clock12 } from '../../../utils/bookingUtils';
 
 const filters = [
   ['ALL', 'All'],
@@ -70,7 +71,7 @@ const OwnerBarberBookingsScreen = ({ navigation, route }) => {
         <Text style={styles.statusText}>{filters.find(([id]) => id === item.status)?.[1]}</Text>
       </View>
       <View style={styles.cardDivider} />
-      <Text style={styles.sectionTitle}>{staffDate(item.bookingDate)} · {item.startTime} – {item.endTime}</Text>
+      <Text style={styles.sectionTitle}>{staffDate(item.bookingDate)} · {clock12(item.startTime)} – {clock12(item.endTime)}</Text>
       <Text style={styles.detailRowText}>{item.barberName || 'Unassigned'}{item.services ? ' · ' + item.services : ''}</Text>
       {!!item.issue && <Text style={styles.detailRowText}>{item.issue}</Text>}
       {!!item.autoCancelAt && <Text style={styles.errorText}>
