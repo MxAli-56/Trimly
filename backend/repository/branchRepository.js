@@ -1,3 +1,4 @@
+import { escapeRegex } from "../utils/escapeRegex.js";
 import Branch from "../model/branchModel.js";
 import mongoose from "mongoose";
 import { approvedBranchFilter } from "../config/branchVisibility.js";
@@ -18,14 +19,14 @@ export const findAllActiveBranches = async (filters = {}) => {
 
   if (filters.city) {
     query.city = {
-      $regex: filters.city,
+      $regex: escapeRegex(filters.city),
       $options: "i",
     };
   }
 
   if (filters.area) {
     query.area = {
-      $regex: filters.area,
+      $regex: escapeRegex(filters.area),
       $options: "i",
     };
   }
@@ -61,6 +62,12 @@ export const findApprovedBranchById = async (branchId) => {
   );
 };
 
+// What the booking rules need to know about a salon.
+export const findBranchHours = async (branchId) => {
+  if (!mongoose.Types.ObjectId.isValid(branchId)) return null;
+  return await Branch.findById(branchId).select("openingHours isOpen").lean();
+};
+
 // ObjectIds of every approved salon, for queries that span all salons.
 export const findAllApprovedBranchObjectIds = async () =>
   Branch.distinct("_id", publicBranchQuery());
@@ -82,8 +89,6 @@ export const findApprovedBranchIds = async (branchIds) => {
   return rows.map((row) => String(row._id));
 };
 
-const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 const findPublicBranches = (filter) =>
   Branch.find(publicBranchQuery(filter))
     .select(PUBLIC_LIST_FIELDS)
@@ -97,7 +102,7 @@ export const searchBranches = async (searchText) => {
   const exact = await findPublicBranches({
     $and: searchText.split(/\s+/).map((word) => ({
       $or: ["name", "area", "city", "address"].map((field) => ({
-        [field]: { $regex: literal(word), $options: "i" },
+        [field]: { $regex: escapeRegex(word), $options: "i" },
       })),
     })),
   });
@@ -105,7 +110,7 @@ export const searchBranches = async (searchText) => {
   if (exact.length || letters.length < 3) return exact;
 
   // Nothing matched: offer similar names, where the letters appear in this order.
-  const loose = [...letters].map(literal).join(".{0,2}");
+  const loose = [...letters].map(escapeRegex).join(".{0,2}");
   return findPublicBranches({
     $or: ["name", "area"].map((field) => ({ [field]: { $regex: loose, $options: "i" } })),
   });
@@ -114,7 +119,7 @@ export const searchBranches = async (searchText) => {
 export const findBranchesByArea = async (area) => {
   return await Branch.find(publicBranchQuery({
     area: {
-      $regex: area,
+      $regex: escapeRegex(area),
       $options: "i",
     },
   }))
