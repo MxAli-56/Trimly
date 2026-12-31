@@ -202,3 +202,9 @@ export const ownerCancelBookingSchema = Joi.object({
   branchId: branchIdRule,
   reason: substituteReasonRule,
 });
+
+export const cancelledBookingsQuerySchema = Joi.object({
+  branchId: branchIdRule,
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(50).default(20),
+});

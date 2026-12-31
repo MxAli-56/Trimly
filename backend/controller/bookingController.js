@@ -629,7 +629,7 @@ export const startBarberBooking = async (req, res) => {
         res,
         409,
         error.message,
-        "The appointment time has not arrived yet",
+        "A service can be started from 10 minutes before the appointment time",
         error.details,
       );
 

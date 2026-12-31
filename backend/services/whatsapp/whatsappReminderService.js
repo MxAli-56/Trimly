@@ -2,6 +2,7 @@ import Booking from "../../model/bookingModel.js";
 import Status from "../../model/statusModel.js";
 import WhatsAppReminder from "../../model/whatsappReminderModel.js";
 import { sendWhatsAppTemplate } from "./whatsappCloudApiService.js";
+import { clock12 } from "../../utils/karachiTime.js";
 
 const TIMEZONE_OFFSET = "+05:00";
 
@@ -146,7 +147,7 @@ const getReminderParameters = (booking, reminderType) => {
     reminderType === "24H" ? "24 hours" : "1 hour",
     branch?.name || "TRIMLY Salon",
     getDisplayDate(booking),
-    booking.startTime,
+    clock12(booking.startTime),
     booking.appointmentCode,
   ];
 };

@@ -1,4 +1,6 @@
 import express from "express";
+import { GetCancelledBookings } from "../controller/ownerController.js";
+import { cancelledBookingsQuerySchema } from "../validation/owner/barberManagementValidation.js";
 import {
   ReviewScheduleRequest,
   EnableBarberMode,
@@ -181,6 +183,9 @@ router.get("/barbers", validateQuery(listBarbersQuerySchema), GetBarbersList);
 // Statistics (branchId required in query)
 router.get("/statistics", validateQuery(ownerStatisticsQuerySchema), GetSalonStatistics);
 router.get("/barbers/:barberProfileId/statistics", validateParams(barberProfileIdParamSchema), validateQuery(ownerStatisticsQuerySchema), GetBarberStatistics);
+
+// Cancelled bookings of one salon
+router.get("/cancelled-bookings", validateQuery(cancelledBookingsQuerySchema), GetCancelledBookings);
 
 // Get Barber Details
 router.get("/barbers/:barberProfileId", validateParams(barberProfileIdParamSchema), GetBarberDetail);

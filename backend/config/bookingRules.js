@@ -68,6 +68,10 @@ export const DEPOSIT_RATE = 0.3;
 export const calculateDeposit = (totalAmount) =>
   Math.round(totalAmount * DEPOSIT_RATE * 100) / 100;
 
+// A service may be started this long before its appointment time, for a customer
+// who arrives early.
+export const EARLY_START_MINUTES = 10;
+
 // A barber may mark a customer as a no-show this long after the start time.
 export const NO_SHOW_GRACE_MINUTES = 10;
 

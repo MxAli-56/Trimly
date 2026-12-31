@@ -12,6 +12,7 @@ import { isLoyaltyAutomationEnabled } from "../../config/automation.js";
 import { getRebookInfo } from "../booking/rebookService.js";
 import { getIO } from "../../config/socket.js";
 import { sendExpoPushNotification } from "./expoPushService.js";
+import { clock12 } from "../../utils/karachiTime.js";
 
 const REMINDER_TYPE = "APPOINTMENT_REMINDER_1H";
 
@@ -32,8 +33,8 @@ const getAppointmentDateTime = (booking) => {
 // The reminder text for one person: the customer or the barber of the booking.
 const reminderMessage = (booking, userId) =>
   String(userId) === String(booking.barberId)
-    ? `You have an appointment scheduled for ${booking.startTime}.`
-    : `Your TRIMLY appointment is scheduled for ${booking.startTime}. Please arrive on time.`;
+    ? `You have an appointment scheduled for ${clock12(booking.startTime)}.`
+    : `Your TRIMLY appointment is scheduled for ${clock12(booking.startTime)}. Please arrive on time.`;
 
 const getRecipients = (booking) => [
   booking.customerId,
@@ -99,8 +100,8 @@ const createConfirmationNotification = async (
       title: "Booking Confirmed",
       message:
         String(userId) === String(booking.barberId)
-          ? `Deposit received. The booking at ${booking.startTime} is confirmed.`
-          : `Your TRIMLY appointment has been confirmed for ${booking.startTime}.`,
+          ? `Deposit received. The booking at ${clock12(booking.startTime)} is confirmed.`
+          : `Your TRIMLY appointment has been confirmed for ${clock12(booking.startTime)}.`,
       data: {
         bookingId: String(booking._id),
         startTime: booking.startTime,
@@ -257,7 +258,7 @@ export const notifyOffPeakRequest = (booking) =>
     booking._id,
     "OFF_PEAK_REQUEST",
     "New booking request",
-    `Paid request for ${bookingDay(booking)} at ${booking.startTime}. Please respond at least 1 hour before.`,
+    `Paid request for ${bookingDay(booking)} at ${clock12(booking.startTime)}. Please respond at least 1 hour before.`,
     bookingData(booking),
   );
 
@@ -282,7 +283,7 @@ export const notifyOffPeakRejected = async (booking, reason) =>
     booking._id,
     "OFF_PEAK_REJECTED",
     "Booking rejected",
-    `Your request for ${bookingDay(booking)} at ${booking.startTime} was rejected.${reasonText(reason ?? booking.cancelReason)} Your deposit will be refunded.`,
+    `Your request for ${bookingDay(booking)} at ${clock12(booking.startTime)} was rejected.${reasonText(reason ?? booking.cancelReason)} Your deposit will be refunded.`,
     await rebookData(booking),
   );
 
@@ -292,7 +293,7 @@ export const notifyOffPeakCancelled = async (booking) =>
     booking._id,
     "OFF_PEAK_CANCELLED",
     "Booking cancelled",
-    `The barber did not respond to your request for ${bookingDay(booking)} at ${booking.startTime}. Your deposit will be refunded.`,
+    `The barber did not respond to your request for ${bookingDay(booking)} at ${clock12(booking.startTime)}. Your deposit will be refunded.`,
     await rebookData(booking),
   );
 
@@ -306,7 +307,7 @@ export const notifyBookingRequest = (booking) =>
     booking._id,
     "BOOKING_REQUEST",
     "New booking request",
-    `New request for ${bookingDay(booking)} at ${booking.startTime}. Please respond within 2 minutes.`,
+    `New request for ${bookingDay(booking)} at ${clock12(booking.startTime)}. Please respond within 2 minutes.`,
     bookingData(booking),
   );
 
@@ -316,7 +317,7 @@ export const notifyBookingRejected = async (booking) =>
     booking._id,
     "BOOKING_REJECTED",
     "Booking rejected",
-    `Your request for ${bookingDay(booking)} at ${booking.startTime} was rejected.${reasonText(booking.cancelReason)} Please choose another slot or barber.`,
+    `Your request for ${bookingDay(booking)} at ${clock12(booking.startTime)} was rejected.${reasonText(booking.cancelReason)} Please choose another slot or barber.`,
     await rebookData(booking),
   );
 
@@ -337,7 +338,7 @@ export const notifyBarberDepositExpired = (booking) =>
     booking._id,
     "BOOKING_EXPIRED",
     "Deposit not paid",
-    `The customer did not pay the deposit in time. Your ${booking.startTime} slot on ${bookingDay(booking)} is free again.`,
+    `The customer did not pay the deposit in time. Your ${clock12(booking.startTime)} slot on ${bookingDay(booking)} is free again.`,
     bookingData(booking),
   );
 
@@ -347,7 +348,7 @@ export const notifyQueuePromoted = (entry, booking) =>
     booking._id,
     "QUEUE_PROMOTED",
     "Your turn",
-    `Your request for ${bookingDay(booking)} at ${booking.startTime} moved from the queue to barber approval.`,
+    `Your request for ${bookingDay(booking)} at ${clock12(booking.startTime)} moved from the queue to barber approval.`,
     { ...bookingData(booking), queueId: String(entry._id) },
   );
 
@@ -357,7 +358,7 @@ export const notifyQueueSlotTaken = async (entry) =>
     entry._id,
     "QUEUE_SLOT_TAKEN",
     "Slot already booked",
-    `The ${entry.startTime} slot is already booked. Please select another slot or barber.`,
+    `The ${clock12(entry.startTime)} slot is already booked. Please select another slot or barber.`,
     await queueData(entry),
   );
 
@@ -678,7 +679,7 @@ const answerBy = (booking) =>
         timeZone: "Asia/Karachi",
         dateStyle: "medium",
         timeStyle: "short",
-        hourCycle: "h23",
+        hourCycle: "h12",
       }).format(new Date(booking.holdExpiresAt))}.`
     : "Please answer within 5 minutes.";
 
@@ -689,7 +690,7 @@ export const notifyRescheduleRequested = (booking) =>
     booking._id,
     "RESCHEDULE_REQUESTED",
     "New time proposed",
-    `The barber asks to move your appointment from ${bookingDay(booking)} ${booking.startTime} to ${proposedDay(booking)} ${booking.rescheduleProposedStartTime}.${reasonText(booking.rescheduleReason)} ${answerBy(booking)} If you do not answer, your appointment stays as it is.`,
+    `The barber asks to move your appointment from ${bookingDay(booking)} ${clock12(booking.startTime)} to ${proposedDay(booking)} ${clock12(booking.rescheduleProposedStartTime)}.${reasonText(booking.rescheduleReason)} ${answerBy(booking)} If you do not answer, your appointment stays as it is.`,
     rescheduleData(booking),
   );
 
@@ -700,7 +701,7 @@ export const notifyRescheduleAccepted = (booking) =>
     booking._id,
     "RESCHEDULE_ACCEPTED",
     "Reschedule accepted",
-    `The customer accepted. The appointment is now ${bookingDay(booking)} at ${booking.startTime}.`,
+    `The customer accepted. The appointment is now ${bookingDay(booking)} at ${clock12(booking.startTime)}.`,
     bookingData(booking),
   );
 
@@ -710,7 +711,7 @@ export const notifyRescheduleRejected = (booking) =>
     booking._id,
     "RESCHEDULE_REJECTED",
     "Reschedule rejected",
-    `The customer rejected the new time, so the appointment of ${bookingDay(booking)} at ${booking.startTime} is cancelled and the deposit is refunded.`,
+    `The customer rejected the new time, so the appointment of ${bookingDay(booking)} at ${clock12(booking.startTime)} is cancelled and the deposit is refunded.`,
     bookingData(booking),
   );
 
@@ -721,7 +722,7 @@ export const notifyRescheduleExpired = async (booking) => {
     booking._id,
     "RESCHEDULE_EXPIRED",
     "Time change expired",
-    `You did not answer in time, so your appointment stays on ${bookingDay(booking)} at ${booking.startTime}.`,
+    `You did not answer in time, so your appointment stays on ${bookingDay(booking)} at ${clock12(booking.startTime)}.`,
     bookingData(booking),
   );
   await sendRepeatable(
@@ -729,7 +730,7 @@ export const notifyRescheduleExpired = async (booking) => {
     booking._id,
     "RESCHEDULE_EXPIRED",
     "No answer to your proposal",
-    `The customer did not answer, so the appointment stays on ${bookingDay(booking)} at ${booking.startTime}.`,
+    `The customer did not answer, so the appointment stays on ${bookingDay(booking)} at ${clock12(booking.startTime)}.`,
     bookingData(booking),
   );
 };
@@ -741,7 +742,7 @@ export const notifyRescheduleFailed = async (booking, reason) => {
     booking._id,
     "RESCHEDULE_FAILED",
     "Time change not possible",
-    `The new time is no longer available, so your appointment stays on ${bookingDay(booking)} at ${booking.startTime}.`,
+    `The new time is no longer available, so your appointment stays on ${bookingDay(booking)} at ${clock12(booking.startTime)}.`,
     bookingData(booking),
   );
   await sendRepeatable(
@@ -821,7 +822,7 @@ export const notifyBookingAccepted = (booking) =>
     booking._id,
     "BOOKING_ACCEPTED",
     "Booking accepted",
-    `Your request for ${bookingDay(booking)} at ${booking.startTime} was accepted. Please pay the deposit of PKR ${booking.depositAmount} within ${PAYMENT_HOLD_MINUTES} minutes.`,
+    `Your request for ${bookingDay(booking)} at ${clock12(booking.startTime)} was accepted. Please pay the deposit of PKR ${booking.depositAmount} within ${PAYMENT_HOLD_MINUTES} minutes.`,
     {
       ...bookingData(booking),
       depositAmount: booking.depositAmount,
@@ -836,7 +837,7 @@ export const notifyBookingCancelled = (booking, { reason, isLateCancel }) =>
     booking._id,
     "BOOKING_CANCELLED",
     "Booking cancelled",
-    `The customer cancelled the appointment of ${bookingDay(booking)} at ${booking.startTime}.${reasonText(reason)} The slot is free again.`,
+    `The customer cancelled the appointment of ${bookingDay(booking)} at ${clock12(booking.startTime)}.${reasonText(reason)} The slot is free again.`,
     { ...bookingData(booking), reason, isLateCancel: Boolean(isLateCancel) },
   );
 
@@ -846,7 +847,7 @@ export const notifyBookingNoShow = (booking) =>
     booking._id,
     "BOOKING_NO_SHOW",
     "Missed appointment",
-    `You did not show up for your appointment on ${bookingDay(booking)} at ${booking.startTime}, so the deposit of PKR ${booking.depositAmount} is not refunded.`,
+    `You did not show up for your appointment on ${bookingDay(booking)} at ${clock12(booking.startTime)}, so the deposit of PKR ${booking.depositAmount} is not refunded.`,
     { ...bookingData(booking), depositForfeited: true },
   );
 
@@ -932,7 +933,7 @@ export const notifyBookingSubstituted = (booking, { barberName, reason }) =>
     booking._id,
     "BOOKING_SUBSTITUTED",
     "Your barber was changed",
-    `The salon changed your barber for ${bookingDay(booking)} at ${booking.startTime} to ${barberName}.${reasonText(reason)} Your appointment stays confirmed. If you prefer not to keep it, you can cancel up to 1 hour before the appointment and get your deposit back.`,
+    `The salon changed your barber for ${bookingDay(booking)} at ${clock12(booking.startTime)} to ${barberName}.${reasonText(reason)} Your appointment stays confirmed. If you prefer not to keep it, you can cancel up to 1 hour before the appointment and get your deposit back.`,
     { ...bookingData(booking), barberName, reason: reason ?? null },
   );
 
@@ -943,7 +944,7 @@ export const notifyBookingAssigned = (booking, { customerName, reason }) =>
     booking._id,
     "BOOKING_ASSIGNED",
     "Booking assigned to you",
-    `The salon assigned you a booking for ${bookingDay(booking)} at ${booking.startTime}${customerName ? ` (${customerName})` : ""}.${reasonText(reason)}`,
+    `The salon assigned you a booking for ${bookingDay(booking)} at ${clock12(booking.startTime)}${customerName ? ` (${customerName})` : ""}.${reasonText(reason)}`,
     { ...bookingData(booking), reason: reason ?? null },
   );
 
@@ -954,7 +955,7 @@ export const notifyBookingReassigned = (booking, previousBarberId, { reason }) =
     booking._id,
     "BOOKING_REASSIGNED",
     "Booking moved to another barber",
-    `The salon moved your booking of ${bookingDay(booking)} at ${booking.startTime} to another barber.${reasonText(reason)}`,
+    `The salon moved your booking of ${bookingDay(booking)} at ${clock12(booking.startTime)} to another barber.${reasonText(reason)}`,
     { ...bookingData(booking), reason: reason ?? null },
   );
 
@@ -965,7 +966,7 @@ export const notifyBookingCancelledBySalon = async (booking, { reason }) => {
     booking._id,
     "BOOKING_CANCELLED_BY_SALON",
     "Booking cancelled by the salon",
-    `The salon had to cancel your appointment of ${bookingDay(booking)} at ${booking.startTime}.${reasonText(reason)} Your deposit of PKR ${booking.depositAmount} will be refunded in full.`,
+    `The salon had to cancel your appointment of ${bookingDay(booking)} at ${clock12(booking.startTime)}.${reasonText(reason)} Your deposit of PKR ${booking.depositAmount} will be refunded in full.`,
     {
       ...bookingData(booking),
       reason: reason ?? null,
@@ -977,7 +978,7 @@ export const notifyBookingCancelledBySalon = async (booking, { reason }) => {
     booking._id,
     "BOOKING_CANCELLED_BY_SALON",
     "Booking cancelled by the salon",
-    `The salon cancelled the appointment of ${bookingDay(booking)} at ${booking.startTime}.${reasonText(reason)}`,
+    `The salon cancelled the appointment of ${bookingDay(booking)} at ${clock12(booking.startTime)}.${reasonText(reason)}`,
     { ...bookingData(booking), reason: reason ?? null },
   );
 };
@@ -989,7 +990,7 @@ export const notifySubstituteNeeded = (ownerId, booking, autoCancelAt) =>
     booking._id,
     "SUBSTITUTE_NEEDED",
     "Booking needs a substitute barber",
-    `The booking of ${bookingDay(booking)} at ${booking.startTime} has no available barber. Assign a substitute, or it is cancelled and refunded automatically at ${karachiClock(autoCancelAt)}.`,
+    `The booking of ${bookingDay(booking)} at ${clock12(booking.startTime)} has no available barber. Assign a substitute, or it is cancelled and refunded automatically at ${clock12(karachiClock(autoCancelAt))}.`,
     {
       ...bookingData(booking),
       barberId: String(booking.barberId),
@@ -1005,7 +1006,7 @@ export const notifyBookingAutoCancelled = (ownerId, booking) =>
     booking._id,
     "BOOKING_AUTO_CANCELLED",
     "Booking cancelled automatically",
-    `The booking of ${bookingDay(booking)} at ${booking.startTime} had no available barber 2 hours before the start, so it was cancelled and the customer's deposit is refunded.`,
+    `The booking of ${bookingDay(booking)} at ${clock12(booking.startTime)} had no available barber 2 hours before the start, so it was cancelled and the customer's deposit is refunded.`,
     bookingData(booking),
   );
 
@@ -1037,7 +1038,7 @@ export const notifyOwnerBookingCancelled = (booking, { isLateCancel }) =>
     booking,
     "OWNER_BOOKING_CANCELLED",
     "Booking cancelled by the customer",
-    `A customer cancelled the booking of ${bookingDay(booking)} at ${booking.startTime}.${isLateCancel ? " It was a late cancellation, so the deposit is kept." : ""}`,
+    `A customer cancelled the booking of ${bookingDay(booking)} at ${clock12(booking.startTime)}.${isLateCancel ? " It was a late cancellation, so the deposit is kept." : ""}`,
     { isLateCancel: Boolean(isLateCancel) },
   );
 
@@ -1047,7 +1048,7 @@ export const notifyOwnerNoShow = (booking) =>
     booking,
     "OWNER_BOOKING_NO_SHOW",
     "Customer did not show up",
-    `A customer did not come to the booking of ${bookingDay(booking)} at ${booking.startTime}.`,
+    `A customer did not come to the booking of ${bookingDay(booking)} at ${clock12(booking.startTime)}.`,
   );
 
 // A paid off-peak booking was refused by the barber or got no answer in time;
@@ -1058,7 +1059,7 @@ export const notifyOwnerOffPeakDeclined = (booking, { byTimeout }) =>
     "OWNER_OFF_PEAK_DECLINED",
     byTimeout ? "Booking cancelled: no answer from the barber" : "Barber declined a booking",
     byTimeout
-      ? `The barber did not answer the booking of ${bookingDay(booking)} at ${booking.startTime} in time, so it was cancelled and the deposit is refunded.`
-      : `The barber declined the booking of ${bookingDay(booking)} at ${booking.startTime}. The deposit is refunded.`,
+      ? `The barber did not answer the booking of ${bookingDay(booking)} at ${clock12(booking.startTime)} in time, so it was cancelled and the deposit is refunded.`
+      : `The barber declined the booking of ${bookingDay(booking)} at ${clock12(booking.startTime)}. The deposit is refunded.`,
     { byTimeout: Boolean(byTimeout) },
   );

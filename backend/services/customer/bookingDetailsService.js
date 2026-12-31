@@ -162,12 +162,12 @@ export const fetchAvailableDates = async (barberId, serviceIds, days = 30) => {
 };
 
 // API 3: free slots of one date.
-export const fetchAvailableSlots = async (barberId, date, serviceIds) => {
+export const fetchAvailableSlots = async (barberId, date, serviceIds, time) => {
   validateAvailabilityDate(date);
 
   const ids = parseServiceIds(serviceIds);
   const context = await loadAvailabilityContext(barberId, ids);
-  const day = await computeDayAvailability(context, date);
+  const day = await computeDayAvailability(context, date, time);
 
   return {
     barberId,

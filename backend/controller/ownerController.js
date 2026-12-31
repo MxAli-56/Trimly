@@ -2,6 +2,7 @@ import * as scheduleRequestService from "../services/barber/barberScheduleReques
 import * as ownerSetScheduleService from "../services/owner/ownerSetScheduleService.js";
 import * as ownerSalonBarberService from "../services/owner/ownerSalonBarberService.js";
 import * as ownerSubstituteService from "../services/owner/ownerSubstituteService.js";
+import * as ownerCancelledBookingService from "../services/owner/ownerCancelledBookingService.js";
 import * as statisticsService from "../services/statistics/statisticsService.js";
 
 export const ReviewScheduleRequest = async (req, res) => {
@@ -1107,5 +1108,30 @@ export const GetBarberStatistics = async (req, res) => {
     });
   } catch (error) {
     return sendStatisticsError(res, error);
+  }
+};
+
+export const GetCancelledBookings = async (req, res) => {
+  try {
+    const { branchId, page, limit } = req.query;
+    const data = await ownerCancelledBookingService.getCancelledBookings(
+      req.user.id,
+      branchId,
+      { page: Number(page) || 1, limit: Number(limit) || 20 },
+    );
+    return res.status(200).json({ success: true, message: "Cancelled bookings fetched successfully", data });
+  } catch (error) {
+    const known = {
+      BRANCH_NOT_FOUND: [404, "No salon found for this owner"],
+      UNAUTHORIZED: [403, "You do not have access to this salon"],
+    }[error.message];
+    if (!known) console.error("Cancelled bookings error:", error);
+    return res.status(known ? known[0] : 500).json({
+      success: false,
+      error: {
+        code: known ? error.message : "INTERNAL_SERVER_ERROR",
+        message: known ? known[1] : "Could not load cancelled bookings",
+      },
+    });
   }
 };

@@ -1,3 +1,4 @@
+import { endedAt } from "../../utils/completedBooking.js";
 import mongoose from "mongoose";
 import Status from "../../model/statusModel.js";
 import * as barberProfileRepository from "../../repository/barberProfileRepository.js";
@@ -94,11 +95,18 @@ export const getBarberDailyTimeline = async (barberUserId, dateString) => {
     (a, b) => parseTime(a.startTime) - parseTime(b.startTime),
   );
 
+  // The weekly break of the schedule is as real as one the barber added today.
+  const weeklyBreak =
+    schedule.breakStart && schedule.breakEnd
+      ? [{ startTime: schedule.breakStart, endTime: schedule.breakEnd, reason: "Scheduled break" }]
+      : [];
+
   // Merge bookings + leaves into one sorted events list
   const events = [
     ...sortedBookings.map((b) => ({
       start: parseTime(b.startTime),
-      end: parseTime(b.endTime),
+      // Finished early: the half hours after it are free again.
+      end: Math.max(parseTime(endedAt(b)), parseTime(b.startTime) + 1),
       render: () => ({
         time: formatTime(parseTime(b.startTime)),
         status: b.statusId.name,
@@ -120,7 +128,7 @@ export const getBarberDailyTimeline = async (barberUserId, dateString) => {
         status: "ON_LEAVE",
       }),
     })),
-    ...breaks.map((brk) => ({
+    ...[...weeklyBreak, ...breaks].map((brk) => ({
       start: parseTime(brk.startTime),
       end: parseTime(brk.endTime),
       render: () => ({
@@ -133,6 +141,8 @@ export const getBarberDailyTimeline = async (barberUserId, dateString) => {
   ];
   events.sort((a, b) => a.start - b.start);
 
+  // The day in half hours. A booking, leave or break fills every half hour it covers.
+  const STEP = 30;
   const timeline = [];
   let cursor = startLimit;
   let eventIdx = 0;
@@ -149,29 +159,29 @@ export const getBarberDailyTimeline = async (barberUserId, dateString) => {
 
     if (nextEvent && cursor >= nextEvent.start) {
       // Show the booking/leave at its actual start time
-      timeline.push(nextEvent.render());
+      const entry = nextEvent.render();
+      timeline.push(entry);
+      const until = Math.min(nextEvent.end, endLimit);
+      for (let time = (Math.floor(nextEvent.start / STEP) + 1) * STEP; time < until; time += STEP) {
+        // The risk note belongs to the booking once, not to each of its half hours.
+        const { riskScore, riskLevel, riskFactors, ...rest } = entry;
+        timeline.push({ ...rest, time: formatTime(time) });
+      }
       cursor = nextEvent.end;
       eventIdx++;
-    } else if (nextEvent && cursor < nextEvent.start) {
-      // Gap before next event: show hour-aligned AVAILABLE slot
-      const roundedCursor =
-        cursor % 60 === 0 ? cursor : Math.ceil(cursor / 60) * 60;
+    } else {
+      const roundedCursor = Math.ceil(cursor / STEP) * STEP;
 
-      if (roundedCursor >= nextEvent.start) {
-        // Not enough room for a full-hour slot, just move to the event
+      if (nextEvent && roundedCursor >= nextEvent.start) {
+        // Not enough room before the event, just move to it
         cursor = nextEvent.start;
         continue;
       }
+      if (roundedCursor >= endLimit) break;
 
       timeline.push({ time: formatTime(roundedCursor), status: "AVAILABLE" });
-      // Jump exactly to the next event start time
-      cursor = Math.min(nextEvent.start, roundedCursor + 60);
-    } else {
-      // No more events: fill remainder with hourly AVAILABLE slots
-      const roundedCursor =
-        cursor % 60 === 0 ? cursor : Math.ceil(cursor / 60) * 60;
-      timeline.push({ time: formatTime(roundedCursor), status: "AVAILABLE" });
-      cursor = roundedCursor + 60;
+      cursor = roundedCursor + STEP;
+      if (nextEvent) cursor = Math.min(nextEvent.start, cursor);
     }
   }
   // --- NEW EVENT-BASED LOGIC ENDS HERE ---

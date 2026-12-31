@@ -82,40 +82,33 @@ export const findApprovedBranchIds = async (branchIds) => {
   return rows.map((row) => String(row._id));
 };
 
-export const searchBranches = async (searchText) => {
-  return await Branch.find(publicBranchQuery({
-    $or: [
-      {
-        name: {
-          $regex: searchText,
-          $options: "i",
-        },
-      },
-      {
-        area: {
-          $regex: searchText,
-          $options: "i",
-        },
-      },
-      {
-        city: {
-          $regex: searchText,
-          $options: "i",
-        },
-      },
-      {
-        address: {
-          $regex: searchText,
-          $options: "i",
-        },
-      },
-    ],
-  }))
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const findPublicBranches = (filter) =>
+  Branch.find(publicBranchQuery(filter))
     .select(PUBLIC_LIST_FIELDS)
     .sort({
       avgRating: -1,
       createdAt: -1,
     });
+
+export const searchBranches = async (searchText) => {
+  // Every typed word must appear somewhere, in any order.
+  const exact = await findPublicBranches({
+    $and: searchText.split(/\s+/).map((word) => ({
+      $or: ["name", "area", "city", "address"].map((field) => ({
+        [field]: { $regex: literal(word), $options: "i" },
+      })),
+    })),
+  });
+  const letters = searchText.replace(/\s+/g, "");
+  if (exact.length || letters.length < 3) return exact;
+
+  // Nothing matched: offer similar names, where the letters appear in this order.
+  const loose = [...letters].map(literal).join(".{0,2}");
+  return findPublicBranches({
+    $or: ["name", "area"].map((field) => ({ [field]: { $regex: loose, $options: "i" } })),
+  });
 };
 
 export const findBranchesByArea = async (area) => {
