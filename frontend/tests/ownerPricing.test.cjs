@@ -126,6 +126,8 @@ function screen(overrides = {}, selectedId = A) {
   const salons = { selectedId, loaded: true };
   const store = state => Object.assign(selector => selector(state), { getState: () => state });
   const app = loader({
+    zustand: require('./support/ui.cjs').zustand,
+    'assets/owner/tools.png': 1,
     react,
     'react-native': {
       Alert: { alert: (...args) => alerts.push(args) }, Platform: { OS: 'android' },
@@ -191,7 +193,7 @@ test('catalog reads all pages and category failures disable only creation', asyn
   assert.ok(ui.text('Categories offline'));
   assert.equal(ui.button('Add service').disabled, true);
   assert.equal(ui.button('Edit price').disabled, false);
-  assert.ok(ui.button('View price history'));
+  assert.ok(ui.button('Price history'));
 });
 
 test('a salon with no categories can still add a service, sent without a category', async () => {

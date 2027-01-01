@@ -1,10 +1,11 @@
 import { ui } from '../../../theme/luxury';
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Text, TouchableOpacity, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Colors from '../../../constants/Colors';
+import { useOwnerStyle } from './profileStyles';
+import { Panel } from '../../../components/Owner/OwnerSheet';
 import ownerService from '../../../services/ownerService';
 import useAuthStore from '../../../store/useAuthStore';
 import { messageOf } from '../../../utils/responseUtils';
@@ -44,76 +45,36 @@ export default function PriceHistory({ branchId, service, close, current }) {
   }, [branchId, current, id, page, retry]);
 
   const pages = result?.totalPages;
-  return (
-    <Modal transparent animationType="slide" visible onRequestClose={close}>
-      <View style={styles.overlay}>
-        <TouchableOpacity style={StyleSheet.absoluteFillObject} onPress={close} accessible={false} />
-        <View style={styles.sheet}>
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.title}>Price history</Text>
-              <Text style={styles.subtitle}>{service.name}</Text>
-            </View>
-            <TouchableOpacity onPress={close} accessibilityLabel="Close price history" accessibilityRole="button" style={styles.button}>
-              <Ionicons name="close" color={Colors.primary} size={22} />
-            </TouchableOpacity>
+  const { s, c, bronze } = useOwnerStyle();
+  const price = service.price ?? service.basePrice;
+  return <Panel title="Price history" onClose={close}>
+    <View style={s.row}><Ionicons name="cut-outline" color={bronze} size={25} /><Text style={s.heading}>{service.name}</Text></View>
+    <View style={s.banner}>
+      <Ionicons name="time-outline" color={c.gold} size={42} /><View style={s.split} />
+      <View style={s.flex}><Text style={s.caption}>Current price</Text>
+        <Text style={s.title}>{Number.isFinite(price) ? amount(price) : '—'}</Text></View>
+    </View>
+    <Text style={s.text}>Previous changes</Text>
+    {error ? <>
+      <Text style={s.error}>{error}</Text>
+      <TouchableOpacity style={s.button} onPress={() => setRetry(n => n + 1)}><Text style={s.buttonText}>Try again</Text></TouchableOpacity>
+    </> : !result || Number(result.page) !== page ? <ActivityIndicator color={bronze} /> :
+      <View style={s.details}>
+        {!result.history.length && <Text style={s.sub}>No price changes recorded yet.</Text>}
+        {result.history.map((row, i) => <View key={row._id} style={[s.row, i > 0 && s.line]}>
+          <Ionicons name="time-outline" color={bronze} size={23} />
+          <View style={s.flex}>
+            <Text style={s.text}>{row.oldPrice === 0 || row.oldPrice === null ? 'Initial price' : amount(row.oldPrice)} → {amount(row.newPrice)}</Text>
+            <Text style={s.sub}>{timestamp(row.changedAt)} · {row.changedBy?.name || 'System'}</Text>
           </View>
-          {error ? (
-            <View style={styles.center}>
-              <Text style={styles.subtitle}>{error}</Text>
-              <TouchableOpacity style={styles.button} onPress={() => setRetry(n => n + 1)}>
-                <Text style={styles.action}>Try again</Text>
-              </TouchableOpacity>
-            </View>
-          ) : !result || Number(result.page) !== page ? (
-            <ActivityIndicator style={styles.center} color={Colors.secondary} />
-          ) : (
-            <ScrollView key={page} style={{ flexShrink: 1 }}>
-              {!result.history.length && <Text style={styles.subtitle}>No price changes recorded yet.</Text>}
-              {result.history.map(row => (
-                <View key={row._id} style={styles.row}>
-                  <Text style={styles.price}>
-                    {row.oldPrice === 0 || row.oldPrice === null ? 'Initial price' : amount(row.oldPrice)}
-                    {' → '}{amount(row.newPrice)}
-                  </Text>
-                  <Text style={styles.subtitle}>{timestamp(row.changedAt)} · {row.changedBy?.name || 'System'}</Text>
-                </View>
-              ))}
-            </ScrollView>
-          )}
-          {pages > 1 && Number(result.page) === page && (
-            <View style={styles.header}>
-              <TouchableOpacity disabled={page === 1} style={styles.button} onPress={() => setPage(page - 1)}>
-                <Text style={[styles.action, page === 1 && styles.disabled]}>Previous</Text>
-              </TouchableOpacity>
-              <Text style={styles.subtitle}>{page} of {pages}</Text>
-              <TouchableOpacity disabled={page === pages} style={styles.button} onPress={() => setPage(page + 1)}>
-                <Text style={[styles.action, page === pages && styles.disabled]}>Next</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      </View>
-    </Modal>
-  );
+        </View>)}
+      </View>}
+    {pages > 1 && Number(result.page) === page && <View style={s.sectionTitle}>
+      <TouchableOpacity disabled={page === 1} style={ui.iconButton} onPress={() => setPage(page - 1)}>
+        <Text style={[s.text, page === 1 && { opacity: 0.5 }]}>Previous</Text></TouchableOpacity>
+      <Text style={s.sub}>{page} of {pages}</Text>
+      <TouchableOpacity disabled={page === pages} style={ui.iconButton} onPress={() => setPage(page + 1)}>
+        <Text style={[s.text, page === pages && { opacity: 0.5 }]}>Next</Text></TouchableOpacity>
+    </View>}
+  </Panel>;
 }
-
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.58)' },
-  sheet: { maxHeight: '85%', padding: 22, paddingBottom: 32, gap: 12, ...ui.sheet },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
-  title: { fontSize: 22, fontWeight: '700', color: Colors.primary },
-  subtitle: { fontSize: 13, lineHeight: 20, color: Colors.textSecondary },
-  center: { paddingVertical: 24, gap: 12, alignItems: 'center' },
-  row: { borderTopWidth: 1, borderColor: Colors.border, paddingVertical: 14, gap: 5 },
-  price: { fontSize: 16, color: Colors.primary, fontWeight: '700' },
-  button: {
-    paddingHorizontal: 12,
-    backgroundColor: Colors.surfaceSecondary,
-    borderRadius: ui.radius.pill,
-    minHeight: ui.minTouchSize,
-    justifyContent: "center",
-  },
-  action: { fontWeight: '600', color: Colors.primary },
-  disabled: { opacity: 0.4 },
-});

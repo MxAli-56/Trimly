@@ -124,53 +124,43 @@ export default function useOwnerServices({ account, salonId }) {
 
   // P4-39: a discount set from a suggestion stays until removed here (0 clears it).
   const [removingDiscount, setRemovingDiscount] = useState('');
-  const removeDiscount = (service) => {
-    Alert.alert('Remove discount?', `${service.name} will no longer show ${service.discountPercentage}% off.`, [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: async () => {
-        if (writing.current || !current() || !salonId || loading || refreshing || loadError) return;
-        writing.current = true;
-        setRemovingDiscount(service._id);
-        try {
-          await ownerService.updateServiceDiscount(service._id, 0, useAuthStore.getState().token, salonId);
-          if (!current()) return;
-          const reloaded = await fetchServices();
-          if (current()) toast.success(reloaded ? 'Discount removed.' : 'Discount removed. Refresh the list to see it.');
-        } catch (error) {
-          if (!current()) return;
-          toast.error(friendlyMessage(error, "Couldn't remove the discount. Please try again."));
-          fetchServices();
-        } finally {
-          writing.current = false;
-          setRemovingDiscount('');
-        }
-      } },
-    ]);
+  const removeDiscount = async service => {
+    if (writing.current || !current() || !salonId || loading || refreshing || loadError) return;
+    writing.current = true;
+    setRemovingDiscount(service._id);
+    try {
+      await ownerService.updateServiceDiscount(service._id, 0, useAuthStore.getState().token, salonId);
+      if (!current()) return;
+      const reloaded = await fetchServices();
+      if (current()) toast.success(reloaded ? 'Discount removed.' : 'Discount removed. Refresh the list to see it.');
+    } catch (error) {
+      if (!current()) return;
+      toast.error(friendlyMessage(error, "Couldn't remove the discount. Please try again."));
+      fetchServices();
+    } finally {
+      writing.current = false;
+      setRemovingDiscount('');
+    }
   };
 
   const [deletingService, setDeletingService] = useState('');
-  const deleteService = (service) => {
-    Alert.alert('Delete service?', `${service.name} will be removed from your menu. Customers cannot book it again.`, [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => {
-        if (writing.current || !current() || !salonId || loading || refreshing || loadError) return;
-        writing.current = true;
-        setDeletingService(service._id);
-        try {
-          await ownerService.deleteService(service._id, useAuthStore.getState().token, salonId);
-          if (!current()) return;
-          const reloaded = await fetchServices();
-          if (current()) toast.success(reloaded ? 'Service deleted.' : 'Service deleted. Refresh the list to see it.');
-        } catch (error) {
-          if (!current()) return;
-          toast.error(friendlyMessage(error, "Couldn't delete the service. Please try again."));
-          fetchServices();
-        } finally {
-          writing.current = false;
-          if (current()) setDeletingService('');
-        }
-      } },
-    ]);
+  const deleteService = async service => {
+    if (writing.current || !current() || !salonId || loading || refreshing || loadError) return;
+    writing.current = true;
+    setDeletingService(service._id);
+    try {
+      await ownerService.deleteService(service._id, useAuthStore.getState().token, salonId);
+      if (!current()) return;
+      const reloaded = await fetchServices();
+      if (current()) toast.success(reloaded ? 'Service deleted.' : 'Service deleted. Refresh the list to see it.');
+    } catch (error) {
+      if (!current()) return;
+      toast.error(friendlyMessage(error, "Couldn't delete the service. Please try again."));
+      fetchServices();
+    } finally {
+      writing.current = false;
+      if (current()) setDeletingService('');
+    }
   };
 
   const saveChange = async (isEdit) => {

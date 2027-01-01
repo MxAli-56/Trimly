@@ -81,6 +81,7 @@ function app({ flag = true, user = OWNER, home = 'Owner', signedIn = true, last 
   };
   const cache = { value: last };
   const load = loader({ ...base, react, zustand,
+    'assets/owner/tools.png': 1,
     'react-native': { ...native, Alert: { alert: (...args) => alertsShown.push(args) } },
     'expo-notifications': { getLastNotificationResponse: () => cache.value, clearLastNotificationResponse: () => { cache.value = null; } },
     '@react-navigation/native': {

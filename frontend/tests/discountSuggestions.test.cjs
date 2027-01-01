@@ -134,6 +134,8 @@ function owner(server, { salons = [{ _id: S1, name: 'Gulshan' }], selectedId = '
     api[method] = async (...args) => { calls.push([method, ...args]); return server[method](...args); };
   }
   const load = loader({ react,
+    zustand: require('./support/ui.cjs').zustand,
+    'assets/owner/tools.png': 1,
     'react-native': { ...native, Modal: 'Modal', TextInput: 'TextInput', KeyboardAvoidingView: 'KeyboardAvoidingView',
       Platform: { OS: 'android' }, Alert: { alert: (...args) => alerts.push(args) } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
@@ -438,7 +440,8 @@ for (const flag of [false, true]) test(`flag ${flag ? 'on' : 'off'}: an existing
   const view = o.mount(outer.type, outer.props);
   let tree = await ready(view);
   button(tree, 'Remove discount').props.onPress();
-  await o.alerts[0][2].find(b => b.text === 'Remove').onPress();
+  assert.equal(o.calls.filter(c => c[0] === 'put').length, 0);
+  await button(await ready(view), 'Remove').props.onPress();
   tree = await ready(view);
   assert.deepEqual(o.calls.filter(c => c[0] === 'put').map(c => [c[1], c[2]]), [[`/api/owner/services/${SV1}`, { branchId: S1, discountPercentage: 0 }]]);
   assert.equal(button(tree, 'Remove discount'), undefined);
