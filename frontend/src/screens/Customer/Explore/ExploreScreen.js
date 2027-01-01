@@ -23,7 +23,7 @@ import RecommendationsPanel from '../../../components/Customer/RecommendationsPa
 import SalonMarker from '../../../components/Customer/SalonMarker';
 import SalonPreview, { PreviewPhotos } from '../../../components/Customer/SalonPreview';
 import SalonRow from '../../../components/Customer/SalonRow';
-import { boundsOf, clampZoom, distanceLabel, groupSalons, isOnePlace, salonCoordinates } from '../../../utils/salonMap';
+import { areaLabels, boundsOf, clampZoom, distanceLabel, groupSalons, isOnePlace, salonCoordinates } from '../../../utils/salonMap';
 import { toast } from '../../../utils/toast';
 
 const KARACHI = [67.0011, 24.8607];
@@ -310,6 +310,17 @@ const ExploreScreen = ({ navigation }) => {
     [salons, view, selected, selectedId]
   );
 
+  const areas = useMemo(() => areaLabels(salons, view.zoom), [salons, view.zoom]);
+  // Tapping an area's name brings its salons into view.
+  const showArea = (event, area) => {
+    cancelLocation();
+    event?.stopPropagation?.();
+    Keyboard.dismiss();
+    const space = padding(stops[currentStop]);
+    if (isOnePlace(area.bounds)) cameraRef.current?.easeTo({ center: area.at, zoom: 15, padding: space, duration: duration(motion.focus) });
+    else cameraRef.current?.fitBounds(area.bounds, { padding: space, duration: duration(motion.focus) });
+  };
+
   // While a newer search loads, the last results stay, so the list does not blink per letter.
   const rows = choices || (loading && mode !== 'search' && mode !== 'area' ? [] : salons);
   const [visiblePhotos, setVisiblePhotos] = useState([]);
@@ -445,6 +456,16 @@ const ExploreScreen = ({ navigation }) => {
                 'circle-stroke-width': 3, 'circle-stroke-color': colors.onPhoto }} />
             </MapLibreGL.GeoJSONSource>
           )}
+          {areas.map(area => (
+            <MapLibreGL.Marker key={'area-' + area.key} id={'area-' + area.key} lngLat={area.at} anchor="top"
+              style={{ zIndex: 0 }} onPress={event => showArea(event, area)}>
+              <View style={styles.areaLabel} accessible accessibilityRole="button"
+                accessibilityLabel={`${area.name}, ${salonCount(area.count)}`}>
+                <Text style={styles.areaName} numberOfLines={1} maxFontSizeMultiplier={1.15}>{area.name}</Text>
+                <Text style={styles.areaCount} maxFontSizeMultiplier={1.15}>{area.count}</Text>
+              </View>
+            </MapLibreGL.Marker>
+          ))}
           {groups.map(group => marker(group, false))}
           {!!chosen && marker(chosen, true)}
         </MapLibreGL.Map>
@@ -616,6 +637,11 @@ function makeStyles({ colors, typography, shadows, radius, minTouchSize }) {
     title: { ...typography.subheading, fontSize: 17, color: colors.onCard },
     summary: { marginTop: 1, ...typography.caption, color: colors.onCardMuted },
 
+    areaLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, paddingLeft: 10, paddingRight: 4,
+      paddingVertical: 3, borderRadius: 14, borderWidth: 1.5, borderColor: bk.c.gold, backgroundColor: bk.c.surface },
+    areaName: { fontSize: 12, fontWeight: '800', color: bk.c.text },
+    areaCount: { minWidth: 18, paddingHorizontal: 5, borderRadius: 9, overflow: 'hidden', textAlign: 'center',
+      fontSize: 11, fontWeight: '800', color: bk.c.onGold, backgroundColor: bk.c.gold },
     forYou: { flexDirection: 'row', alignItems: 'center', gap: bk.spacing.md, marginHorizontal: bk.spacing.lg,
       marginBottom: bk.spacing.md, minHeight: 52, paddingVertical: bk.spacing.sm, paddingLeft: bk.spacing.sm,
       paddingRight: bk.spacing.md, borderRadius: radius.pill, backgroundColor: bk.c.raised, borderWidth: 1,

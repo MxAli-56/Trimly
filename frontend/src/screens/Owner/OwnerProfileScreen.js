@@ -21,6 +21,7 @@ import { toast } from '../../utils/toast';
 import ProfilePanels from './Profile/ProfilePanels';
 import BrandImages from './Profile/BrandImages';
 import useProfileSummary, { hoursLabel } from './Profile/useProfileSummary';
+import DeleteAccountModal from '../../components/shared/DeleteAccountModal';
 import { useOwnerStyle } from './Profile/profileStyles';
 
 const types = { MEN: 'Men', WOMEN: 'Women', UNISEX: 'Men and women' };
@@ -130,6 +131,7 @@ export default function OwnerProfileScreen() {
     setPanel('gallery');
   };
   const [leaving, setLeaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const signingOut = useRef(false);
   const cancelLogout = () => { if (!signingOut.current) setPanel(''); };
   const confirmLogout = async () => {
@@ -285,6 +287,9 @@ export default function OwnerProfileScreen() {
           <Pressable accessibilityRole="button" style={touch(s.logout)} onPress={() => setPanel('logout')}>
             <Icon name="exit-outline" size={27} color={c.danger} /><Text style={s.danger}>Log out</Text>
           </Pressable>
+          <Pressable accessibilityRole="button" style={touch(s.logout)} onPress={() => setDeleting(true)}>
+            <Icon name="trash-outline" size={25} color={c.danger} /><Text style={s.danger}>Delete account</Text>
+          </Pressable>
         </View>
       </ScrollView>
       {panel === 'logout' && (
@@ -309,6 +314,7 @@ export default function OwnerProfileScreen() {
           </SafeAreaView>
         </Modal>
       )}
+      {deleting && <DeleteAccountModal onClose={() => setDeleting(false)} />}
       <SalonSwitcher visible={panel === 'switch'} salons={salons} activeId={branchId}
         onSelect={store.select} onClose={() => setPanel('')} />
       {panel === 'break' && !!token && <BreakPolicyPanel key={branchId} token={token} onClose={() => setPanel('')} />}

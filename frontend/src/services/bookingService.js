@@ -98,7 +98,7 @@ const bookingService = {
       {
         params: {
           serviceIds: serializeServiceIds(serviceIds),
-          days: 30,
+          days: 16,
         },
         ...getAuthConfig(token),
       }

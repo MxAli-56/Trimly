@@ -212,7 +212,7 @@ const BookingDetailsScreen = ({ navigation, route }) => {
                 })}
               </ScrollView>
             )}
-            {canCheckQueue && availableDates.length < 30 && !loadingDates && !dateError && (
+            {canCheckQueue && availableDates.length < 16 && !loadingDates && !dateError && (
               <View>
                 <Pressable accessibilityRole="button" style={press(styles.linkRow)} onPress={toggleOtherDates}>
                   <Text style={styles.link}>

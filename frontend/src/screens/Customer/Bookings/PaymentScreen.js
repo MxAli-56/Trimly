@@ -97,6 +97,7 @@ const PaymentScreen = () => {
     if (!form.validate()) return;
     locked.current = true;
     setPaying(true);
+    await form.remember();
     form.clear();
     try {
       const result = await customerAction(booking, owner, 'PAY', current);

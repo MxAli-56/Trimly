@@ -431,7 +431,7 @@ export default function useBookingSelection({ navigation, route }) {
     (selectedSlot?.isAvailable === true || selectedSlot?.canJoinQueue === true);
 
   const otherDates = checkOtherDates
-    ? Array.from({ length: 30 }, (_, day) => karachiDate(Date.now() + day * 86400000))
+    ? Array.from({ length: 16 }, (_, day) => karachiDate(Date.now() + day * 86400000))
       .filter(day => !availableDates.includes(day))
     : [];
 
