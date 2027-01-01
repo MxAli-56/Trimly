@@ -60,6 +60,10 @@ const OwnerTabs = () => {
   );
 };
 
+const staffSheet = {
+  presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' },
+};
+
 const OwnerStack = () => (
   <Stack.Navigator initialRouteName="OwnerTabs" screenOptions={{ headerShown: false }}>
     <Stack.Screen name="Notifications" component={NotificationsScreen} />
@@ -84,11 +88,11 @@ const OwnerStack = () => (
     <Stack.Screen name="ChangeContact" component={ChangeContactScreen} />
 
     {/* Staff management navigation */}
-    <Stack.Screen name="OwnerBarberDetails" component={OwnerBarberDetailsScreen} />
+    <Stack.Screen name="OwnerBarberDetails" component={OwnerBarberDetailsScreen} options={staffSheet} />
     <Stack.Screen name="OwnerBarberStatistics" component={StatisticsScreen} />
-    <Stack.Screen name="OwnerBarberBookings" component={OwnerBarberBookingsScreen} />
-    <Stack.Screen name="OwnerAddBarber" component={AddBarberModal} options={{ presentation: 'modal' }} />
-    <Stack.Screen name="OwnerBarberSchedule" component={BarberScheduleModal} options={{ presentation: 'modal' }} />
+    <Stack.Screen name="OwnerBarberBookings" component={OwnerBarberBookingsScreen} options={staffSheet} />
+    <Stack.Screen name="OwnerAddBarber" component={AddBarberModal} options={staffSheet} />
+    <Stack.Screen name="OwnerBarberSchedule" component={BarberScheduleModal} options={staffSheet} />
 
     {/* Salon applications: reached from Profile > My salons */}
     {supports('salonOnboarding') && <>

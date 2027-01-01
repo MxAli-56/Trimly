@@ -107,7 +107,10 @@ const enabled = (tree, title) => { const found = button(tree, title); return !!f
 const settle = async view => { let tree; for (let i = 0; i < 6; i++) { tree = view.render(); await tick(); } return tree; };
 
 const ID = 'a'.repeat(24), N = 'c'.repeat(24), S1 = '1'.repeat(24), S2 = '2'.repeat(24);
-const mocks = { 'navigation/navigationRef': { navigate() {} } };
+const mocks = {
+  'navigation/navigationRef': { navigate() {} },
+  'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+};
 
 // ---------- routes ----------
 test('a substitute notice sends the owner to the inbox with the booking to find', () => {

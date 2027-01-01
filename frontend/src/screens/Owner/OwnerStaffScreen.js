@@ -1,395 +1,159 @@
-import { ui, touch } from '../../theme/luxury';
-
-import React, { useCallback } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
-
-import Colors from '../../constants/Colors';
-import useOwnerStaff, { useStaffScope } from './Staff/useOwnerStaff';
+import { ui, touch } from '../../theme/luxury';
+import { useStaffRead, useStaffScope } from './Staff/useOwnerStaff';
 import useOwnerSalonStore from '../../store/useOwnerSalonStore';
+import useAuthStore from '../../store/useAuthStore';
 import { idOf } from '../../utils/bookingUtils';
+import { publicPhotos, sizedPhoto } from '../../utils/salonMap';
+import salonService from '../../services/salonService';
+import staff from '../../services/ownerStaffService';
+import { Avatar, BarberCard, Sheet, s, availableToday } from './Staff/StaffUI';
+import p, { bronze, gold } from './Profile/profileStyles';
 
-const OwnerStaffScreen = () => {
+const location = salon => [salon.area, salon.city].filter(Boolean).join(', ') || salon.address;
+
+export default function OwnerStaffScreen() {
   const scope = useStaffScope();
   const { salons, load, loaded, loading, error, select } = useOwnerSalonStore();
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  if (!salons.length) return <View style={[s.pearl, ui.center, p.flex, { padding: 24, gap: 18 }]}>
+    {loading || (!loaded && !error) ? <ActivityIndicator /> : <>
+      <Text style={s.muted}>{error || 'No approved salons yet.'}</Text>
+      <Pressable style={touch(s.button)} onPress={() => load()}><Text style={ui.actionText}>Try again</Text></Pressable>
+    </>}
+  </View>;
+  const picker = close => <>
+    <Text style={s.muted}>Choose a salon to view its team.</Text>
+    {salons.map(salon => {
+      const checked = idOf(salon) === scope?.branchId;
+      return <Pressable key={idOf(salon)} accessibilityRole="radio" accessibilityState={{ checked }}
+        onPress={() => { select(idOf(salon)); close?.(); }}
+        style={touch([s.card, p.row, checked && { borderColor: bronze }])}>
+        <Avatar name={salon.name} />
+        <View style={p.flex}><Text style={p.text}>{salon.name}</Text><Text style={s.muted}>{location(salon)}</Text></View>
+        <Ionicons name={checked ? 'checkmark-circle-outline' : 'ellipse-outline'} size={26} color={checked ? bronze : '#777'} />
+      </Pressable>;
+    })}
+  </>;
+  if (!scope) return <ScrollView style={s.pearl} contentContainerStyle={{ padding: 20, paddingTop: 45, gap: 16 }}>
+    <Text style={p.heading}>Your team</Text>{picker()}
+  </ScrollView>;
+  return <Team key={scope.ownerId + scope.branchId} scope={scope} picker={picker}
+    salon={salons.find(row => idOf(row) === scope.branchId)} />;
+}
 
-  if (!salons.length) {
-    return (
-      <View style={styles.centerState}>
-        {loading || (!loaded && !error) ? <ActivityIndicator color={Colors.secondary} /> : <>
-          <Text style={styles.stateText}>{error || 'No approved salons yet.'}</Text>
-          <Pressable style={touch(styles.retryButton)} onPress={() => load()}>
-            <Text style={styles.retryText}>Try again</Text>
-          </Pressable>
-        </>}
-      </View>
-    );
+export async function roster(scope) {
+  const first = await staff.getBarbers(scope);
+  const rows = [...first.barbers];
+  for (let page = 2; page <= first.totalPages; page++) {
+    rows.push(...(await staff.getBarbers(scope, page)).barbers);
   }
-  const picker = (
-    <View style={styles.picker}>
-      <Text style={styles.sectionTitle}>{scope ? 'Salon' : 'Choose a salon'}</Text>
-      {salons.map(salon => {
-        const checked = idOf(salon) === scope?.branchId;
-        return (
-          <Pressable key={idOf(salon)} accessibilityRole="radio" accessibilityState={{ checked }}
-            style={touch([styles.salon, checked && styles.selectedSalon])} onPress={() => select(idOf(salon))}>
-            <Ionicons name={checked ? 'radio-button-on' : 'radio-button-off'} size={20} color={Colors.text} />
-            <View style={styles.barberInfo}>
-              <Text style={styles.barberName}>{salon.name}</Text>
-              <Text style={styles.barberPhone}>{[salon.address, salon.area, salon.city].filter(Boolean).join(', ')}</Text>
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-  if (!scope) return <ScrollView contentContainerStyle={styles.listContent}>{picker}</ScrollView>;
-  return <Team key={scope.ownerId + scope.branchId} scope={scope} picker={picker} />;
-};
+  return [...new Map(rows.map(row => [row._id, row])).values()];
+}
 
-const Team = ({ scope, picker }) => {
+function Team({ scope, picker, salon }) {
   const navigation = useNavigation();
-  const { barbers, loading, error, page, total, totalPages, refreshBarbers,
-    goToPage, search, setSearch } = useOwnerStaff(scope);
-
-  const renderBarber = ({ item }) => (
-    <Pressable
-      style={touch(styles.barberCard)}
-      onPress={() =>
-        navigation.navigate('OwnerBarberDetails', {
-          barberProfileId: item._id,
-          scope,
-        })
-      }
-    >
-      <View style={styles.cardTop}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarInitial}>
-            {item.name?.charAt(0)?.toUpperCase() || 'B'}
-          </Text>
-        </View>
-
-        <View style={styles.barberInfo}>
-          <Text style={styles.barberName}>{item.name || 'Unknown Barber'}</Text>
-          <Text style={styles.barberPhone}>
-            {item.phone || item.email || 'No contact information'}
-          </Text>
-
-          <View style={styles.statusRow}>
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor: item.isAvailable
-                    ? Colors.success
-                    : Colors.textMuted,
-                },
-              ]}
-            />
-            <Text style={styles.statusText}>
-              {item.isAvailable ? 'Available' : 'Unavailable'}
-            </Text>
-          </View>
-        </View>
-
-        <Ionicons name="chevron-forward" size={20} color={Colors.textMuted} />
-      </View>
-
-      <View style={styles.cardDivider} />
-
-      <View style={styles.statsRow}>
-        <View style={styles.stat}>
-          <Text style={styles.statValue}>
-            {item.stats?.completedBookings ?? 0}
-          </Text>
-          <Text style={styles.statLabel}>Completed bookings</Text>
-        </View>
-
-        <View style={styles.statDivider} />
-
-        <View style={styles.stat}>
-          <View style={styles.ratingRow}>
-            <Ionicons name="star" size={13} color={Colors.secondary} />
-            <Text style={styles.statValue}>
-              {Number(item.avgRating || 0).toFixed(1)}
-            </Text>
-          </View>
-          <Text style={styles.statLabel}>{item.ratingCount || 0} reviews</Text>
-        </View>
-      </View>
-    </Pressable>
-  );
-
-  const renderHeader = () => (
-    <View>
-      <View style={styles.header}>
-        <View style={styles.barberInfo}>
-          <Text style={styles.heading}>Your Team</Text>
-          <Text style={styles.subheading}>Manage your salon's barbers</Text>
-        </View>
-
-        <Pressable
-          style={touch(styles.addButton)}
-          onPress={() => navigation.navigate('OwnerAddBarber', { scope })}
-        >
-          <Ionicons name="add" size={20} color={Colors.white} />
-          <Text style={styles.addButtonText}>Add Barber</Text>
+  const [panel, show] = useState('');
+  const [query, search] = useState('');
+  const [filter, choose] = useState(0);
+  const [failed, fail] = useState(null);
+  const close = () => { show(''); search(''); };
+  const team = useStaffRead(scope, useCallback(() => roster(scope), [scope]));
+  const visits = useStaffRead(scope, useCallback(() => staff.upcoming(scope), [scope]));
+  const cover = useStaffRead(scope, useCallback(async () => {
+    const details = await salonService.getSalonDetails(scope.branchId, useAuthStore.getState().token);
+    return publicPhotos({ coverPhoto: details?.coverPhoto })[0];
+  }, [scope]));
+  const photo = cover.data && failed !== cover.data ? { uri: sizedPhoto(cover.data, 1000, 540) }
+    : require('../../assets/owner/cover.jpg');
+  const rows = team.data || [];
+  const count = visits.data?.length;
+  const available = rows.filter(row => availableToday(row)).length;
+  const visible = filter ? rows.filter(row => availableToday(row) === (filter === 1)) : rows;
+  const term = query.trim().toLowerCase().replace(/\s/g, '');
+  const matches = rows.filter(row => [row.name, row.email, row.phone].some(value =>
+    String(value || '').toLowerCase().replace(/\s/g, '').includes(term)));
+  const renderItem = ({ item }) => <View style={{ marginHorizontal: 13, marginBottom: 13 }}>
+    <BarberCard item={item} onPress={() => {
+      close();
+      navigation.navigate('OwnerBarberDetails', { barberProfileId: item._id, scope });
+    }} />
+  </View>;
+  const empty = <View style={{ padding: 24, gap: 10 }}>
+    {team.loading ? <ActivityIndicator /> : team.error ? <>
+      <Text style={s.error}>{team.error}</Text>
+      <Pressable style={touch(s.button)} onPress={team.reload}><Text style={ui.actionText}>Try again</Text></Pressable>
+    </> : <Text style={s.muted}>{rows.length ? 'No matching barbers.' : 'Add your first barber to start building your team.'}</Text>}
+  </View>;
+  const header = <>
+    <View style={{ padding: 18, paddingTop: 37, paddingBottom: 66, gap: 43, backgroundColor: '#111' }}>
+      <Image source={photo} style={StyleSheet.absoluteFill} onError={() => fail(cover.data)} />
+      <View style={p.shade} />
+      <Pressable accessibilityRole="button" accessibilityLabel={'Switch salon, ' + salon.name}
+        style={touch([p.row, { width: '79%', minHeight: 48 }])} onPress={() => show('salon')}>
+        <Ionicons name="storefront-outline" size={30} color={gold} />
+        <View style={{ flexShrink: 1 }}><Text style={[p.text, p.light]}>{salon.name}</Text>
+          <Text style={{ color: '#ddd', fontSize: 14 }}>{location(salon)}</Text></View>
+        <Ionicons name="chevron-down" color="white" size={20} />
+      </Pressable>
+      <View style={[p.row, { flexWrap: 'wrap', gap: 16 }]}>
+        <Text style={[p.heading, p.light, { fontSize: 29 }]}>Your team</Text>
+        <Pressable style={touch([p.row, s.circle, { paddingHorizontal: 13, gap: 3 }])}
+          onPress={() => navigation.navigate('OwnerAddBarber', { scope })}>
+          <Ionicons name="add" size={20} /><Text style={p.text}>Add barber</Text>
         </Pressable>
       </View>
-
-      {picker}
-      <Pressable style={touch(styles.action)} onPress={() => navigation.navigate('OwnerBarberBookings', { scope })}>
-        <Ionicons name="swap-horizontal" size={20} color={Colors.primary} />
-        <Text style={[styles.sectionTitle, styles.barberInfo]}>Bookings needing a substitute</Text>
-      </Pressable>
-      <View style={styles.summaryCard}>
-        <View style={styles.summaryIcon}>
-          <Ionicons name="people-outline" size={22} color={Colors.secondary} />
-        </View>
-        <View>
-          <Text style={styles.summaryValue}>{total ?? '—'}</Text>
-          <Text style={styles.summaryLabel}>{search.trim() ? 'Matching barbers' : 'Total team members'}</Text>
-        </View>
-      </View>
-
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>{search.trim() ? 'Search results' : 'All Barbers'}</Text>
-        <Text style={styles.sectionCount}>{total == null ? null : total + (total === 1 ? " member" : " members")}</Text>
-      </View>
-
-      <View style={styles.searchContainer}>
-        <Ionicons name="search-outline" size={19} color={Colors.textMuted} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search by name, phone or email"
-          placeholderTextColor={Colors.textMuted}
-          maxLength={100}
-          value={search}
-          onChangeText={setSearch}
-        />
-        {search.length > 0 && (
-          <Pressable onPress={() => setSearch('')}>
-            <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
-          </Pressable>
-        )}
-      </View>
     </View>
-  );
-
-  return (
-    <View style={styles.container}>
-      <FlatList
-          keyboardShouldPersistTaps="handled"
-          data={barbers}
-          keyExtractor={(item) => item._id}
-          renderItem={renderBarber}
-          ListHeaderComponent={renderHeader()}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={!!loading && !search}
-              onRefresh={refreshBarbers}
-              tintColor={Colors.secondary}
-            />
-          }
-          ListEmptyComponent={loading ? (
-            <ActivityIndicator color={Colors.secondary} />
-          ) : error ? (
-            <View style={styles.emptyState}>
-              <Text style={styles.errorText}>{error}</Text>
-              <Pressable style={touch(styles.retryButton)} onPress={refreshBarbers}>
-                <Text style={styles.retryText}>Try again</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.emptyState}>
-              <Ionicons name="people-outline" size={42} color={Colors.textMuted} />
-              <Text style={styles.emptyTitle}>
-                {search ? 'No matching barbers' : 'No barbers yet'}
-              </Text>
-              <Text style={styles.emptyText}>
-                {search
-                  ? 'Try searching with a different name or contact.'
-                  : 'Add your first barber to start building your team.'}
-              </Text>
-            </View>
-          )}
-          ListFooterComponent={
-            totalPages > 1 ? (
-              <View style={styles.pagination}>
-                <Pressable
-                  disabled={page <= 1}
-                  onPress={() => goToPage(page - 1)}
-                  style={touch([styles.pageButton, page <= 1 && styles.disabledButton])}
-                >
-                  <Ionicons
-                    name="chevron-back"
-                    size={17}
-                    color={page <= 1 ? Colors.textMuted : Colors.text}
-                  />
-                </Pressable>
-
-                <Text style={styles.pageText}>
-                  Page {page} of {totalPages}
-                </Text>
-
-                <Pressable
-                  disabled={page >= totalPages}
-                  onPress={() => goToPage(page + 1)}
-                  style={touch([
-                    styles.pageButton,
-                    page >= totalPages && styles.disabledButton,
-                  ])}
-                >
-                  <Ionicons
-                    name="chevron-forward"
-                    size={17}
-                    color={page >= totalPages ? Colors.textMuted : Colors.text}
-                  />
-                </Pressable>
-              </View>
-            ) : null
-          }
-      />
+    <View style={[ui.sheet, { marginTop: -36, padding: 14, gap: 14, backgroundColor: '#dedfe6',
+      backgroundImage: 'linear-gradient(115deg, #bec5d5, #ecedf2)' }]}>
+      {!!(count || visits.error) && <Pressable style={touch([s.glass, p.row, { marginTop: -36 }])}
+        onPress={() => navigation.navigate('OwnerBarberBookings', { scope })}>
+        <View style={[p.flex, { gap: 5 }]}>
+          <Text style={[p.text, p.light, { fontSize: 19 }]}>{count ? count + (count === 1 ? ' booking needs a barber' : ' bookings need a barber') : 'Check bookings'}</Text>
+          <Text style={{ color: '#ddd', fontSize: 15 }}>{count ? 'Their barber is unavailable.' : 'Couldn’t load bookings.'}</Text>
+          <Text style={[p.text, { color: gold, marginTop: 6 }]}>{count ? 'Choose a barber' : 'Try again'}  →</Text>
+        </View>
+        <Image source={require('../../assets/owner/calendar.png')} style={{ width: '26%', aspectRatio: 1 }} />
+      </Pressable>}
+      <View style={[p.row, { justifyContent: 'space-between' }]}>
+        <Text style={[p.heading, { fontSize: 27 }]}>Barbers</Text>
+        <Pressable accessibilityLabel="Find a barber" style={touch(s.circle)} onPress={() => show('search')}>
+          <Ionicons name="search" size={24} /></Pressable>
+      </View>
+      {!!team.data && <View style={[p.row, { gap: 1, padding: 3, borderRadius: 26, backgroundColor: '#ffffffaa' }]}>
+        {['All ' + rows.length, 'Available ' + available, 'Unavailable ' + (rows.length - available)].map((label, i) =>
+          <Pressable key={i} accessibilityRole="button" accessibilityState={{ selected: i === filter }} onPress={() => choose(i)}
+            style={touch([ui.center, { flex: [0.7, 1, 1.16][i], minHeight: 44, borderRadius: 24 }, i === filter && { backgroundColor: '#101010' }])}>
+            <Text style={[p.text, { fontSize: 13, textAlign: 'center' }, i === filter && p.light]}>
+              {i > 0 && <Text style={{ color: i === 1 ? '#168223' : '#888' }}>● </Text>}{label}</Text>
+          </Pressable>)}
+      </View>}
     </View>
-  );
-};
-
-const styles = StyleSheet.create({
-  picker: { gap: 8, marginBottom: 16 },
-  salon: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    ...ui.card,
-  },
-  selectedSalon: { borderColor: Colors.secondary },
-  action: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, marginBottom: 12 },
-  container: { flex: 1, ...ui.canvas },
-  listContent: { padding: 20, paddingBottom: 35 },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 22,
-  },
-  heading: { fontSize: 25, fontWeight: '700', color: Colors.text },
-  subheading: { fontSize: 13, color: Colors.textSecondary, marginTop: 5 },
-  addButton: { flexDirection: 'row', paddingHorizontal: 13, paddingVertical: 11, gap: 5, ...ui.action },
-  addButtonText: { color: Colors.white, fontSize: 12, fontWeight: '600' },
-  summaryCard: { padding: 17, flexDirection: 'row', alignItems: 'center', gap: 13, marginBottom: 27, ...ui.ticket },
-  summaryIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: Colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  summaryValue: { fontSize: 21, fontWeight: '700', color: Colors.text },
-  summaryLabel: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 13,
-  },
-  sectionTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
-  sectionCount: { fontSize: 12, color: Colors.textSecondary },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 13,
-    marginBottom: 16,
-    height: 48,
-    gap: 9,
-    ...ui.field,
-  },
-  searchInput: { flex: 1, fontSize: 13, color: Colors.text },
-  barberCard: { padding: 15, borderWidth: 1, borderColor: Colors.border, marginBottom: 12, ...ui.card },
-  cardTop: { flexDirection: 'row', alignItems: 'center' },
-  avatar: {
-    width: 49,
-    height: 49,
-    borderRadius: 25,
-    backgroundColor: Colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  avatarInitial: { fontSize: 19, fontWeight: '700', color: Colors.primary },
-  barberInfo: { flex: 1 },
-  barberName: { fontSize: 15, fontWeight: '700', color: Colors.text },
-  barberPhone: { fontSize: 12, color: Colors.textSecondary, marginTop: 3 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6, gap: 5 },
-  statusDot: { width: 7, height: 7, borderRadius: 4 },
-  statusText: { fontSize: 11, color: Colors.textSecondary },
-  cardDivider: { height: 1, backgroundColor: Colors.border, marginVertical: 14 },
-  statsRow: { flexDirection: 'row', alignItems: 'center' },
-  stat: { flex: 1 },
-  statValue: { fontSize: 15, fontWeight: '700', color: Colors.text },
-  statLabel: { fontSize: 11, color: Colors.textSecondary, marginTop: 4 },
-  statDivider: {
-    width: 1,
-    height: 30,
-    backgroundColor: Colors.border,
-    marginHorizontal: 15,
-  },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  centerState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 30,
-  },
-  stateText: { color: Colors.textSecondary, marginTop: 12, fontSize: 13 },
-  errorText: { color: Colors.error, textAlign: 'center', marginTop: 12, fontSize: 13 },
-  retryButton: { marginTop: 16, paddingHorizontal: 20, paddingVertical: 10, ...ui.action },
-  retryText: { color: Colors.white, fontWeight: '600' },
-  emptyState: { alignItems: 'center', paddingVertical: 45, paddingHorizontal: 20 },
-  emptyTitle: { color: Colors.text, fontSize: 15, fontWeight: '700', marginTop: 12 },
-  emptyText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 19,
-    marginTop: 6,
-  },
-  pagination: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 22,
-    paddingVertical: 20,
-  },
-  pageButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 9,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  disabledButton: { opacity: 0.45 },
-  pageText: { fontSize: 12, fontWeight: '600', color: Colors.text },
-});
-
-export default OwnerStaffScreen;
+  </>;
+  return <View style={[p.flex, { backgroundColor: '#eeeef1',
+    backgroundImage: 'linear-gradient(135deg, #bec5d5 18%, #e9e9ee 55%, #fffcf8)' }]}>
+    <FlatList data={visible} ListHeaderComponent={header} renderItem={renderItem} keyExtractor={item => item._id}
+      refreshing={!!team.loading} onRefresh={() => { team.reload(); visits.reload(); cover.reload(); }}
+      ListEmptyComponent={empty} contentContainerStyle={{ paddingBottom: 40 }} />
+    {!!panel && <Modal visible transparent animationType="slide" onRequestClose={close}>
+      {panel === 'salon' ? <Sheet title="Switch salon" close={close}>
+        {picker(close)}
+        <Pressable style={touch(ui.iconButton)} onPress={close}><Text style={p.text}>Cancel</Text></Pressable>
+      </Sheet> : <Sheet title="Find a barber" close={close} list>
+        <View style={[s.input, p.row, { marginHorizontal: 14, paddingVertical: 0 }]}>
+          <Ionicons name="search" size={21} color={bronze} />
+          <TextInput autoFocus value={query} onChangeText={search} placeholder="Name, phone or email"
+            style={{ flex: 1, fontSize: 16, color: '#111', minHeight: 48 }} />
+          {!!query && <Pressable accessibilityLabel="Clear search" style={touch(ui.iconButton)} onPress={() => search('')}>
+            <Ionicons name="close-circle" size={20} /></Pressable>}
+        </View>
+        <Text style={[s.muted, { margin: 14 }]}>{matches.length} {matches.length === 1 ? 'result' : 'results'}</Text>
+        <FlatList keyboardShouldPersistTaps="handled" data={matches} renderItem={renderItem}
+          keyExtractor={item => item._id} ListEmptyComponent={empty} />
+      </Sheet>}
+    </Modal>}
+  </View>;
+}

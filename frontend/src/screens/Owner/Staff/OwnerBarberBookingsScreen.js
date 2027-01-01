@@ -1,6 +1,8 @@
+import { Sheet, s } from './StaffUI';
+import p, { bronze } from '../Profile/profileStyles';
 import { ui, touch } from '../../../theme/luxury';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Colors from '../../../constants/Colors';
 import staff, { staffDate } from '../../../services/ownerStaffService';
@@ -59,246 +61,61 @@ const OwnerBarberBookingsScreen = ({ navigation, route }) => {
     selected.scope.branchId === scope.branchId ? selected : null;
 
   const renderBooking = ({ item }) => (
-    <View style={styles.bookingCard}>
-      <View style={styles.bookingTop}>
-        <View style={styles.customerIcon}>
-          <Ionicons name="person-outline" size={19} color={Colors.secondary} />
-        </View>
-        <View style={styles.customerInfo}>
-          <Text style={styles.customerName}>{item.customerName || 'Customer'}</Text>
-          <Text style={styles.bookingCode}>Ref {item.bookingId.slice(-8)}</Text>
-        </View>
-        <Text style={styles.statusText}>{filters.find(([id]) => id === item.status)?.[1]}</Text>
+    <View style={[s.card, { marginBottom: 14 }]}>
+      <View style={p.row}>
+        <Ionicons name="time-outline" size={23} color={bronze} />
+        <Text style={[p.text, p.flex]}>{staffDate(item.bookingDate)} · {clock12(item.startTime)} – {clock12(item.endTime)}</Text>
       </View>
-      <View style={styles.cardDivider} />
-      <Text style={styles.sectionTitle}>{staffDate(item.bookingDate)} · {clock12(item.startTime)} – {clock12(item.endTime)}</Text>
-      <Text style={styles.detailRowText}>{item.barberName || 'Unassigned'}{item.services ? ' · ' + item.services : ''}</Text>
-      {!!item.issue && <Text style={styles.detailRowText}>{item.issue}</Text>}
-      {!!item.autoCancelAt && <Text style={styles.errorText}>
-        Auto-cancellation on {staffDate(item.autoCancelAt, true)} (Karachi)
-      </Text>}
-      <View style={styles.cardFooter}>
-        <View>
-          <Text style={styles.amountLabel}>Deposit</Text>
-          <Text style={styles.amount}>{Number.isFinite(item.depositAmount) ? 'Rs ' + item.depositAmount : 'Unavailable'}</Text>
-        </View>
-        <Pressable style={touch(styles.retryButton)} onPress={() => open(item)}>
-          <Text style={styles.retryText}>Manage booking</Text>
-        </Pressable>
+      <View style={p.row}>
+        <Text style={[p.text, p.flex, { fontSize: 19 }]}>{item.customerName || 'Customer'}</Text>
+        <Text style={s.muted}>Deposit {Number.isFinite(item.depositAmount) ? 'Rs ' + item.depositAmount : 'unavailable'}</Text>
       </View>
+      <Text style={s.muted}>{[item.services, item.barberName || 'Unassigned', item.issue].filter(Boolean).join(' · ')}</Text>
+      <Text style={s.muted}>{filters.find(([id]) => id === item.status)?.[1]} · Ref {item.bookingId.slice(-8)}</Text>
+      {!!item.autoCancelAt && <Text style={s.error}>Auto-cancellation on {staffDate(item.autoCancelAt, true)} (Karachi)</Text>}
+      <Pressable style={touch(s.button)} onPress={() => open(item)}><Text style={ui.actionText}>Choose a barber  →</Text></Pressable>
     </View>
   );
 
+  if (shown) return <SubstituteModal key={shown.key} scope={scope} booking={shown.row}
+    close={close} exit={() => navigation.goBack()} refresh={() => { close(); reload(); }} />;
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Pressable accessibilityLabel="Back" style={touch(styles.backButton)} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={21} color={Colors.text} />
-        </Pressable>
-        <View style={styles.headerInfo}>
-          <Text style={styles.heading}>{barberProfileId ? 'Upcoming paid bookings' : 'Needs a substitute'}</Text>
-          <Text style={styles.subheading}>
-            {scope ? (barberName || 'Choose a replacement or cancel a visit') : 'Return to Staff'}
-          </Text>
-        </View>
-      </View>
+    <Sheet list title={barberProfileId ? 'Upcoming paid bookings' : 'Bookings to reassign'} close={() => navigation.goBack()}>
       <FlatList data={bookings} keyExtractor={item => item.bookingId} renderItem={renderBooking}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={{ padding: 16, paddingTop: 0 }}
         refreshControl={<RefreshControl refreshing={!!loading} onRefresh={reload} tintColor={Colors.secondary} />}
         ListHeaderComponent={
-          <View style={styles.filterSection}>
-            {gone && <Text style={styles.stateText}>This booking is no longer listed as needing a substitute.</Text>}
-            <View style={styles.filterList}>
+          <View style={{ gap: 12, marginBottom: 16 }}>
+            {!!scope && !!barberName && <Text style={p.text}>{barberName}</Text>}
+            {gone && <Text style={s.muted}>This booking is no longer listed as needing a substitute.</Text>}
+            <View style={[p.row, { flexWrap: 'wrap', gap: 5 }]}>
               {filters.map(([id, label]) => (
                 <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: status === id }}
-                  onPress={() => setStatus(id)} style={touch([styles.filterChip, status === id && styles.activeFilterChip])}>
-                  <Text style={[styles.filterText, status === id && styles.activeFilterText]}>{label}</Text>
+                  onPress={() => setStatus(id)} style={touch([s.button, { minHeight: 44, backgroundColor: status === id ? '#111' : '#fff' }])}>
+                  <Text style={[p.text, { fontSize: 13 }, status === id && p.light]}>{label}</Text>
                 </Pressable>
               ))}
             </View>
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.centerState}>
+          <View style={s.card}>
             {loading ? <ActivityIndicator color={Colors.secondary} /> : error ? <>
-              <Text style={styles.errorText}>{error}</Text>
-              {!!scope && <Pressable style={touch(styles.retryButton)} onPress={reload}>
-                <Text style={styles.retryText}>Try again</Text>
+              <Text style={s.error}>{error}</Text>
+              {!!scope && <Pressable style={touch(s.button)} onPress={reload}>
+                <Text style={ui.actionText}>Try again</Text>
               </Pressable>}
             </> : <>
-              <Text style={styles.emptyTitle}>{status !== 'ALL' ? 'No matching bookings' :
+              <Text style={p.text}>{status !== 'ALL' ? 'No matching bookings' :
                 barberProfileId ? 'No upcoming paid bookings' : 'No bookings need a substitute'}</Text>
-              {barberProfileId && !data?.length && <Text style={styles.stateText}>
-                Return to the barber’s profile to remove them if needed.
+              {barberProfileId && !data?.length && <Text style={s.muted}>
+                Return to the barber's profile to remove them if needed.
               </Text>}
             </>}
           </View>
         } />
-      {!!shown && <SubstituteModal key={shown.key} scope={scope} booking={shown.row}
-        close={close} refresh={() => { close(); reload(); }} />}
-    </View>
+    </Sheet>
   );
 };
-
-const styles = StyleSheet.create({
-  container: { flex: 1, ...ui.canvas },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 17,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: Colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  headerInfo: {
-    flex: 1,
-  },
-  heading: {
-    fontSize: 21,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  subheading: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginTop: 3,
-  },
-  listContent: {
-    padding: 20,
-    paddingBottom: 35,
-    flexGrow: 1,
-  },
-  filterSection: {
-    marginBottom: 18,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.text,
-    marginBottom: 11,
-  },
-  filterList: {
-    flexDirection: "row", flexWrap: "wrap",
-    gap: 8,
-  },
-  filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    borderRadius: ui.radius.pill,
-    minHeight: ui.minTouchSize,
-    justifyContent: "center",
-  },
-  activeFilterChip: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  filterText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  activeFilterText: {
-    color: Colors.white,
-  },
-  bookingCard: { borderWidth: 1, borderColor: Colors.border, padding: 15, marginBottom: 12, ...ui.card },
-  bookingTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  customerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: Colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  customerInfo: {
-    flex: 1,
-  },
-  customerName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  bookingCode: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    marginTop: 3,
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  cardDivider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginVertical: 13,
-  },
-  detailRowText: { color: Colors.textSecondary, marginBottom: 12 },
-  cardFooter: {
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    marginTop: 5,
-    paddingTop: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  amountLabel: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-  },
-  amount: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  centerState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 45,
-    paddingHorizontal: 20,
-  },
-  stateText: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginTop: 9,
-    textAlign: 'center',
-  },
-  errorText: {
-    fontSize: 12,
-    color: Colors.error,
-    marginTop: 10,
-    textAlign: 'center',
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
-    marginTop: 12,
-  },
-  retryButton: { paddingHorizontal: 18, paddingVertical: 10, ...ui.action },
-  retryText: {
-    color: Colors.white,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-});
 
 export default OwnerBarberBookingsScreen;

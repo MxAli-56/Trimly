@@ -1,3 +1,6 @@
+import { BarberCard, Sheet, Confirm, s, red } from './StaffUI';
+import LeaveDate from './LeaveDate';
+import p, { bronze } from '../Profile/profileStyles';
 import { ui, touch } from '../../../theme/luxury';
 
 import React, { useCallback, useState } from 'react';
@@ -7,8 +10,6 @@ import {
   TextInput,
   Pressable,
   RefreshControl,
-  ScrollView,
-  StyleSheet,
   Text,
   View,
   Switch,
@@ -18,7 +19,6 @@ import {
   useNavigation,
   useRoute,
 } from '@react-navigation/native';
-import Colors from '../../../constants/Colors';
 import useSalonForm from '../../../hooks/useSalonForm';
 import { useStaffRead, useStaffScope, useStaffWrite } from './useOwnerStaff';
 import ownerStaffService from '../../../services/ownerStaffService';
@@ -31,11 +31,11 @@ const formatDay = (day) => {
 };
 
 const formatDate = (date) => {
-  if (!date) return '—';
+  if (!date) return '-';
 
   const parsed = new Date(date);
 
-  if (Number.isNaN(parsed.getTime())) return '—';
+  if (Number.isNaN(parsed.getTime())) return '-';
 
   return parsed.toLocaleDateString('en', {
     day: 'numeric',
@@ -52,6 +52,8 @@ const OwnerBarberDetailsScreen = () => {
   const scope = useStaffScope(expected || {});
   const load = useCallback(() => ownerStaffService.getBarberDetails(scope, barberProfileId), [scope, barberProfileId]);
   const { data: barber, loading, error, reload } = useStaffRead(scope, load);
+  const [dialog, confirm] = useState(null);
+  const [more, expand] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [reason, setReason] = useState('');
   const removal = useStaffWrite(scope);
@@ -68,7 +70,7 @@ const OwnerBarberDetailsScreen = () => {
     busy: removal.busy || toggle.busy || away.busy || back.busy,
     close: () => { setRemoving(false); setReason(''); setLeaveOpen(false); setLeaveFrom(''); setLeaveTo(''); setLeaveReason(''); },
   });
-  const { name = 'Barber', phone, email, stats = {}, schedule = [], branch, employmentHistory: history = [] } = barber || {};
+  const { name = 'Barber', phone, email, schedule = [], branch, employmentHistory: history = [] } = barber || {};
   const openBookings = () => navigation.navigate('OwnerBarberBookings', {
     scope, barberProfileId, barberName: name, barberUserId: barber.userId,
   });
@@ -93,10 +95,11 @@ const OwnerBarberDetailsScreen = () => {
         : 'No bookings fall in this period.');
     }
   )();
-  const endLeave = () => Alert.alert('Mark ' + name + ' available again?', 'The leave is removed from today.', [
-    { text: 'Keep leave', style: 'cancel' },
-    { text: 'Mark available', onPress: back.prepare(() => ownerStaffService.clearUnavailability(scope, barberProfileId), () => reload()) },
-  ]);
+  const endLeave = () => confirm({
+    title: 'End leave for ' + name + '?', message: 'This removes the leave set by the salon. The booking switch stays unchanged.',
+    icon: 'person-outline', cancel: 'Keep leave', label: 'End leave',
+    send: back.prepare(() => ownerStaffService.clearUnavailability(scope, barberProfileId), reload),
+  });
   const remove = () => {
     const send = removal.prepare(
       () => ownerStaffService.removeBarber(scope, barberProfileId, reason),
@@ -108,569 +111,97 @@ const OwnerBarberDetailsScreen = () => {
         [{ text: 'Close' }, { text: 'View bookings', onPress: openBookings }]);
       }
     );
-    Alert.alert('Remove ' + name + '?', 'This ends their employment at ' + branch.name + '.', [
-      { text: 'Keep barber', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: send },
-    ]);
+    confirm({ title: 'Remove ' + name + '?', message: 'This ends their employment at ' + branch.name + '.',
+      icon: 'person-remove-outline', danger: true, cancel: 'Keep barber', label: 'Remove', send });
   };
-
-  const renderSectionTitle = (title, action, onPress) => (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {action ? (
-        <Pressable onPress={onPress}>
-          <Text style={styles.sectionAction}>{action}</Text>
-        </Pressable>
-      ) : null}
-    </View>
-  );
-
-  // Leave that is running or still to come; an old record is not shown.
   const awayNow = !!barber?.unavailableFrom && !!barber?.unavailableTo &&
     String(barber.unavailableTo).slice(0, 10) >= karachiDate();
-
-  const renderProfile = () => (
-    <>
-      <View style={styles.profileCard}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {name.charAt(0).toUpperCase()}
-          </Text>
-        </View>
-
-        <Text style={styles.name}>{name}</Text>
-
-        <Text style={styles.contact}>
-          {phone || email || 'Contact information unavailable'}
-        </Text>
-
-        <View style={styles.statusBadge}>
-          <View
-            style={[
-              styles.statusDot,
-              {
-                backgroundColor: barber?.isAvailable
-                  ? Colors.success
-                  : Colors.textMuted,
-              },
-            ]}
-          />
-          <Text style={styles.statusText}>
-            {barber?.isAvailable ? 'Available' : 'Unavailable'}
-          </Text>
-        </View>
-      </View>
-
-      {renderSectionTitle('Performance', 'View statistics', () =>
-        navigation.navigate('OwnerBarberStatistics', {
-          barberProfileId,
-          branchId: scope.branchId,
-          barberName: name,
-        })
-      )}
-
-      <View style={styles.statsCard}>
-        <View style={styles.statItem}>
-          <Text style={styles.statValue}>
-            {stats.completedBookings ?? barber?.completedBookings ?? 0}
-          </Text>
-          <Text style={styles.statLabel}>Completed</Text>
-        </View>
-
-        <View style={styles.statDivider} />
-
-        <View style={styles.statItem}>
-          <Text style={styles.statValue}>
-            {Number(barber?.avgRating || 0).toFixed(1)}
-          </Text>
-          <Text style={styles.statLabel}>Rating</Text>
-        </View>
-
-        <View style={styles.statDivider} />
-
-        <View style={styles.statItem}>
-          <Text style={styles.statValue}>
-            {barber?.ratingCount || 0}
-          </Text>
-          <Text style={styles.statLabel}>Reviews</Text>
-        </View>
-      </View>
-
-      {renderSectionTitle(
-        'Contact Information'
-      )}
-
-      <View style={styles.infoCard}>
-        <InfoRow icon="call-outline" label="Phone" value={phone} />
-        <InfoRow icon="mail-outline" label="Email" value={email} />
-      </View>
-
-      {renderSectionTitle('Availability')}
-
-      <View style={styles.infoCard}>
-        <View style={styles.switchRow}>
-          <View style={styles.switchText}>
-            <Text style={styles.switchTitle}>{barber?.isAvailable ? 'Available for bookings' : 'Not taking bookings'}</Text>
-            <Text style={styles.emptyText}>Customers cannot book while this is off. Existing bookings stay.</Text>
-          </View>
-          <Switch value={!!barber?.isAvailable} onValueChange={setAvailable}
-            disabled={!barber || toggle.busy || toggle.uncertain} accessibilityLabel="Available for bookings" />
-        </View>
-        {!!toggle.error && <Text style={styles.errorText}>{toggle.error}</Text>}
-      </View>
-
-      {renderSectionTitle('Work Schedule', 'View schedule', () =>
-        navigation.navigate('OwnerBarberSchedule', {
-          scope,
-          barberProfileId,
-          barberName: name,
-        })
-      )}
-
-      <View style={styles.infoCard}>
-        {schedule.length > 0 ? (
-          schedule.map((item, index) => (
-            <View key={item._id || item.dayOfWeek || index} style={styles.scheduleRow}>
-              <Text style={styles.scheduleDay}>
-                {formatDay(item.dayOfWeek)}
-              </Text>
-
-              <Text style={styles.scheduleTime}>
-                {item.isWorkingDay
-                  ? `${clock12(item.startTime) || '—'} – ${clock12(item.endTime) || '—'}`
-                  : 'Day off'}
-              </Text>
-            </View>
-          ))
-        ) : (
-          <Text style={styles.emptyText}>
-            No schedule information available.
-          </Text>
-        )}
-      </View>
-
-      {renderSectionTitle('Salon leave', leaveOpen || awayNow ? null : 'Set leave', () => setLeaveOpen(true))}
-
-      <View style={styles.infoCard}>
-        {awayNow ? (
-          <>
-            <InfoRow icon="calendar-outline" label="Away" value={formatDate(barber.unavailableFrom) + ' – ' + formatDate(barber.unavailableTo)} />
-            <InfoRow icon="chatbubble-outline" label="Reason" value={barber.unavailabilityReason} />
-            {!!back.error && <Text style={styles.errorText}>{back.error}</Text>}
-            <Pressable style={touch(styles.removeAction)} disabled={back.busy || back.uncertain} onPress={endLeave}>
-              <Text style={styles.sectionAction}>{back.busy ? 'Saving…' : 'Mark available again'}</Text>
-            </Pressable>
-          </>
-        ) : leaveOpen ? (
-          <View style={{ gap: 10, paddingVertical: 12 }}>
-            <TextInput style={styles.reason} value={leaveFrom} onChangeText={text => { setLeaveFrom(text); away.clearError(); }}
-              editable={!away.busy && !away.uncertain} maxLength={10} placeholder="First day (YYYY-MM-DD)" accessibilityLabel="First day" />
-            <TextInput style={styles.reason} value={leaveTo} onChangeText={text => { setLeaveTo(text); away.clearError(); }}
-              editable={!away.busy && !away.uncertain} maxLength={10} placeholder="Last day (YYYY-MM-DD)" accessibilityLabel="Last day" />
-            <TextInput style={styles.reason} value={leaveReason} onChangeText={text => { setLeaveReason(text); away.clearError(); }}
-              editable={!away.busy && !away.uncertain} maxLength={300} multiline placeholder="Reason" accessibilityLabel="Reason for leave" />
-            {!!away.error && <Text style={styles.errorText}>{away.error}</Text>}
-            {!away.uncertain && <Pressable style={touch([styles.removeAction, away.busy && { opacity: 0.5 }])} disabled={away.busy} onPress={saveLeave}>
-              <Text style={styles.sectionAction}>{away.busy ? 'Saving…' : 'Save leave'}</Text>
-            </Pressable>}
-            <Pressable style={touch(styles.removeAction)} disabled={away.busy}
-              onPress={() => { if (away.uncertain) navigation.goBack(); else { setLeaveOpen(false); away.clearError(); } }}>
-              <Text style={styles.sectionTitle}>{away.uncertain ? 'Return to Staff' : 'Cancel'}</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <Text style={styles.emptyText}>No leave set.</Text>
-        )}
-      </View>
-      <Text style={styles.leaveNote}>Set by the salon. The barber adds their own time off separately.</Text>
-
-      {renderSectionTitle('Salon Branch')}
-
-      <View style={styles.infoCard}>
-        <InfoRow
-          icon="business-outline"
-          label="Branch"
-          value={
-            typeof branch === 'string'
-              ? branch
-              : branch?.name || branch?.branchName
-          }
-        />
-        <InfoRow
-          icon="location-outline"
-          label="Address"
-          value={branch?.address}
-        />
-      </View>
-
-      {renderSectionTitle('Employment History')}
-
-      <View style={styles.infoCard}>
-        {history.length > 0 ? (
-          history.map((item, index) => (
-            <View key={item._id || index} style={styles.historyItem}>
-              <View style={styles.historyIcon}>
-                <Ionicons
-                  name="briefcase-outline"
-                  size={17}
-                  color={Colors.secondary}
-                />
-              </View>
-
-              <View style={styles.historyContent}>
-                <Text style={styles.historyTitle}>
-                  {item.branchId?.name || item.branchName || item.branch?.name || 'Salon Branch'}
-                </Text>
-                <Text style={styles.historyDate}>
-                  {formatDate(item.joinedAt || item.startDate)}
-                  {' – '}
-                  {item.leftAt || item.endDate
-                    ? formatDate(item.leftAt || item.endDate)
-                    : 'Present'}
-                </Text>
-              </View>
-            </View>
-          ))
-        ) : (
-          <Text style={styles.emptyText}>
-            No employment history available.
-          </Text>
-        )}
-      </View>
-
-      <Pressable
-        style={touch(styles.bookingsButton)}
-        onPress={openBookings}
-      >
-        <Ionicons name="calendar-outline" size={19} color={Colors.white} />
-        <Text style={styles.bookingsButtonText}>Upcoming paid bookings</Text>
-        <Ionicons name="chevron-forward" size={18} color={Colors.white} />
-      </Pressable>
-      <View style={styles.removal}>
-        {removing ? <>
-          <Text style={styles.sectionTitle}>Remove from {branch.name}</Text>
-          <TextInput style={styles.reason} value={reason} editable={!removal.busy && !removal.uncertain}
-            placeholder="Reason for removal" accessibilityLabel="Reason for removal" maxLength={500} multiline
-            onChangeText={text => { setReason(text); removal.clearError(); }} />
-          {!!removal.error && <Text style={styles.errorText}>{removal.error}</Text>}
-          {!removal.uncertain && <Pressable disabled={removal.busy || reason.trim().length < 3}
-            style={touch([styles.removeAction, (removal.busy || reason.trim().length < 3) && { opacity: 0.5 }])} onPress={remove}>
-            <Text style={styles.danger}>{removal.busy ? 'Removing…' : 'Confirm removal'}</Text>
-          </Pressable>}
-          <Pressable disabled={removal.busy} style={touch(styles.removeAction)}
-            onPress={() => { if (removal.uncertain) navigation.goBack(); else { setRemoving(false); removal.clearError(); } }}>
-            <Text style={styles.sectionTitle}>{removal.uncertain ? 'Return to Staff' : 'Keep barber'}</Text>
-          </Pressable>
-        </> : <Pressable style={touch(styles.removeAction)} onPress={() => setRemoving(true)}>
-          <Text style={styles.danger}>Remove barber</Text>
-        </Pressable>}
-      </View>
-    </>
+  const busy = removal.busy || toggle.busy || away.busy || back.busy;
+  const leaveLocked = away.busy || away.uncertain;
+  const close = () => {
+    if (busy) return;
+    if (leaveOpen && !away.uncertain) { setLeaveOpen(false); away.clearError(); }
+    else if (removing && !removal.uncertain) { setRemoving(false); removal.clearError(); }
+    else navigation.goBack();
+  };
+  const row = (icon, label, onPress, danger = false) => (
+    <Pressable style={touch([p.row, { minHeight: 48 }])} disabled={busy} onPress={onPress}>
+      <Ionicons name={icon} size={22} color={danger ? red : bronze} />
+      <Text style={[p.text, p.flex, danger && s.error]}>{label}</Text>
+      {!danger && <Ionicons name="chevron-forward" size={19} />}
+    </Pressable>
   );
-
-  if (loading) {
-    return (
-      <View style={styles.centerState}>
-        <ActivityIndicator size="large" color={Colors.secondary} />
-        <Text style={styles.stateText}>Loading barber details...</Text>
-      </View>
-    );
-  }
-
-  return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={false}
-          enabled={!removal.busy}
-          onRefresh={() => { if (!removal.busy) reload(); }}
-          tintColor={Colors.secondary}
-        />
-      }
-    >
-      <View style={styles.topBar}>
-        <Pressable
-          style={touch(styles.backButton)}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="arrow-back" size={21} color={Colors.text} />
-        </Pressable>
-
-        <Text style={styles.topBarTitle}>Barber Details</Text>
-
-        <View style={styles.backButton} />
-      </View>
-
-      {error ? (
-        <View style={styles.errorCard}>
-          <Ionicons
-            name="alert-circle-outline"
-            size={20}
-            color={Colors.error}
-          />
-          <Text style={styles.errorText}>{error}</Text>
-          <Pressable onPress={scope ? reload : () => navigation.goBack()}>
-            <Text style={styles.retryText}>{scope ? 'Retry' : 'Go back'}</Text>
-          </Pressable>
+  return <Sheet key={leaveOpen ? 'leave' : removing ? 'remove' : 'profile'}
+    title={leaveOpen ? 'Set leave' : removing ? 'Remove barber' : 'Barber details'}
+    close={close} busy={busy} refreshControl={!removing && !leaveOpen ?
+      <RefreshControl refreshing={false} enabled={!busy} onRefresh={reload} /> : undefined}>
+    {loading ? <ActivityIndicator /> : error ? <>
+      <Text style={s.error}>{error}</Text>
+      <Pressable style={touch(s.button)} onPress={scope ? reload : close}><Text style={ui.actionText}>{scope ? 'Retry' : 'Go back'}</Text></Pressable>
+    </> : barber && (leaveOpen ? <>
+      <Text style={p.text}>{name}</Text>
+      <LeaveDate label="First day" value={leaveFrom} min={karachiDate()} disabled={leaveLocked}
+        change={date => { setLeaveFrom(date); if (leaveTo < date) setLeaveTo(date); away.clearError(); }} />
+      <LeaveDate key={leaveFrom} label="Last day" value={leaveTo} min={leaveFrom || karachiDate()} disabled={leaveLocked}
+        change={date => { setLeaveTo(date); away.clearError(); }} />
+      <Text style={p.text}>Reason</Text>
+      <TextInput style={s.input} value={leaveReason} onChangeText={text => { setLeaveReason(text); away.clearError(); }}
+        editable={!leaveLocked} maxLength={300} multiline placeholder="At least 3 characters" accessibilityLabel="Reason for leave" />
+      <Text style={[s.muted, { padding: 14, backgroundColor: '#fff1d2', borderRadius: 14 }]}>Check for bookings that need another barber after saving.</Text>
+      {!!away.error && <Text style={s.error}>{away.error}</Text>}
+      {!away.uncertain && <Pressable style={touch(s.button)} disabled={busy} onPress={saveLeave}>
+        <Text style={ui.actionText}>{busy ? 'Saving…' : 'Save leave'}</Text></Pressable>}
+      <Pressable style={touch(ui.iconButton)} onPress={close}><Text style={p.text}>{away.uncertain ? 'Return to Staff' : 'Cancel'}</Text></Pressable>
+    </> : removing ? <>
+      <Text style={p.text}>{name} · {branch.name}</Text>
+      <TextInput style={s.input} value={reason} editable={!busy && !removal.uncertain}
+        placeholder="Reason for removal" accessibilityLabel="Reason for removal" maxLength={500} multiline
+        onChangeText={text => { setReason(text); removal.clearError(); }} />
+      {!!removal.error && <Text style={s.error}>{removal.error}</Text>}
+      {!removal.uncertain && <Pressable disabled={busy || reason.trim().length < 3}
+        style={touch([s.button, { backgroundColor: red }, (busy || reason.trim().length < 3) && { opacity: 0.5 }])} onPress={remove}>
+        <Text style={ui.actionText}>{busy ? 'Removing…' : 'Confirm removal'}</Text></Pressable>}
+      <Pressable style={touch(ui.iconButton)} onPress={close}><Text style={p.text}>{removal.uncertain ? 'Return to Staff' : 'Keep barber'}</Text></Pressable>
+    </> : <>
+      <BarberCard item={barber} dark />
+      <View style={s.card}>
+        <View style={p.row}>
+          <View style={p.flex}>
+            <Text style={p.text}>Available for bookings</Text>
+            <Text style={s.muted}>Turning this off keeps existing bookings.</Text>
+          </View>
+          <Switch value={!!barber.isAvailable} onValueChange={setAvailable} trackColor={{ true: '#188328' }}
+            disabled={busy || toggle.uncertain} accessibilityLabel="Available for bookings" />
         </View>
-      ) : null}
-
-      {barber && renderProfile()}
-    </ScrollView>
-  );
+        {!!toggle.error && <Text style={s.error}>{toggle.error}</Text>}
+      </View>
+      <View style={s.card}>
+        {row('time-outline', 'Working hours', () => navigation.navigate('OwnerBarberSchedule', { scope, barberProfileId, barberName: name }))}
+        {awayNow ? <>
+          <Text style={p.text}>Leave · {formatDate(barber.unavailableFrom)} – {formatDate(barber.unavailableTo)}</Text>
+          <Text style={s.muted}>{barber.unavailabilityReason}</Text>
+          {!!back.error && <Text style={s.error}>{back.error}</Text>}
+          {!back.uncertain && row('calendar-outline', 'End leave', endLeave)}
+        </> : row('calendar-outline', 'Set leave', () => setLeaveOpen(true))}
+        {row('ticket-outline', 'Upcoming paid bookings', openBookings)}
+        {row('stats-chart-outline', 'View statistics', () => navigation.navigate('OwnerBarberStatistics',
+          { barberProfileId, branchId: scope.branchId, barberName: name }))}
+        {row('information-circle-outline', more ? 'Hide details' : 'Contact, schedule and history', () => expand(!more))}
+        {more && <>
+          <Text selectable style={s.muted}>{[phone, email, branch.name, branch.address].filter(Boolean).join('\n')}</Text>
+          <Text style={p.text}>Current schedule</Text>
+          {schedule.length ? schedule.map(day => <Text key={day.dayOfWeek} style={s.muted}>{formatDay(day.dayOfWeek)} · {day.isWorkingDay
+            ? clock12(day.startTime) + ' – ' + clock12(day.endTime) : 'Day off'}</Text>) : <Text style={s.muted}>No schedule saved.</Text>}
+          <Text style={p.text}>Employment history</Text>
+          {history.length ? history.map((job, i) => <Text key={job._id || i} style={s.muted}>
+            {job.branchId?.name || job.branchName || job.branch?.name || 'Salon'} · {formatDate(job.joinedAt || job.startDate)} – {job.leftAt || job.endDate
+              ? formatDate(job.leftAt || job.endDate) : 'Present'}</Text>) : <Text style={s.muted}>No employment history available.</Text>}
+        </>}
+      </View>
+      {row('person-remove-outline', 'Remove barber', () => setRemoving(true), true)}
+    </>)}
+    {!!scope && <Confirm dialog={dialog} dismiss={() => confirm(null)} />}
+  </Sheet>;
 };
-
-const InfoRow = ({ icon, label, value }) => (
-  <View style={styles.infoRow}>
-    <Ionicons name={icon} size={18} color={Colors.textSecondary} />
-    <View style={styles.infoContent}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value || 'Not available'}</Text>
-    </View>
-  </View>
-);
-
-const styles = StyleSheet.create({
-  removal: { marginTop: 20, gap: 8 },
-  danger: { color: Colors.error, fontWeight: '700' },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  switchText: { flex: 1 },
-  switchTitle: { fontSize: 15, fontWeight: '700', color: Colors.text, marginBottom: 2 },
-  leaveNote: { fontSize: 12, color: Colors.textSecondary, marginTop: -15, marginBottom: 22 },
-  removeAction: { minHeight: 46, alignItems: 'center', justifyContent: 'center' },
-  reason: { padding: 12, color: Colors.text, ...ui.field },
-  container: { flex: 1, ...ui.canvas },
-  content: {
-    padding: 20,
-    paddingBottom: 35,
-  },
-  centerState: { flex: 1, alignItems: 'center', justifyContent: 'center', ...ui.canvas },
-  stateText: {
-    color: Colors.textSecondary,
-    marginTop: 12,
-    fontSize: 13,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 22,
-  },
-  backButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topBarTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  profileCard: { padding: 22, alignItems: 'center', ...ui.ticket },
-  avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: Colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-  avatarText: {
-    fontSize: 29,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  name: {
-    fontSize: 21,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  contact: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginTop: 5,
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.background,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
-    marginTop: 13,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  statsCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingVertical: 17,
-    marginTop: 14,
-    marginBottom: 25,
-    ...ui.card,
-  },
-  statItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  statValue: {
-    fontSize: 19,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  statLabel: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 4,
-  },
-  statDivider: {
-    width: 1,
-    height: 34,
-    backgroundColor: Colors.border,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 11,
-    marginTop: 5,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  sectionAction: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.secondary,
-  },
-  infoCard: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: 15,
-    paddingVertical: 5,
-    marginBottom: 23,
-    ...ui.card,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  infoContent: {
-    flex: 1,
-  },
-  infoLabel: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-  },
-  infoValue: {
-    fontSize: 13,
-    color: Colors.text,
-    fontWeight: '600',
-    marginTop: 3,
-  },
-  scheduleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  scheduleDay: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  scheduleTime: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-  },
-  emptyText: {
-    fontSize: 12,
-    color: Colors.textMuted,
-    paddingVertical: 15,
-  },
-  historyItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    gap: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  historyIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: Colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  historyContent: {
-    flex: 1,
-  },
-  historyTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  historyDate: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 4,
-  },
-  bookingsButton: { paddingHorizontal: 16, height: 52, flexDirection: 'row', marginTop: 2, ...ui.action },
-  bookingsButtonText: {
-    color: Colors.white,
-    fontSize: 13,
-    fontWeight: '600',
-    flex: 1,
-    marginLeft: 10,
-  },
-  errorCard: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 13,
-    marginBottom: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    ...ui.card,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 12,
-    color: Colors.error,
-  },
-  retryText: {
-    fontSize: 12,
-    color: Colors.secondary,
-    fontWeight: '700',
-  },
-});
 
 export default OwnerBarberDetailsScreen;
