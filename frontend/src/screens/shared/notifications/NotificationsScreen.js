@@ -1,3 +1,4 @@
+import { useTheme } from '../../../theme/useTheme';
 import { ui } from '../../../theme/luxury';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, View, Text, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, StatusBar } from 'react-native';
@@ -139,6 +140,7 @@ const dayGroup = (item) => {
 };
 
 const NotificationsScreen = ({ navigation, route }) => {
+  const { owner: c } = useTheme();
   const [showAll, setShowAll] = useState(false);
   const {
     notifications, unreadCount, notificationsLoading, notificationsRefreshing, loadingMore,
@@ -335,28 +337,34 @@ const NotificationsScreen = ({ navigation, route }) => {
 
   const renderRow = (item) => {
     const tone = toneOf(item.type);
+    const unread = !item.isRead;
+    const primary = unread ? c.onGlass : c.text;
+    const secondary = unread ? c.glassMuted : c.muted;
     return (
       <TouchableOpacity
-        style={[styles.row, !item.isRead && styles.unreadRow]}
+        accessibilityRole="button"
+        accessibilityLabel={[unread && 'Unread', item.title, item.message, formatWhen(item.sentAt || item.createdAt)].filter(Boolean).join(', ')}
+        style={[styles.row, { backgroundColor: c.paper, borderColor: c.soft, boxShadow: c.shadow },
+          unread && { backgroundColor: c.ink, backgroundImage: c.action, borderColor: c.gold }]}
         activeOpacity={0.8}
         onPress={() => openItem(item)}
       >
-        <View style={[styles.icon, tone === 'good' && styles.iconGood, tone === 'bad' && styles.iconBad]}>
+        <View style={[styles.icon, { backgroundColor: c.ink }, tone === 'good' && styles.iconGood, tone === 'bad' && styles.iconBad]}>
           <Ionicons
             name={iconOf(item)}
             size={20}
-            color={tone === 'good' ? ui.c.onSuccess : tone === 'bad' ? ui.c.onError : Colors.accent}
+            color={tone === 'good' ? ui.c.onSuccess : tone === 'bad' ? ui.c.onError : c.gold}
           />
         </View>
 
         <View style={styles.flex}>
           <View style={styles.titleRow}>
-            <Text style={[styles.title, !item.isRead && styles.unreadTitle]}>{item.title}</Text>
-            <Text style={styles.when}>{formatWhen(item.sentAt || item.createdAt)}</Text>
+            <Text style={[styles.title, { color: primary }, unread && styles.unreadTitle]}>{item.title}</Text>
+            <Text style={[styles.when, { color: secondary }]}>{formatWhen(item.sentAt || item.createdAt)}</Text>
           </View>
           <View style={styles.titleRow}>
-            <Text style={[styles.message, styles.flex]}>{item.message}</Text>
-            {!item.isRead && <View style={styles.dot} accessible accessibilityLabel="Unread" />}
+            <Text style={[styles.message, styles.flex, { color: secondary }]}>{item.message}</Text>
+            {unread && <View style={[styles.dot, { backgroundColor: c.gold }]} />}
           </View>
         </View>
       </TouchableOpacity>
@@ -368,7 +376,7 @@ const NotificationsScreen = ({ navigation, route }) => {
     if (!group || (index > 0 && dayGroup(notifications[index - 1]) === group)) return renderRow(item);
     return (
       <View>
-        <Text style={styles.group} accessibilityRole="header">{group}</Text>
+        <Text style={[styles.group, { color: c.text }]} accessibilityRole="header">{group}</Text>
         {renderRow(item)}
       </View>
     );
@@ -379,8 +387,8 @@ const NotificationsScreen = ({ navigation, route }) => {
       {loadingMore && <ActivityIndicator color={Colors.secondary} style={styles.footerLoader} />}
       {notifications.length > INITIAL_VISIBLE_COUNT && (
         <TouchableOpacity style={styles.more} onPress={() => setShowAll((prev) => !prev)}>
-          <Text style={styles.link}>{showAll ? 'See less' : 'See more'}</Text>
-          <Ionicons name={showAll ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.textGold} />
+          <Text style={[styles.link, { color: c.bronze }]}>{showAll ? 'See less' : 'See more'}</Text>
+          <Ionicons name={showAll ? 'chevron-up' : 'chevron-down'} size={16} color={c.bronze} />
         </TouchableOpacity>
       )}
     </View>
@@ -394,9 +402,9 @@ const NotificationsScreen = ({ navigation, route }) => {
     if (notificationError && notifications.length === 0) {
       return (
         <View style={styles.center}>
-          <Text style={styles.error}>{notificationError}</Text>
+          <Text style={[styles.error, { color: c.danger }]}>{notificationError}</Text>
           <TouchableOpacity onPress={() => fetchNotifications(1, false)}>
-            <Text style={styles.link}>Try again</Text>
+            <Text style={[styles.link, { color: c.bronze }]}>Try again</Text>
           </TouchableOpacity>
         </View>
       );
@@ -422,7 +430,7 @@ const NotificationsScreen = ({ navigation, route }) => {
         ListEmptyComponent={
           <View style={styles.center}>
             <Ionicons name="notifications-off-outline" size={40} color={Colors.textMuted} />
-            <Text style={styles.emptyTitle}>No notifications yet</Text>
+            <Text style={[styles.emptyTitle, { color: c.text }]}>No notifications yet</Text>
           </View>
         }
         ListFooterComponent={renderFooter}
@@ -444,12 +452,12 @@ const NotificationsScreen = ({ navigation, route }) => {
         </View>
         {unreadCount > 0 && (
           <TouchableOpacity onPress={() => markAllAsRead()} hitSlop={10}>
-            <Text style={styles.readAll}>Read all</Text>
+            <Text style={[styles.readAll, { color: c.gold }]}>Read all</Text>
           </TouchableOpacity>
         )}
       </View>
 
-      <View style={styles.body}>
+      <View style={[styles.body, { backgroundColor: c.canvas, backgroundImage: c.wash }]}>
         {!!ownerNote && (
           <View style={[styles.card, styles.unreadCard]}>
             <View style={styles.flex}>
@@ -500,17 +508,15 @@ const styles = StyleSheet.create({
   readAll: { color: Colors.accent, fontSize: 13, fontWeight: '700' },
 
   list: { flexGrow: 1, paddingBottom: 24 },
-  group: { fontSize: 13, fontWeight: '800', color: Colors.textSecondary, paddingHorizontal: 16, paddingTop: 16,
+  group: { fontSize: 20, fontWeight: '800', paddingHorizontal: 16, paddingTop: 16,
     paddingBottom: 2 },
-  // Each notice is its own card; an unread one carries a gold edge as well as the tint.
   row: { flexDirection: 'row', gap: 12, marginHorizontal: 12, marginTop: 8, padding: 14, borderRadius: 16,
-    backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.goldLine },
-  unreadRow: { backgroundColor: Colors.goldTint, borderLeftWidth: 4, borderLeftColor: ui.c.goldOnCard },
-  icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.hero, alignItems: 'center',
+    borderWidth: 1 },
+  icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center',
     justifyContent: 'center' },
   iconGood: { backgroundColor: ui.c.success },
   iconBad: { backgroundColor: ui.c.error },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: ui.c.goldOnCard, alignSelf: 'center' },
+  dot: { width: 8, height: 8, borderRadius: 4, alignSelf: 'center' },
 
   action: { padding: 12, marginTop: 8, ...ui.action },
   actionText: ui.actionText,
@@ -519,10 +525,10 @@ const styles = StyleSheet.create({
     marginTop: 12, ...ui.card },
   unreadCard: ui.ticket,
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
-  title: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '600' },
+  title: { flex: 1, color: Colors.text, fontSize: 16, fontWeight: '600' },
   unreadTitle: { fontWeight: '800' },
-  when: { fontSize: 11, color: Colors.textSecondary },
-  message: { fontSize: 13, lineHeight: 18, marginTop: 3, color: ui.c.onCardMuted },
+  when: { fontSize: 12 },
+  message: { fontSize: 14, lineHeight: 20, marginTop: 3, color: ui.c.onCardMuted },
 
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 14 },
   link: { fontSize: 13, fontWeight: '700', color: ui.c.goldOnCard },
@@ -530,7 +536,7 @@ const styles = StyleSheet.create({
 
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   emptyTitle: { color: Colors.text, fontSize: 16, fontWeight: '700', marginTop: 12 },
-  error: { color: '#B33A3A', fontSize: 13, textAlign: 'center', marginBottom: 12 },
+  error: { fontSize: 13, textAlign: 'center', marginBottom: 12 },
 });
 
 export default NotificationsScreen;

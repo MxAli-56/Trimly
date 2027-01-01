@@ -404,7 +404,7 @@ function inbox({ notifications = [notice(), second], params, roles = ['SALON_OWN
     leave: () => { props.navigation.focused = false; listeners.blur.forEach(fn => fn()); },
     addListener: (name, fn) => { listeners[name]?.push(fn); return () => { listeners[name] = (listeners[name] || []).filter(x => x !== fn); }; },
   } };
-  const load = loader({ ...mocks, react,
+  const load = loader({ ...mocks, react, zustand: require('./support/ui.cjs').zustand,
     'react-native': { ...native, FlatList: 'FlatList', RefreshControl: 'RefreshControl' },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' }, '@expo/vector-icons': { Ionicons: 'Icon' },
     'store/useAuthStore': { __esModule: true, default: auth },
@@ -801,4 +801,22 @@ test('a reassigned booking stays in the previous barber inbox, a new one opens',
   const to = type => routeOrInbox({ ...notice(), type }, ['BARBER'], 'me')[1].screen;
   assert.equal(to('BOOKING_REASSIGNED'), 'Notifications');
   assert.equal(to('BOOKING_REQUEST'), 'BookingRequestDetails');
+});
+
+test('only a confirmed read clears the gradient and unread label from that row', async () => {
+  const h = inbox();
+  const row = async index => {
+    const list = nodes(await h.show()).find(node => node.type === 'FlatList');
+    const item = list.props.data[index];
+    const { style, accessibilityLabel } = list.props.renderItem({ item }).props;
+    return { ...Object.assign({}, ...style), accessibilityLabel };
+  };
+  await h.tap(notice());
+  assert.match((await row(0)).backgroundImage, /linear-gradient/);
+  h.lookups[0].resolve(null);
+  await h.show();
+  assert.equal((await row(0)).backgroundImage, undefined);
+  assert.doesNotMatch((await row(0)).accessibilityLabel, /^Unread/);
+  assert.match((await row(1)).backgroundImage, /linear-gradient/);
+  assert.match((await row(1)).accessibilityLabel, /^Unread/);
 });
