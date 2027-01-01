@@ -1,3 +1,4 @@
+import * as accountDeletionService from "../services/auth/accountDeletionService.js";
 import * as registerService from "../services/auth/registerService.js";
 import * as loginService from "../services/auth/loginService.js";
 import * as passwordService from "../services/auth/passwordService.js";
@@ -79,7 +80,10 @@ export const Login = async (req, res) => {
         success: false,
         error: {
           code: "INVALID_CREDENTIALS",
-          message: "Invalid email or password",
+          // Name what was typed: an email has an "@", anything else is a contact number.
+          message: String(req.body.identifier || req.body.email || "").includes("@")
+            ? "Invalid email or password"
+            : "Invalid contact number or password",
         },
       });
     }
@@ -327,6 +331,31 @@ export const Logout = async (req, res) => {
       error: {
         code: "SERVER_ERROR",
         message: "Internal server error",
+      },
+    });
+  }
+};
+
+const DELETE_REFUSALS = {
+  USER_NOT_FOUND: [404, "Account not found"],
+  ADMIN_NOT_ALLOWED: [403, "An admin account cannot be deleted here"],
+  INVALID_PASSWORD: [400, "The password is not correct"],
+  BARBER_IN_SALON: [409, "You are registered with a salon. Ask the salon owner to remove you first, then delete your account."],
+  ACTIVE_BOOKINGS: [409, "You have upcoming bookings. Finish or cancel them first, then delete your account."],
+};
+
+export const DeleteAccount = async (req, res) => {
+  try {
+    await accountDeletionService.deleteAccount(req.user.id, req.body.password);
+    return res.status(200).json({ success: true, message: "Your account has been deleted", data: {} });
+  } catch (error) {
+    const known = DELETE_REFUSALS[error.message];
+    if (!known) console.error("Delete account error:", error);
+    return res.status(known ? known[0] : 500).json({
+      success: false,
+      error: {
+        code: known ? error.message : "INTERNAL_SERVER_ERROR",
+        message: known ? known[1] : "Could not delete the account",
       },
     });
   }

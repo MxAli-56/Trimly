@@ -16,7 +16,7 @@ export const GAP_SNAP_THRESHOLD_MINUTES = 10;
 export const MAX_CLOSING_OVERSHOOT_MINUTES = 60;
 
 // How far ahead a day can be booked, counted from today (Asia/Karachi).
-export const MAX_ADVANCE_BOOKING_DAYS = 30;
+export const MAX_ADVANCE_BOOKING_DAYS = 15;
 
 // How long the customer has to pay the deposit once the barber accepts.
 export const PAYMENT_HOLD_MINUTES = 5;

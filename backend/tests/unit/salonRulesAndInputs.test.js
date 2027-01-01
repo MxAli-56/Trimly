@@ -53,9 +53,9 @@ describe("salon opening hours", () => {
 
 describe("advance booking window", () => {
   const now = new Date("2026-12-30T05:00:00Z");
-  it("allows 30 days ahead and no more", () => {
-    expect(isDateTooFar("2027-01-29", now)).toBe(false);
-    expect(isDateTooFar("2027-01-30", now)).toBe(true);
+  it("allows 15 days ahead and no more", () => {
+    expect(isDateTooFar("2027-01-14", now)).toBe(false);
+    expect(isDateTooFar("2027-01-15", now)).toBe(true);
     expect(isDateTooFar("2028-12-30", now)).toBe(true);
   });
 });
