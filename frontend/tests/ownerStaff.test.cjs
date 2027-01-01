@@ -660,3 +660,83 @@ test('assignment dialog names the chosen barber, checks again on confirm and sen
   assert.equal(refreshed, 1);
   h.unmount();
 });
+
+function hubVisit(server) {
+  const messages = [];
+  const h = fixture(server, {
+    'services/statisticsService': {}, 'components/shared/ToastHost': () => null,
+    'utils/toast': { toast: { success: value => messages.push(value) } },
+  });
+  const { VisitDetails } = h.load('screens/Owner/Hub/OwnerAppointmentsDetailsScreen');
+  const visit = { bookingId, barberProfileId: profile, bookingDate: booking.bookingDate, startTime: booking.startTime };
+  const navigation = { goBack: () => messages.push('back') };
+  const render = () => nodes(h.render(() => VisitDetails({ scope, visit, navigation })));
+  const cancel = () => render().find(n => n.props.title === 'Cancel booking');
+  const prompt = () => render().find(n => n.type.name === 'Confirmation')?.props.prompt;
+  return { ...h, render, cancel, prompt, messages };
+}
+
+const upcomingResponse = (fields = {}) => ok({ count: 1, bookings: [{
+  ...booking, barber: { _id: user, name: 'Test barber' }, customer: { name: 'Customer' }, ...fields,
+}] });
+
+test('Hub details require a reason, confirmation and a live assignment before cancelling once', async () => {
+  const h = hubVisit((method, url) => method === 'patch' ? cancelled() :
+    url.endsWith('/needs-substitute') ? upcomingResponse() : options());
+  h.render();
+  await next();
+  assert.equal(h.cancel().props.disabled, true);
+  h.render().find(n => n.type === 'TextInput').props.onChangeText(' Salon closing ');
+  assert.equal(h.cancel().props.disabled, false);
+  h.cancel().props.onPress();
+  assert.equal(h.calls.length, 1);
+  const prompt = h.prompt();
+  assert.match(prompt.message, /Rs. 300/);
+  await Promise.all([prompt.confirm(), prompt.confirm()]);
+  assert.deepEqual(h.calls.map(row => row[0]), ['get', 'get', 'patch']);
+  assert.deepEqual(h.calls[2], ['patch', '/api/owner/bookings/' + bookingId + '/cancel',
+    { branchId: B, reason: 'Salon closing' }]);
+  assert.equal(h.messages[0], 'back');
+  assert.match(h.messages[1], /Refund pending: Rs. 300/);
+  h.unmount();
+});
+
+test('a changed slot or a booking missing from the eligible list has no cancellation button', async () => {
+  for (const response of [upcomingResponse({ startTime: '12:00' }), ok({ count: 0, bookings: [] })]) {
+    const h = hubVisit(() => response);
+    h.render();
+    await next();
+    assert.equal(h.cancel(), undefined);
+    assert.ok(h.render().some(n => n.props.title === 'Try again'));
+    assert.equal(h.calls.length, 1);
+    h.unmount();
+  }
+});
+
+test('a stale Hub cancellation confirmation cannot write to another salon', async () => {
+  const h = hubVisit(() => upcomingResponse());
+  h.render();
+  await next();
+  h.render().find(n => n.type === 'TextInput').props.onChangeText('Salon closing');
+  h.cancel().props.onPress();
+  const prompt = h.prompt();
+  h.branch.selectedId = A;
+  await prompt.confirm();
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(h.messages, []);
+  h.unmount();
+});
+
+test('an unconfirmed Hub cancellation never indicates a successful refund or offers another write', async () => {
+  const h = hubVisit((method, url) => method === 'patch' ? cancelled({ refundedAmount: 1 }) :
+    url.endsWith('/needs-substitute') ? upcomingResponse() : options());
+  h.render();
+  await next();
+  h.render().find(n => n.type === 'TextInput').props.onChangeText('Salon closing');
+  h.cancel().props.onPress();
+  await h.prompt().confirm();
+  assert.equal(h.cancel(), undefined);
+  assert.ok(h.render().some(n => n.props.title === 'Return to Hub'));
+  assert.deepEqual(h.messages, []);
+  h.unmount();
+});

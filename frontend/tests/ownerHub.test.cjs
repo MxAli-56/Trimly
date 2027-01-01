@@ -42,6 +42,8 @@ test('Hub combines paged staff bookings in Karachi order and stops at yesterday'
   assert.equal(requests.length, 3);
   assert.deepEqual(data.schedule.map(b => b._id), ['c', 'b', 'a']);
   assert.equal(data.schedule[2].barberName, 'Barber 1');
+  assert.equal(data.schedule[2].barberProfileId, 1);
+  assert.equal(data.schedule[2].bookingDate, '2026-12-31T19:00:00Z');
   assert.equal(data.available, '1/2');
   assert.equal(data.bookings, 2);
   assert.equal(data.cancelled, 1);

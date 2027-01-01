@@ -124,13 +124,22 @@ export default function OwnerHubScreen() {
                 hub.scheduleError ? retry(hub.scheduleError, hub.retrySchedule) :
                 !visible.length ? <Text style={[s.paper, s.body]}>No more bookings today.</Text> :
                 visible.map((b, i) => {
+                  const manageable = ['CONFIRMED', 'PENDING_BARBER_APPROVAL'].includes(b.status) &&
+                    b.barberProfileId && hub.time && b.startTime > hub.time;
                   const next = !expanded && i === 0;
                   const services = b.services?.map(item => item.name || item.title).filter(Boolean).join(', ');
                   const detail = [services || b.serviceName, b.barberName || b.barber?.name].filter(Boolean).join(' with ');
                   const status = expanded || b.status !== 'CONFIRMED' ? statuses[b.status] : '';
                   const meta = [detail, b.chair?.name || b.chairName, status].filter(Boolean).join(' · ');
                   return (
-                    <View key={b._id} style={[s.paper, next && s.glass, s.row, narrow && s.stack]}>
+                    <Pressable key={b._id} disabled={!manageable} accessibilityRole={manageable ? 'button' : undefined}
+                      accessibilityHint={manageable ? 'Open appointment details and cancellation options' : undefined}
+                      onPress={() => navigation.navigate('OwnerAppointmentDetails', {
+                        scope: { ownerId: hub.ownerId, branchId: activeId },
+                        visit: { bookingId: b._id, barberProfileId: b.barberProfileId, bookingDate: b.bookingDate,
+                          startTime: b.startTime, totalAmount: b.totalAmount },
+                      })}
+                      style={touch([s.paper, next && s.glass, s.row, narrow && s.stack])}>
                       <View style={[s.row, !narrow && { width: '38%' }]}>
                         <Icon name="time-outline" size={22} color={next ? gold : bronze} />
                         <Text style={[s.bold, s.shrink, next && s.white]}>{clock12(b.startTime)}</Text>
@@ -139,7 +148,8 @@ export default function OwnerHubScreen() {
                         <Text style={[s.bold, next && s.white]}>{b.customerName || b.customer?.name || 'Customer'}</Text>
                         {!!meta && <Text style={[s.body, next && s.white]}>{meta}</Text>}
                       </View>
-                    </View>
+                      {!!manageable && <Icon name="chevron-forward" size={19} color={next ? gold : bronze} />}
+                    </Pressable>
                   );
                 })}
             </View>

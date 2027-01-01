@@ -28,7 +28,8 @@ async function readDay(scope, barber, day, current) {
       if (date < day) return rows;
       if (date !== day) continue;
       rows.push({
-        _id: entry._id, startTime: entry.startTime.padStart(5, '0'),
+        _id: entry._id, barberProfileId: barber._id, bookingDate: entry.bookingDate,
+        totalAmount: entry.totalAmount, startTime: entry.startTime.padStart(5, '0'),
         status: entry.status?.name, customerName: entry.customer?.name,
         barberName: barber.name, services: entry.services,
       });
@@ -64,4 +65,20 @@ export async function teamDay(scope, day, current) {
     cancelled: schedule.filter(row => row.status === 'CANCELLED').length,
     bookings: schedule.filter(row => !['REJECTED', 'EXPIRED', 'CANCELLED'].includes(row.status)).length,
   };
+}
+
+// The summary is not authority to cancel. Check the salon's live, future-only
+// bookings for the selected barber before showing any refund controls.
+export async function upcomingVisit(scope, visit) {
+  if (!visit?.barberProfileId || !visit.bookingId || !visit.bookingDate || !visit.startTime) {
+    throw new Error('Reopen this booking from the Hub.');
+  }
+  const rows = await staff.upcoming(scope, visit.barberProfileId);
+  const row = rows.find(item => item.bookingId === visit.bookingId);
+  if (!row || Date.parse(row.bookingDate) !== Date.parse(visit.bookingDate) ||
+      row.startTime.padStart(5, '0') !== visit.startTime || !row.barberId ||
+      !Number.isFinite(row.depositAmount) || row.depositAmount < 0) {
+    throw new Error('This booking changed or can no longer be cancelled. Return to the Hub to refresh.');
+  }
+  return row;
 }

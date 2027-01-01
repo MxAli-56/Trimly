@@ -68,7 +68,7 @@ export default function useOwnerHub() {
   const active = salon.salons.find(row => row._id === branchId);
   const data = state.scope === scope ? state : {};
   return {
-    ...data, schedule: data.schedule || [], time: karachiTime(now),
+    ...data, ownerId: account, schedule: data.schedule || [], time: karachiTime(now),
     scheduleLoading: !!branchId && data.scheduleLoading !== false,
     reviews: feedback.reviews, reviewSalon: active?.name,
     salons: salon.salons, activeId: branchId, activeName: active?.name || '',
