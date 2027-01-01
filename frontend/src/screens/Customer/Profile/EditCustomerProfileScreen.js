@@ -25,7 +25,7 @@ import Colors from '../../../constants/Colors';
 import { holdEdits } from '../../../utils/unsavedEdits';
 import { friendlyMessage, toast } from '../../../utils/toast';
 
-const EditCustomerProfileScreen = ({ navigation }) => {
+const EditCustomerProfileScreen = ({ navigation, Form }) => {
   const { user, token, updateUser } = useAuthStore();
 
   const [name, setName] = useState(user?.name || '');
@@ -173,6 +173,8 @@ const EditCustomerProfileScreen = ({ navigation }) => {
   // Under a tab bar the bar already keeps clear of the phone's own buttons, so no extra space is needed.
   const aboveTabBar = navigation.getParent?.()?.getState?.()?.type === 'tab';
   const busy = loading || photoLoading;
+  if (Form) return <Form navigation={navigation} user={user} name={name} setName={setName} initials={initials}
+    busy={busy} photoLoading={photoLoading} changePhoto={handleChangePhoto} removePhoto={handleRemovePhoto} save={handleSave} />;
 
   return (
     <View style={styles.container}>

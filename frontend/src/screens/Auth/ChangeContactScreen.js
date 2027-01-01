@@ -26,7 +26,7 @@ const PHONE_REGEX = /^0\d{10}$/;
 
 // Changes the signed-in user's email or phone. The new one is verified first:
 // email by a code we send, phone by a Firebase OTP.
-const ChangeContactScreen = ({ navigation, route }) => {
+const ChangeContactScreen = ({ navigation, route, Form }) => {
   const isEmail = route?.params?.type === 'email';
   const label = isEmail ? 'email address' : 'phone number';
   const { user, token, updateUser } = useAuthStore();
@@ -96,6 +96,11 @@ const ChangeContactScreen = ({ navigation, route }) => {
       navigation.goBack();
     });
   };
+
+  if (Form) return <Form navigation={navigation} isEmail={isEmail} current={isEmail ? user?.email : user?.phone}
+    busy={busy} sentTo={sentTo} value={value} setValue={setValue} password={password} setPassword={setPassword}
+    code={code} setCode={setCode} error={error} clear={() => setError('')} sendCode={sendCode} verify={verify}
+    restart={() => { setSentTo(''); setCode(''); setError(''); confirmation.current = null; }} />;
 
   const field = (title, props) => (
     <View style={styles.field}>

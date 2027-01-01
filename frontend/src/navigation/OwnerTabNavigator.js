@@ -33,6 +33,7 @@ import OwnerServicesScreen from '../screens/Owner/Profile/OwnerServicesScreen';
 import EditCustomerProfileScreen from '../screens/Customer/Profile/EditCustomerProfileScreen';
 import UpdatePasswordScreen from '../screens/Auth/UpdatePasswordScreen';
 import ChangeContactScreen from '../screens/Auth/ChangeContactScreen';
+import { EditOwner, OwnerContact, OwnerPassword } from '../screens/Owner/Profile/AccountForms';
 
 // Staff screens
 import OwnerBarberDetailsScreen from '../screens/Owner/Staff/OwnerBarberDetailsScreen';
@@ -83,9 +84,15 @@ const OwnerStack = () => (
 
     {/* Profile navigation */}
     <Stack.Screen name="OwnerServices" component={OwnerServicesScreen} />
-    <Stack.Screen name="EditCustomerProfile" component={EditCustomerProfileScreen} />
-    <Stack.Screen name="UpdatePassword" component={UpdatePasswordScreen} />
-    <Stack.Screen name="ChangeContact" component={ChangeContactScreen} />
+    <Stack.Screen name="EditCustomerProfile">
+      {props => <EditCustomerProfileScreen {...props} Form={EditOwner} />}
+    </Stack.Screen>
+    <Stack.Screen name="UpdatePassword">
+      {props => <UpdatePasswordScreen {...props} Form={OwnerPassword} />}
+    </Stack.Screen>
+    <Stack.Screen name="ChangeContact">
+      {props => <ChangeContactScreen {...props} Form={OwnerContact} />}
+    </Stack.Screen>
 
     {/* Staff management navigation */}
     <Stack.Screen name="OwnerBarberDetails" component={OwnerBarberDetailsScreen} options={staffSheet} />
