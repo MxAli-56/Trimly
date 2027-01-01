@@ -21,7 +21,7 @@ import { toast } from '../../utils/toast';
 import ProfilePanels from './Profile/ProfilePanels';
 import BrandImages from './Profile/BrandImages';
 import useProfileSummary, { hoursLabel } from './Profile/useProfileSummary';
-import s, { bronze, gold } from './Profile/profileStyles';
+import { useOwnerStyle } from './Profile/profileStyles';
 
 const types = { MEN: 'Men', WOMEN: 'Women', UNISEX: 'Men and women' };
 const art = {
@@ -39,15 +39,17 @@ function amenityIcon(label) {
 }
 
 function Pill({ icon, label, glass, onPress, style }) {
+  const { s, c, gold, bronze } = useOwnerStyle();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={touch([s.pill, glass && s.glass, style])}>
-      <Icon name={icon} size={19} color={glass ? 'white' : 'black'} />
+      <Icon name={icon} size={19} color={glass ? c.onGlass : c.text} />
       <Text style={[s.pillText, glass && s.light]}>{label}</Text>
     </Pressable>
   );
 }
 
 function ActionRow({ icon, label, value, onPress }) {
+  const { s, c, gold, bronze } = useOwnerStyle();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={touch(s.action)}>
       <View style={s.icon}><Icon name={icon} size={25} color={gold} /></View>
@@ -55,12 +57,13 @@ function ActionRow({ icon, label, value, onPress }) {
         <Text style={[s.text, { flexShrink: 1 }]}>{label}</Text>
         {!!value && <Text style={s.sub}>{value}</Text>}
       </View>
-      <Icon name="chevron-forward" size={19} color="black" />
+      <Icon name="chevron-forward" size={19} color={c.text} />
     </Pressable>
   );
 }
 
 function ManagementTile({ label, caption, image, onPress }) {
+  const { s, c, gold, bronze } = useOwnerStyle();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={touch(s.tile)}>
       <Image source={image} resizeMode="contain" style={[s.art, image === art.clock && { width: 69 }]} />
@@ -80,6 +83,7 @@ function SalonPhoto({ uri, size, fallback }) {
 }
 
 export default function OwnerProfileScreen() {
+  const { s, c, gold, bronze } = useOwnerStyle();
   const navigation = useNavigation();
   const { user, logout, token } = useAuthStore();
   const owner = user?.name || user?.firstName || 'Owner';
@@ -156,7 +160,7 @@ export default function OwnerProfileScreen() {
       <ScrollView ref={scroll} scrollEventThrottle={64} showsVerticalScrollIndicator={false}
         onScroll={e => setCompact(e.nativeEvent.contentOffset.y > 130)}
         refreshControl={<RefreshControl refreshing={store.loading} onRefresh={() => { store.load(); info.reload(); }}
-          tintColor="white" />}>
+          tintColor={c.onGlass} />}>
         <View style={[s.hero, { minHeight: Math.min(width * 0.86, 420) }]}>
           <SalonPhoto key={cover || 'default'} uri={cover} size={1100}
             fallback={<Image source={art.cover} style={StyleSheet.absoluteFill} />} />
@@ -170,7 +174,7 @@ export default function OwnerProfileScreen() {
             <View style={s.flex}>
               <Text style={s.name}>{picked ? name : store.error || (salons.length || store.loading ? name : 'No approved salon yet')}</Text>
               {!!picked && <View style={s.status}>
-                <Icon name="checkmark-circle" size={16} color="#145822" /><Text style={s.approved}>Approved</Text>
+                <Icon name="checkmark-circle" size={16} color={c.approved} /><Text style={s.approved}>Approved</Text>
               </View>}
             </View>
           </View>
@@ -224,7 +228,7 @@ export default function OwnerProfileScreen() {
                   {amenities.length > 4 && <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
                     style={touch(s.more)} onPress={() => setExpanded(v => !v)}>
                     <Text style={s.text}>{expanded ? 'Show less' : 'Show all ' + amenities.length}</Text>
-                    <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={19} />
+                    <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={19} color={c.text} />
                   </Pressable>}
                 </View>
                 <View style={s.grid}>
@@ -241,14 +245,14 @@ export default function OwnerProfileScreen() {
                 <View style={s.sectionTitle}>
                   <Text accessibilityRole="header" style={s.heading}>Gallery</Text>
                   {!!gallery.length && <Pressable accessibilityRole="button" style={touch(s.more)} onPress={() => showGallery(0)}>
-                    <Text style={s.text}>View all</Text><Icon name="chevron-forward" size={18} />
+                    <Text style={s.text}>View all</Text><Icon name="chevron-forward" size={18} color={c.text} />
                   </Pressable>}
                 </View>
                 <View style={s.row}>
                   {gallery.slice(0, 3).map((uri, i) => (
                     <Pressable key={uri} accessibilityRole="button" accessibilityLabel={'Photo ' + (i + 1) + ' of ' + gallery.length}
                       style={touch(s.photo)} onPress={() => showGallery(i)}>
-                      <SalonPhoto uri={uri} size={320} fallback={<Icon name="image-outline" size={30} />} />
+                      <SalonPhoto uri={uri} size={320} fallback={<Icon name="image-outline" color={c.text} size={30} />} />
                       {i === 2 && gallery.length > 3 && <View style={s.overlay}>
                         <Text style={s.accountText}>+{gallery.length - 3}</Text>
                       </View>}
@@ -275,7 +279,7 @@ export default function OwnerProfileScreen() {
           <ActionRow icon="lock-closed-outline" label="Change password" onPress={() => open('UpdatePassword')} />
           <BarberModeCard branchId={branchId} salonName={name} />
           <Pressable accessibilityRole="button" style={touch(s.logout)} onPress={() => setPanel('logout')}>
-            <Icon name="exit-outline" size={27} color="#ab1616" /><Text style={s.danger}>Log out</Text>
+            <Icon name="exit-outline" size={27} color={c.danger} /><Text style={s.danger}>Log out</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -284,10 +288,10 @@ export default function OwnerProfileScreen() {
           <SafeAreaView style={s.scrim}>
             <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={cancelLogout} />
             <ScrollView style={s.dialog} contentContainerStyle={s.dialogBody} accessibilityViewIsModal>
-              <View style={s.exitIcon}><Icon name="exit-outline" color="#b40009" size={32} /></View>
+              <View style={s.exitIcon}><Icon name="exit-outline" color={c.danger} size={32} /></View>
               <Text style={s.question} accessibilityRole="header">Log out of Trimly?</Text>
               <Text style={s.explain}>You’ll need to sign in again to manage your salon.</Text>
-              <View style={[s.row, { alignSelf: 'stretch' }, narrow && s.column]}>
+              <View style={[s.row, s.line, { alignSelf: 'stretch' }, narrow && s.column]}>
                 <Pressable accessibilityRole="button" disabled={leaving} onPress={cancelLogout}
                   style={touch([s.dialogButton, !narrow && s.flex])}>
                   <Text style={s.text}>Cancel</Text>

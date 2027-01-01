@@ -15,7 +15,7 @@ function screen(name, mocks, props = {}) {
   const { react, mount } = hookRuntime();
   const alerts = [];
   const load = loader({
-    ...base, react,
+    ...base, react, zustand,
     'react-native': { ...native, Alert: { alert: (...args) => alerts.push(args) }, BackHandler: {}, Linking: {},
       useWindowDimensions: () => ({ width: 360, height: 720, fontScale: 1 }) },
     '@react-navigation/native': { useNavigation: () => props.navigation, useIsFocused: () => true },

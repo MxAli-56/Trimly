@@ -13,7 +13,7 @@ import { initialsOf, sizedPhoto } from '../../utils/salonMap';
 import useAuthStore from '../../store/useAuthStore';
 import useOwnerHub from './Hub/useOwnerHub';
 import SalonSwitcher from '../../components/Owner/SalonSwitcher';
-import profile, { gold, bronze } from './Profile/profileStyles';
+import { useOwnerStyle } from './Profile/profileStyles';
 
 const actions = [
   ['Salon stats', 'OwnerAnalytics', require('../../assets/owner/stats.png')],
@@ -30,6 +30,8 @@ const statuses = {
 };
 
 export default function OwnerHubScreen() {
+  const { s: profile, c, gold, bronze } = useOwnerStyle();
+  const s = React.useMemo(() => hubStyles(profile, c), [profile, c]);
   const user = useAuthStore(state => state.user);
   const navigation = useNavigation();
   const hub = useOwnerHub();
@@ -69,7 +71,7 @@ export default function OwnerHubScreen() {
           <View style={s.row}>
             <Text style={[s.brand, s.flex]}>Trimly</Text>
             <Pressable style={touch(s.icon)} accessibilityLabel="Notifications" accessibilityRole="button"
-              onPress={() => go('Notifications')}><Icon name="notifications-outline" color="white" size={26} /></Pressable>
+              onPress={() => go('Notifications')}><Icon name="notifications-outline" color={c.onGlass} size={26} /></Pressable>
             <Pressable style={touch(s.avatar)} accessibilityLabel="Open profile" accessibilityRole="button"
               onPress={() => go('Profile')}>
               {user?.profilePhoto && failedAvatar !== user.profilePhoto
@@ -84,7 +86,7 @@ export default function OwnerHubScreen() {
             onPress={salonsError ? hub.reloadSalons : () => setSwitching(true)}>
             <Icon name="storefront-outline" color={gold} size={22} />
             <Text style={[s.bold, s.white, s.shrink]}>{name}</Text>
-            {(several || !!salonsError) && <Icon name={salonsError ? 'refresh' : 'chevron-down'} size={19} color="white" />}
+            {(several || !!salonsError) && <Icon name={salonsError ? 'refresh' : 'chevron-down'} size={19} color={c.onGlass} />}
           </Pressable>
         </View>
         <View style={[profile.sheet, s.sheet]}>
@@ -115,7 +117,7 @@ export default function OwnerHubScreen() {
                 {schedule.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
                   style={touch(s.link)} onPress={() => setExpandedSalon(expanded ? null : activeId)}>
                   <Text style={s.bold}>{expanded ? 'Show less' : 'View all'}</Text>
-                  <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} />
+                  <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={c.text} />
                 </Pressable>}
               </View>
               {hub.scheduleLoading ? <ActivityIndicator color={bronze} /> :
@@ -158,7 +160,7 @@ export default function OwnerHubScreen() {
               <Pressable key={route} accessibilityRole="button" style={touch([s.paper, s.row])} onPress={() => go(route)}>
                 <Icon name={icon} size={25} color={bronze} />
                 <View style={s.flex}><Text style={s.bold}>{title}</Text><Text style={s.body}>{hint}</Text></View>
-                <Icon name="chevron-forward" size={18} />
+                <Icon name="chevron-forward" size={18} color={c.text} />
               </Pressable>
             ))}
           </View>
@@ -167,7 +169,7 @@ export default function OwnerHubScreen() {
               <Text style={s.heading} accessibilityRole="header">Recent reviews</Text>
               <Pressable accessibilityRole="button" style={touch(s.link)} onPress={() => go('OwnerReviews')}>
                 <Text style={s.bold}>{hub.reviewsConfigured ? 'View all' : 'Select salon'}</Text>
-                <Icon name="chevron-forward" size={16} />
+                <Icon name="chevron-forward" size={16} color={c.text} />
               </Pressable>
             </View>
             {!!hub.reviewSalon && <Text style={s.body}>{hub.reviewSalon}</Text>}
@@ -196,33 +198,33 @@ export default function OwnerHubScreen() {
 }
 
 const row = { flexDirection: 'row', gap: 10, alignItems: 'center' };
-const s = StyleSheet.create({
+const hubStyles = (profile, c) => StyleSheet.create({
   root: { flex: 1, backgroundColor: ui.c.chrome },
   flex: { flex: 1 }, shrink: { flexShrink: 1 }, row,
   stack: { flexDirection: 'column', alignItems: 'stretch' },
   spread: { ...row, justifyContent: 'space-between' },
   group: { gap: 11 },
   hero: { padding: 18, paddingBottom: 56, gap: 15, minHeight: 218 },
-  shade: { ...StyleSheet.absoluteFill, backgroundImage: 'linear-gradient(105deg, rgba(6,6,6,0.92), rgba(6,6,6,0.66) 48%, rgba(0,0,0,0.08))' },
-  brand: { color: 'white', fontSize: 26, fontWeight: '900' },
-  hello: { color: 'white', fontWeight: '800', fontSize: 29, textShadowColor: '#000', textShadowRadius: 5 },
-  icon: { ...ui.center, width: 44, height: 44, backgroundColor: '#11111188', borderRadius: 22 },
-  avatar: { ...ui.center, width: 44, height: 44, borderRadius: 22, overflow: 'hidden', backgroundColor: 'white' },
-  salon: { ...row, maxWidth: '90%', alignSelf: 'flex-start', backgroundColor: '#101010cf', borderRadius: 15,
-    borderWidth: 1, borderColor: '#aaa', paddingHorizontal: 12, paddingVertical: 10, minHeight: 46 },
+  shade: { ...StyleSheet.absoluteFill, backgroundImage: c.shade },
+  brand: { color: c.onGlass, fontSize: 26, fontWeight: '900' },
+  hello: { color: c.onGlass, fontWeight: '800', fontSize: 29, textShadowColor: c.black, textShadowRadius: 5 },
+  icon: { ...ui.center, width: 44, height: 44, backgroundColor: c.overlay, borderRadius: 22 },
+  avatar: { ...ui.center, width: 44, height: 44, borderRadius: 22, overflow: 'hidden', backgroundColor: c.paper },
+  salon: { ...row, maxWidth: '90%', alignSelf: 'flex-start', backgroundColor: c.tint, borderRadius: 15,
+    borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 10, minHeight: 46 },
   sheet: { gap: 22, paddingBottom: 36 },
-  glass: { ...ui.glass, borderWidth: 1, borderColor: '#797471', borderRadius: 18 },
+  glass: { ...ui.glass, borderWidth: 1, borderColor: c.gold, borderRadius: 18 },
   summary: { padding: 18, gap: 15 },
-  amount: { fontSize: 35, fontWeight: '900', color: 'white' },
-  stats: { ...row, gap: 5, borderTopColor: '#ffffff70', borderTopWidth: 1, paddingTop: 13 },
-  value: { fontWeight: '800', fontSize: 25, color: 'white' },
-  caption: { color: 'white', fontSize: 14, fontWeight: '600' },
+  amount: { fontSize: 35, fontWeight: '900', color: c.onGlass },
+  stats: { ...row, gap: 5, borderTopColor: c.glassRule, borderTopWidth: 1, paddingTop: 13 },
+  value: { fontWeight: '800', fontSize: 25, color: c.onGlass },
+  caption: { color: c.onGlass, fontSize: 14, fontWeight: '600' },
   heading: { ...profile.heading, fontSize: 23 },
   link: { ...row, gap: 2, minHeight: 44 },
   bold: { ...profile.text, fontSize: 16 },
-  white: { color: 'white' },
-  body: { color: '#454349', fontSize: 15, lineHeight: 21 },
+  white: { color: c.onGlass },
+  body: { color: c.muted, fontSize: 15, lineHeight: 21 },
   paper: { ...profile.paper, padding: 14 },
   action: { ...row, minHeight: 74, padding: 10, gap: 6 },
-  art: { width: 46, height: 46 },
+  art: { filter: c.artFilter, width: 46, height: 46 },
 });
