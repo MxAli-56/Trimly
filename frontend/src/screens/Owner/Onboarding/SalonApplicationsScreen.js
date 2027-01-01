@@ -57,7 +57,7 @@ export default function SalonApplicationsScreen() {
       <ScrollView style={s.page} contentContainerStyle={styles.body}>
         {loaded && approved > 0 && <View style={s.banner}>
           <Text style={[s.title, s.flex]}>{approved} approved {approved === 1 ? 'salon' : 'salons'}</Text>
-          <Image source={require('../../../assets/owner/shop.png')} resizeMode="contain" style={[s.illustration, { width: '42%' }]} />
+          <Image source={require('../../../assets/owner/shop.png')} resizeMode="contain" accessible={false} style={[s.illustration, { width: 112, height: 102, maxWidth: '40%' }]} />
         </View>}
         {route.params?.submitted && (
           <View style={styles.ok} accessibilityRole="alert">

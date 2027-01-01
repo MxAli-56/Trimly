@@ -55,7 +55,7 @@ function ServiceMenu({ account, salonId, navigation }) {
   const salons = store.salons || [];
   const salon = salons.find(item => item._id === salonId);
   const locked = refreshing || !!removingDiscount || !!deletingService;
-  const art = () => <Image source={require('../../../assets/owner/tools.png')} resizeMode="contain" style={s.illustration} />;
+  const art = () => <Image source={require('../../../assets/owner/tools.png')} accessible={false} resizeMode="contain" style={[s.illustration, { height: 58 }]} />;
   const field = (key, label, placeholder, value, setter) => <View style={{ gap: 6 }}>
     <Text style={s.text}>{label}</Text>
     <TextInput value={value} accessibilityLabel={label} editable={!submitting} style={s.field}
@@ -123,14 +123,14 @@ function ServiceMenu({ account, salonId, navigation }) {
           <Text style={s.sub}>{store.error || 'No approved salon available.'}</Text><Text style={s.text}>Try again</Text>
         </TouchableOpacity>}
       {!!salonId && <>
-        <View style={s.banner}>
+        <View style={[s.banner, { flexWrap: 'wrap' }]}>
           {[[services.length, 'Total services'], [activeCount, 'Active']].map(([value, label], i) =>
-            <View key={label} style={[s.flex, i === 1 && { borderLeftWidth: 1, borderColor: c.glassRule, paddingLeft: 12 }]}>
+            <View key={label} style={[{ flexGrow: 1, flexBasis: 82 }, i === 1 && { borderLeftWidth: 1, borderColor: c.glassRule, paddingLeft: 12 }]}>
               <Text style={s.title}>{loading || loadError ? '—' : value}</Text><Text style={s.caption}>{label}</Text>
             </View>)}
           {art()}
         </View>
-        <View style={s.sectionTitle}>
+        <View style={[s.sectionTitle, { flexWrap: 'wrap' }]}>
           <Text style={s.heading}>Services</Text>
           <TouchableOpacity style={[s.row, s.button, addDisabled && { opacity: 0.5 }]} disabled={addDisabled}
             onPress={() => { choose(false); openAddService(); }}>
@@ -184,12 +184,12 @@ function ServiceMenu({ account, salonId, navigation }) {
       <TouchableOpacity disabled={submitting} style={ui.iconButton} onPress={closeModal}><Text style={s.text}>Cancel</Text></TouchableOpacity>
     </Panel>}
     {editPriceVisible && editingService && <Panel title="Edit price" busy={updatingPrice} onClose={closePriceEditor}>
-      <View style={s.banner}>
-        {art()}<View style={s.flex}>
+      <View style={[s.banner, { flexWrap: 'wrap' }]}>
+        {art()}<View style={{ flexBasis: 100, flexGrow: 1 }}>
           <Text style={s.tileText}>{editingService.name || editingService.serviceName}</Text>
           <Text style={s.caption}>{editingService.durationMinutes ?? editingService.duration} min</Text>
         </View>
-        <View style={s.flex}><Text style={s.tileText}>Rs. {formatPrice(editingService.price ?? editingService.basePrice)}</Text>
+        <View style={{ flexBasis: 96, flexGrow: 1 }}><Text style={s.tileText}>Rs. {formatPrice(editingService.price ?? editingService.basePrice)}</Text>
           <Text style={s.caption}>Current price</Text></View>
       </View>
       <Text style={s.text}>New price (PKR)</Text>

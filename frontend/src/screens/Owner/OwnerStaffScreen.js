@@ -119,7 +119,8 @@ function Team({ scope, picker, salon }) {
           <Text style={{ color: c.glassMuted, fontSize: 15 }}>{count ? 'Their barber is unavailable.' : 'Couldn’t load bookings.'}</Text>
           <Text style={[p.text, { color: gold, marginTop: 6 }]}>{count ? 'Choose a barber' : 'Try again'}  →</Text>
         </View>
-        <Image source={require('../../assets/owner/calendar.png')} style={{ width: '26%', aspectRatio: 1 }} />
+        <Image source={require('../../assets/owner/calendar.png')} accessible={false} resizeMode="contain"
+          style={{ width: 88, height: 88, maxWidth: '26%', filter: c.artFilter }} />
       </Pressable>}
       <View style={[p.row, { justifyContent: 'space-between' }]}>
         <Text style={[p.heading, { fontSize: 27 }]}>Barbers</Text>
