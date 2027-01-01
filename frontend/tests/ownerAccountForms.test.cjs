@@ -2,13 +2,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loader, base, native, zustand, hookRuntime, deepView, settle, pressText, text, all, labelled } = require('./support/ui.cjs');
 
-function app() {
+function app(width = 394, fontScale = 1) {
   const { react, mount } = hookRuntime();
   const calls = [];
   const user = { name: 'First Last', email: 'old@example.com', phone: '03001234567' };
   const action = name => async payload => { calls.push([name, payload]); };
   const load = loader({
-    ...base, react, zustand, 'react-native': native,
+    ...base, react, zustand, 'react-native': { ...native, useWindowDimensions: () => ({ width, fontScale }) },
     'assets/owner/envelope.png': 1, 'assets/owner/phone.png': 2, 'assets/owner/padlock.png': 3,
     'store/useAuthStore': () => ({ user, token: 'test', updateUser: patch => Object.assign(user, patch) }),
     'services/authService': { __esModule: true, default: {
@@ -100,3 +100,22 @@ test('the salon highlight follows selection in both themes', () => {
     assert.equal(fill(rows().find(row => row.props.key === other.props.key)), c.action);
   }
 });
+
+for (const [width, fontScale, stacked] of [[394, 1, false], [320, 1, true], [390, 1.5, true]]) {
+  test('password notice leaves room for text at width ' + width + ' and scale ' + fontScale, () => {
+    const { show, forms, load } = app(width, fontScale);
+    const { s } = load('screens/Owner/Profile/profileStyles').useOwnerStyle();
+    const view = show(forms.OwnerPassword, { navigation: {}, values: [] });
+    const tree = view.render();
+    const image = all(tree, 'Image')[0];
+    assert.equal(image.props.resizeMode, 'contain');
+    assert.equal(image.props.style.width, 58);
+    assert.equal(image.props.style.height, 58);
+    const tile = all(tree, 'View').find(n => n.props.style === s.lockTile);
+    assert.equal(tile.props.style.width, 72);
+    assert.equal(tile.props.style.height, 72);
+    const notice = all(tree, 'View').find(n => n.props.style?.[0] === s.passwordNotice);
+    assert.equal(Object.assign({}, ...notice.props.style).flexDirection, stacked ? 'column' : 'row');
+    view.unmount();
+  });
+}

@@ -88,7 +88,14 @@ function build({ owner: c, luxury }) {
     panel: { ...ui.sheet, backgroundColor: c.canvas, backgroundImage: c.wash, maxHeight: '94%' },
     close: { ...ui.iconButton, backgroundColor: c.paper, boxShadow: c.shadow },
     banner: { ...dark, ...row, padding: 16, minHeight: 110 },
-    illustration: { width: '30%', aspectRatio: 1, filter: c.artFilter },
+    // Set both axes so bundled assets cannot impose their intrinsic pixel height on a row.
+    illustration: { width: 80, height: 80, maxWidth: '30%', flexShrink: 0, filter: c.artFilter },
+    passwordNotice: { ...paper, ...row, gap: 14, padding: 14 },
+    lockTile: { ...dark, ...ui.center, width: 72, height: 72, flexShrink: 0 },
+    lockImage: { width: 58, height: 58, filter: c.artFilter },
+    stackedNotice: { flexDirection: 'column', gap: 12 },
+    centeredNotice: { textAlign: 'center', alignSelf: 'stretch' },
+    fullWidth: { alignSelf: 'stretch' },
   });
 }
 

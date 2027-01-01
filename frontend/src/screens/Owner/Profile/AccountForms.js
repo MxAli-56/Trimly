@@ -1,11 +1,16 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView,
-  StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+  StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useOwnerStyle } from './profileStyles';
 import { touch, ui } from '../../../theme/luxury';
 import { Button, Note } from '../../../components/Owner/OwnerSheet';
+
+function useCompactForm() {
+  const { width, fontScale } = useWindowDimensions();
+  return width / fontScale < 345;
+}
 
 function Page({ navigation, title, children, busy }) {
   const { s, c } = useOwnerStyle();
@@ -32,7 +37,7 @@ function Entry({ label, secret, busy, ...props }) {
         placeholderTextColor={c.muted} editable={!busy} autoCorrect={false} autoCapitalize="none"
         secureTextEntry={!!secret && !visible} {...props} />
       {secret && <Pressable accessibilityLabel={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
-        style={touch(ui.iconButton)} onPress={() => show(!visible)}>
+        accessibilityRole="button" style={touch(ui.iconButton)} onPress={() => show(!visible)}>
         <Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} color={c.text} size={24} />
       </Pressable>}
     </View>
@@ -41,6 +46,7 @@ function Entry({ label, secret, busy, ...props }) {
 
 export function EditOwner({ navigation, user, initials, name, setName, busy, photoLoading, changePhoto, removePhoto, save }) {
   const { s, c, bronze } = useOwnerStyle();
+  const compact = useCompactForm();
   return <Page title="Edit profile" navigation={navigation} busy={busy}>
     <View style={s.account}>
       <Pressable accessibilityRole="button" disabled={busy} style={touch(s.center)} onPress={changePhoto}>
@@ -60,11 +66,11 @@ export function EditOwner({ navigation, user, initials, name, setName, busy, pho
     <Entry label="Full name" value={name} onChangeText={setName} autoCapitalize="words" busy={busy} />
     <View style={s.rule} />
     {[['email', 'mail-outline', 'Email'], ['phone', 'call-outline', 'Phone number']].map(([type, icon, label]) =>
-      <Pressable key={type} disabled={busy} accessibilityRole="button" style={touch([s.row, s.paper, { padding: 14 }])}
+      <Pressable key={type} accessibilityLabel={`Change ${label.toLowerCase()}, ${user?.[type] || 'Not added'}`} disabled={busy} accessibilityRole="button" style={touch([s.row, s.paper, { padding: 14 }])}
         onPress={() => navigation.navigate('ChangeContact', { type })}>
         <Ionicons name={icon} color={bronze} size={25} /><View style={s.split} />
         <View style={s.flex}><Text style={s.text}>{label}</Text><Text style={s.sub}>{user?.[type] || 'Not added'}</Text></View>
-        <Text style={s.text}>Change</Text>
+        {compact ? <Ionicons name="chevron-forward" size={20} color={c.text} /> : <Text style={s.text}>Change</Text>}
       </Pressable>)}
     <Note>Each contact needs a code and can be changed once every 15 days.</Note>
     <Button title={busy ? 'Saving…' : 'Save changes'} onPress={save} disabled={busy} />
@@ -73,17 +79,22 @@ export function EditOwner({ navigation, user, initials, name, setName, busy, pho
 
 export function OwnerPassword({ navigation, values, busy, error, success, save }) {
   const { s } = useOwnerStyle();
+  const compact = useCompactForm();
   return <Page title="Change password" navigation={navigation} busy={busy}>
-    <View style={[s.paper, s.row, { padding: 13 }]}>
-      <View style={[s.dark, { padding: 7 }]}><Image source={require('../../../assets/owner/padlock.png')}
-        style={[s.illustration, { width: 60 }]} /></View>
-      <View style={s.split} /><Text style={[s.text, s.flex]}>You’ll need to sign in again after this change.</Text>
+    <View style={[s.passwordNotice, compact && s.stackedNotice]}>
+      <View style={s.lockTile}>
+        <Image accessible={false} resizeMode="contain" source={require('../../../assets/owner/padlock.png')}
+          style={s.lockImage} />
+      </View>
+      {!compact && <View style={s.split} />}
+      <Text style={[s.text, compact ? s.centeredNotice : s.flex]}>
+        You’ll need to sign in again after changing your password.
+      </Text>
     </View>
-    {values.map(([label, value, update], i) => <View key={label} style={{ gap: 10 }}>
+    {values.map(([label, value, update], i) => <View key={label} style={{ gap: 8 }}>
       <Entry secret label={label} value={value} onChangeText={update} busy={busy}
         autoComplete={i === 0 ? 'current-password' : 'new-password'} />
       {i === 1 && <Text style={s.sub}>Use at least 8 characters.</Text>}
-      <View style={s.rule} />
     </View>)}
     {!!error && <Text accessibilityLiveRegion="polite" style={s.error}>{error}</Text>}
     {!!success && <Text accessibilityLiveRegion="polite" style={s.text}>{success}</Text>}
@@ -111,6 +122,7 @@ function VerificationCode({ value, update, busy }) {
 export function OwnerContact({ navigation, isEmail, current, busy, sentTo, value, setValue, password, setPassword,
   code, setCode, error, clear, sendCode, verify, restart }) {
   const { s, c } = useOwnerStyle();
+  const compact = useCompactForm();
   const label = isEmail ? 'email' : 'phone number';
   return <Page title={(sentTo ? 'Verify ' : 'Change ') + label} navigation={navigation} busy={busy}>
     {sentTo ? <>
@@ -122,10 +134,10 @@ export function OwnerContact({ navigation, isEmail, current, busy, sentTo, value
       <VerificationCode value={code} busy={busy} update={v => { setCode(v); clear(); }} />
       <View style={s.rule} />
     </> : <>
-      <View style={s.banner}>
-        <View style={s.flex}><Text style={s.caption}>Current {label}</Text><Text style={s.tileText}>{current || 'Not added'}</Text></View>
-        <Image source={isEmail ? require('../../../assets/owner/envelope.png') : require('../../../assets/owner/phone.png')}
-          style={s.illustration} resizeMode="contain" />
+      <View style={[s.banner, compact && s.stackedNotice]}>
+        <View style={compact ? s.fullWidth : s.flex}><Text style={s.caption}>Current {label}</Text><Text style={s.tileText}>{current || 'Not added'}</Text></View>
+        {!compact && <Image accessible={false} source={isEmail ? require('../../../assets/owner/envelope.png') : require('../../../assets/owner/phone.png')}
+          style={s.illustration} resizeMode="contain" />}
       </View>
       <Entry label={'New ' + label} value={value} onChangeText={v => { setValue(v); clear(); }}
         busy={busy} keyboardType={isEmail ? 'email-address' : 'phone-pad'} />
