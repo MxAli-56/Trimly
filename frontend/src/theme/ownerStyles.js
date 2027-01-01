@@ -28,7 +28,7 @@ function build({ owner: c, luxury }) {
     light: { color: c.onGlass },
     center: ui.center,
     header: { ...row, justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 8, minHeight: 60,
-      backgroundColor: ink, backgroundImage: c.action },
+      backgroundColor: ink, backgroundImage: luxury.glass.backgroundImage },
     title: { ...heading, fontSize: 21, color: c.onGlass },
     hero: { justifyContent: 'space-between', gap: 74, padding: 20, paddingTop: 40, paddingBottom: 49, backgroundColor: ink },
     shade: { ...StyleSheet.absoluteFill, backgroundImage: c.shade },

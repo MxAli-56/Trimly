@@ -70,21 +70,21 @@ const owner = {
   onGlass: '#FDFCF9', glassMuted: '#D5D3D0', glassRule: '#FFFFFF69',
   approved: shared.onSuccess, approvedFill: shared.success, artFilter: [{ saturate: 0.57 }, { brightness: 0.94 }],
   destructiveFill: 'linear-gradient(175deg, #B31E23, #730E13)',
-  action: 'linear-gradient(175deg, #303033, #09090B)',
+  action: 'linear-gradient(150deg, #303033 0%, #151413 48%, #09090B 100%)',
   shade: 'linear-gradient(110deg, rgba(6,6,6,0.90), rgba(6,6,6,0.55) 45%, rgba(0,0,0,0.08) 80%)',
   overlay: 'rgba(6,7,12,0.59)', tint: 'rgba(16,16,16,0.82)', shadow: '0px 4px 9px rgba(16,16,22,0.13)',
 };
 const pearl = {
   ...owner, bronze: shared.goldOnCard, text: ink, muted: '#444650', line: '#858792', soft: '#D8DBE3',
   paper: '#FAFAFB', danger: '#AB161B', warning: shared.error, neutral: '#E8E0D4',
-  canvas: '#E6E7EC', wash: 'linear-gradient(141deg, #B3BFD5, #DEE3EF 39%, #FCFBFA 95%)',
-  panel: 'linear-gradient(130deg, #ECEEF3, #FFFFFF 87%)',
+  canvas: '#E6E7EC', wash: 'linear-gradient(128deg, #858792 0%, #B3BFD5 14%, #DEE3EF 40%, #FCFBFA 89%)',
+  panel: 'linear-gradient(124deg, #D8DBE3 0%, #ECEEF3 32%, #FFFFFF 85%)',
 };
 const night = {
   ...owner, bronze: owner.gold, text: '#FCFAF7', muted: '#D0D1D8', line: '#898B96', soft: '#42434A',
   paper: '#292A30', danger: '#FFA6A8', warning: '#52272A', neutral: '#473C30',
-  canvas: '#19191D', wash: 'linear-gradient(141deg, #353944, #222329 40%, #121215)',
-  panel: 'linear-gradient(130deg, #383941, #24252A 87%)',
+  canvas: '#19191D', wash: 'linear-gradient(128deg, #42434A 0%, #353944 17%, #222329 43%, #121215 90%)',
+  panel: 'linear-gradient(124deg, #42434A 0%, #383941 32%, #24252A 85%)',
 };
 
 export const themes = {

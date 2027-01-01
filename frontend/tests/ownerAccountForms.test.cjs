@@ -77,6 +77,11 @@ test('owner sheets react to theme changes and keep the same muted accent on blac
   const night = useOwnerStyle();
   assert.notEqual(light.s.panel.backgroundImage, night.s.panel.backgroundImage);
   assert.notEqual(light.s.text.color, night.s.text.color);
+  for (const key of ['page', 'paper', 'passwordNotice']) {
+    assert.match(light.s[key].backgroundImage, /^linear-gradient/);
+    assert.notEqual(light.s[key].backgroundImage, night.s[key].backgroundImage);
+  }
+  assert.equal(light.s.header.backgroundImage, light.s.dark.backgroundImage);
   assert.equal(light.gold, night.gold);
   assert.equal(night.s.initials.color, night.gold);
 });

@@ -395,6 +395,7 @@ const profileScreen = (over = {}) => {
     'assets/owner/clock.png': 1, 'assets/owner/tools.png': 2, 'assets/owner/cover.jpg': 3,
     'screens/Owner/Profile/BrandImages': { __esModule: true, default: noop },
     'hooks/useSalonPhotos': { rememberPhotos: noop },
+    'services/savedCard': { forgetCard: () => assert.fail('Profile rendering must not remove a saved card') },
     'screens/Owner/Profile/useProfileSummary': {
       __esModule: true, default: () => ({ total: 2, services: [] }), hoursLabel: () => 'View hours',
     },
