@@ -110,6 +110,8 @@ const formatWhen = (value) => {
 };
 
 const iconOf = (item) => {
+  if (item.type === 'SUBSTITUTE_NEEDED') return 'people-outline';
+  if (String(item.type).startsWith('SCHEDULE_')) return 'calendar-outline';
   if (item.type === 'BOOKING_CONFIRMED') return 'checkmark-circle-outline';
   if (isLoyaltyNotice(item)) return 'gift-outline';
   if (isReviewRequest(item)) return 'star-outline';
@@ -335,7 +337,10 @@ const NotificationsScreen = ({ navigation, route }) => {
     if (!item.isRead && !isLoyaltyNotice(item) && !isReviewRequest(item) && !isFeedbackAlert(item)) markAsRead(item._id);
   };
 
-  const renderRow = (item) => {
+  const visible = showAll ? notifications : notifications.slice(0, INITIAL_VISIBLE_COUNT);
+  const renderRow = (item, index) => {
+    const first = !index || dayGroup(visible[index - 1]) !== dayGroup(item);
+    const last = index == null || !visible[index + 1] || dayGroup(visible[index + 1]) !== dayGroup(item);
     const tone = toneOf(item.type);
     const unread = !item.isRead;
     const primary = unread ? c.onGlass : c.text;
@@ -344,16 +349,18 @@ const NotificationsScreen = ({ navigation, route }) => {
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityLabel={[unread && 'Unread', item.title, item.message, formatWhen(item.sentAt || item.createdAt)].filter(Boolean).join(', ')}
-        style={[styles.row, { backgroundColor: c.paper, borderColor: c.soft, boxShadow: c.shadow },
-          unread && { backgroundColor: c.ink, backgroundImage: c.action, borderColor: c.gold }]}
+        style={[styles.row, { backgroundColor: c.paper, borderColor: c.soft, borderTopWidth: first ? 1 : 0,
+          borderTopLeftRadius: first ? 16 : 0, borderTopRightRadius: first ? 16 : 0,
+          borderBottomLeftRadius: last ? 16 : 0, borderBottomRightRadius: last ? 16 : 0 },
+          unread && { backgroundColor: c.ink, backgroundImage: c.action, borderLeftWidth: 4, borderLeftColor: c.gold, borderColor: c.glassRule, paddingLeft: 11 }]}
         activeOpacity={0.8}
         onPress={() => openItem(item)}
       >
-        <View style={[styles.icon, { backgroundColor: c.ink }, tone === 'good' && styles.iconGood, tone === 'bad' && styles.iconBad]}>
+        <View style={[styles.icon, { backgroundColor: unread ? c.ink : c.paper, boxShadow: c.shadow }, tone === 'good' && styles.iconGood, tone === 'bad' && styles.iconBad]}>
           <Ionicons
             name={iconOf(item)}
             size={20}
-            color={tone === 'good' ? ui.c.onSuccess : tone === 'bad' ? ui.c.onError : c.gold}
+            color={tone === 'good' ? ui.c.onSuccess : tone === 'bad' ? ui.c.onError : unread ? c.gold : c.bronze}
           />
         </View>
 
@@ -373,18 +380,18 @@ const NotificationsScreen = ({ navigation, route }) => {
 
   const renderNotification = ({ item, index }) => {
     const group = index === undefined ? null : dayGroup(item);
-    if (!group || (index > 0 && dayGroup(notifications[index - 1]) === group)) return renderRow(item);
+    if (!group || (index > 0 && dayGroup(notifications[index - 1]) === group)) return renderRow(item, index);
     return (
       <View>
         <Text style={[styles.group, { color: c.text }]} accessibilityRole="header">{group}</Text>
-        {renderRow(item)}
+        {renderRow(item, index)}
       </View>
     );
   };
 
   const renderFooter = () => (
     <View>
-      {loadingMore && <ActivityIndicator color={Colors.secondary} style={styles.footerLoader} />}
+      {loadingMore && <ActivityIndicator color={c.bronze} style={styles.footerLoader} />}
       {notifications.length > INITIAL_VISIBLE_COUNT && (
         <TouchableOpacity style={styles.more} onPress={() => setShowAll((prev) => !prev)}>
           <Text style={[styles.link, { color: c.bronze }]}>{showAll ? 'See less' : 'See more'}</Text>
@@ -396,7 +403,7 @@ const NotificationsScreen = ({ navigation, route }) => {
 
   const renderBody = () => {
     if (notificationsLoading && notifications.length === 0) {
-      return <ActivityIndicator size="large" color={Colors.secondary} style={styles.flex} />;
+      return <ActivityIndicator size="large" color={c.bronze} style={styles.flex} />;
     }
 
     if (notificationError && notifications.length === 0) {
@@ -412,7 +419,7 @@ const NotificationsScreen = ({ navigation, route }) => {
 
     return (
       <FlatList
-        data={showAll ? notifications : notifications.slice(0, INITIAL_VISIBLE_COUNT)}
+        data={visible}
         keyExtractor={(item) => item._id}
         renderItem={renderNotification}
         contentContainerStyle={styles.list}
@@ -421,8 +428,8 @@ const NotificationsScreen = ({ navigation, route }) => {
           <RefreshControl
             refreshing={notificationsRefreshing}
             onRefresh={refreshNotifications}
-            tintColor={Colors.secondary}
-            colors={[Colors.secondary]}
+            tintColor={c.bronze}
+            colors={[c.bronze]}
           />
         }
         onEndReached={showAll ? loadMoreNotifications : undefined}
@@ -439,37 +446,35 @@ const NotificationsScreen = ({ navigation, route }) => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: c.ink }]} edges={['top']}>
+      <StatusBar barStyle="light-content" backgroundColor={c.ink} />
 
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()} hitSlop={10}>
-          <Ionicons name="arrow-back" size={23} color={Colors.white} />
+      <View style={[styles.header, { backgroundImage: c.action }]}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.back} onPress={() => navigation.goBack()} hitSlop={10}>
+          <Ionicons name="chevron-back" size={26} color={c.onGlass} />
         </TouchableOpacity>
-        <View style={styles.flex}>
-          <Text style={styles.headerTitle}>Notifications</Text>
-          {unreadCount > 0 && <Text style={styles.headerNote}>{unreadCount} unread</Text>}
-        </View>
-        {unreadCount > 0 && (
-          <TouchableOpacity onPress={() => markAllAsRead()} hitSlop={10}>
-            <Text style={[styles.readAll, { color: c.gold }]}>Read all</Text>
-          </TouchableOpacity>
-        )}
+        <Text accessibilityRole="header" style={[styles.headerTitle, { color: c.onGlass }]}>Notifications</Text>
       </View>
-
       <View style={[styles.body, { backgroundColor: c.canvas, backgroundImage: c.wash }]}>
+        <View style={styles.summary}>
+          <Text accessibilityLiveRegion="polite" style={[styles.headerNote, { color: c.text }]}>{unreadCount || 0} unread</Text>
+          {unreadCount > 0 && <TouchableOpacity accessibilityRole="button" onPress={() => markAllAsRead()}
+            style={[ui.center, { minHeight: 44, borderRadius: 23, paddingHorizontal: 19, backgroundColor: c.ink, backgroundImage: c.action }]}>
+            <Text style={[styles.readAll, { color: c.onGlass }]}>Read all</Text>
+          </TouchableOpacity>}
+        </View>
         {!!ownerNote && (
-          <View style={[styles.card, styles.unreadCard]}>
+          <View style={[styles.card, { backgroundImage: c.action, backgroundColor: c.ink, alignItems: 'center', gap: 10 }]}>
             <View style={styles.flex}>
-              <Text style={styles.message}>{ownerNote.text}</Text>
+              <Text style={[styles.message, { color: c.onGlass }]}>{ownerNote.text}</Text>
               {!!ownerNote.retry && (
                 <TouchableOpacity onPress={() => openOwnerBooking(ownerNote.retry)} style={{ paddingVertical: 10 }}>
-                  <Text style={styles.link}>Try again</Text>
+                  <Text style={[styles.link, { color: c.gold }]}>Try again</Text>
                 </TouchableOpacity>
               )}
             </View>
             <TouchableOpacity onPress={stopOwnerSearch} hitSlop={10}>
-              <Text style={styles.link}>Close</Text>
+              <Text style={[styles.link, { color: c.onGlass }]}>Close</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -501,16 +506,17 @@ const styles = StyleSheet.create({
   body: { flex: 1, ...ui.canvas },
   flex: { flex: 1 },
 
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, ...ui.hero },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, ...ui.hero },
   back: { marginRight: 8, ...ui.iconButton },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: ui.c.onChrome },
-  headerNote: { fontSize: 12, color: ui.c.onChromeMuted },
-  readAll: { color: Colors.accent, fontSize: 13, fontWeight: '700' },
+  headerTitle: { fontSize: 22, fontWeight: '800', flexShrink: 1 },
+  summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12 },
+  headerNote: { fontSize: 18, fontWeight: '800' },
+  readAll: { fontSize: 15, fontWeight: '700' },
 
   list: { flexGrow: 1, paddingBottom: 24 },
   group: { fontSize: 20, fontWeight: '800', paddingHorizontal: 16, paddingTop: 16,
-    paddingBottom: 2 },
-  row: { flexDirection: 'row', gap: 12, marginHorizontal: 12, marginTop: 8, padding: 14, borderRadius: 16,
+    paddingBottom: 12 },
+  row: { flexDirection: 'row', gap: 12, marginHorizontal: 14, padding: 14,
     borderWidth: 1 },
   icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center',
     justifyContent: 'center' },
