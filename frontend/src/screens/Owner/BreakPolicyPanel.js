@@ -25,7 +25,11 @@ function BreakLimits({ branchId, token, ready, onClose }) {
 
   const save = () => action.run(async () => {
     setSaved('');
-    await saveBreakPolicy(token, branchId, daily.trim(), shortest.trim());
+    const result = await saveBreakPolicy(token, branchId, daily.trim(), shortest.trim());
+    useOwnerSalonStore.setState(state => ({
+      salons: state.salons.map(row => row._id === branchId
+        ? { ...row, maxBreakMinutesPerDay: result.policy.maxBreakMinutesPerDay } : row),
+    }));
     setSaved('Break limits saved.');
   });
 

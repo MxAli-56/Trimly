@@ -1,1180 +1,282 @@
-import { ui } from '../../theme/luxury';
-
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  Image,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
-  Switch,
-  Alert,
+  ActivityIndicator, Alert, Image, Pressable, RefreshControl, ScrollView,
+  StatusBar, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
-
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import {
-  Ionicons,
-  MaterialCommunityIcons,
-  FontAwesome5,
-} from '@expo/vector-icons';
+import { Ionicons as Icon, MaterialCommunityIcons as Material } from '@expo/vector-icons';
 
-import Colors from '../../constants/Colors';
+import { touch } from '../../theme/luxury';
 import useAuthStore from '../../store/useAuthStore';
 import BreakPolicyPanel from './BreakPolicyPanel';
 import SalonSwitcher from '../../components/Owner/SalonSwitcher';
 import BarberModeCard from '../../components/Owner/BarberModeCard';
 import useOwnerSalonInfo from '../../hooks/useOwnerSalonInfo';
+import { rememberPhotos } from '../../hooks/useSalonPhotos';
 import { useReviewSalon } from '../../hooks/useReviewPage';
 import { supports } from '../../utils/featureFlags';
-import { initialsOf, salonAddress } from '../../utils/salonMap';
+import { initialsOf, publicPhotos, salonAddress, sizedPhoto } from '../../utils/salonMap';
 import { toast } from '../../utils/toast';
+import ProfilePanels from './Profile/ProfilePanels';
+import BrandImages from './Profile/BrandImages';
+import useProfileSummary, { hoursLabel } from './Profile/useProfileSummary';
+import s, { bronze, gold } from './Profile/profileStyles';
 
-const TYPES = { MEN: 'Men', WOMEN: 'Women', UNISEX: 'Men and women' };
-const DAYS = [
-  ['MONDAY', 'Monday'], ['TUESDAY', 'Tuesday'], ['WEDNESDAY', 'Wednesday'], ['THURSDAY', 'Thursday'],
-  ['FRIDAY', 'Friday'], ['SATURDAY', 'Saturday'], ['SUNDAY', 'Sunday'],
-];
+const types = { MEN: 'Men', WOMEN: 'Women', UNISEX: 'Men and women' };
+const art = {
+  cover: require('../../assets/owner/cover.jpg'),
+  clock: require('../../assets/owner/clock.png'),
+  tools: require('../../assets/owner/tools.png'),
+};
+function amenityIcon(label) {
+  if (/air condition|^ac$/i.test(label)) return 'snowflake';
+  if (/wi.?fi/i.test(label)) return 'wifi';
+  if (/parking/i.test(label)) return 'parking';
+  if (/waiting|seat/i.test(label)) return 'sofa-outline';
+  if (/wheelchair|accessible/i.test(label)) return 'wheelchair-accessibility';
+  return 'check-circle-outline';
+}
 
-const OwnerProfileScreen = () => {
+function Pill({ icon, label, glass, onPress, style }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={touch([s.pill, glass && s.glass, style])}>
+      <Icon name={icon} size={19} color={glass ? 'white' : 'black'} />
+      <Text style={[s.pillText, glass && s.light]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function ActionRow({ icon, label, value, onPress }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={touch(s.action)}>
+      <View style={s.icon}><Icon name={icon} size={25} color={gold} /></View>
+      <View style={s.content}>
+        <Text style={[s.text, { flexShrink: 1 }]}>{label}</Text>
+        {!!value && <Text style={s.sub}>{value}</Text>}
+      </View>
+      <Icon name="chevron-forward" size={19} color="black" />
+    </Pressable>
+  );
+}
+
+function ManagementTile({ label, caption, image, onPress }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={touch(s.tile)}>
+      <Image source={image} resizeMode="contain" style={[s.art, image === art.clock && { width: 69 }]} />
+      <Text style={s.tileText}>{label}</Text>
+      <Text style={s.caption}>{caption}</Text>
+    </Pressable>
+  );
+}
+
+function SalonPhoto({ uri, size, fallback }) {
+  const [failed, setFailed] = useState(false);
+  const [original, setOriginal] = useState(false);
+  if (!uri || failed) return fallback;
+  const url = sizedPhoto(uri, size);
+  return <Image source={{ uri: original ? uri : url }} style={StyleSheet.absoluteFill}
+    onError={() => original || url === uri ? setFailed(true) : setOriginal(true)} />;
+}
+
+export default function OwnerProfileScreen() {
   const navigation = useNavigation();
   const { user, logout, token } = useAuthStore();
-  const [showBreakLimits, setShowBreakLimits] = React.useState(false);
-  const [switching, setSwitching] = React.useState(false);
-
-  // The salon the owner has selected. Its name and place come from the owner's salon list;
-  // phone, description, photos and hours are what customers see of it. None of it can be
-  // edited from the app yet, so nothing here pretends to be editable.
+  const owner = user?.name || user?.firstName || 'Owner';
   const store = useReviewSalon();
-  const picked = store.salons.find((row) => row._id === store.branchId);
-  const info = useOwnerSalonInfo(store.branchId);
+  const { branchId, salons } = store;
+  const picked = salons.find(row => row._id === branchId);
+  const info = useOwnerSalonInfo(branchId);
   const salon = info.detail || {};
-  const several = store.salons.length > 1;
+  const summary = useProfileSummary(user?._id || user?.id, branchId, token);
+  const { width, fontScale } = useWindowDimensions();
 
-  let salonName = picked?.name || salon.name;
-  if (!salonName) {
-    if (store.loading) salonName = 'Loading your salon';
-    else if (store.error) salonName = 'Your salons could not be loaded';
-    else salonName = several ? 'Choose a salon' : 'No approved salon yet';
-  }
-  const salonAddressText = picked
-    ? salonAddress({ ...salon, ...picked, address: salon.address || picked.address })
-    : 'Not available';
-  const salonPhone = salon.businessPhone || 'Not added';
-  const salonCategory = TYPES[salon.salonType] || 'Not set';
-  const salonDescription = salon.description || 'No description added.';
+  const narrow = width / fontScale < 340;
+  const scroll = useRef(null);
+  const [compact, setCompact] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [panel, setPanel] = useState('');
+  const [firstPhoto, setFirstPhoto] = useState(0);
+  const name = picked?.name || salon.name || (store.loading ? 'Loading…' : 'Choose a salon');
+  const address = salonAddress({ ...picked, ...salon, address: salon.address || picked?.address });
+  const category = types[salon.salonType] || 'Not set';
   const amenities = Array.isArray(salon.amenities) ? salon.amenities : [];
-  const gallery = Array.isArray(salon.gallery) ? salon.gallery : [];
+  const gallery = publicPhotos({ gallery: salon.gallery });
+  const cover = publicPhotos({ coverPhoto: salon.coverPhoto })[0];
+  const limit = picked?.maxBreakMinutesPerDay;
 
-  // Display the hours customers see.
-  const operatingHours = DAYS.map(([key, day]) => {
-    const entry = Array.isArray(info.hours) ? info.hours.find((row) => row?.dayOfWeek === key) : null;
-    if (entry?.isClosed) return { day, time: 'Closed', isOpen: false };
-    if (entry?.openTime && entry?.closeTime) return { day, time: `${entry.openTime} to ${entry.closeTime}`, isOpen: true };
-    return { day, time: 'Not set', isOpen: false };
-  });
+  useEffect(() => {
+    if (info.detail) rememberPhotos(branchId, info.detail);
+  }, [info.detail, branchId]);
 
-  const confirmLogout = () => {
-    Alert.alert('Sign out?', 'You will need to sign in again to see your salon.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: async () => { await logout(); toast.success("You've been logged out successfully."); } },
-    ]);
+  useEffect(() => {
+    setExpanded(false);
+    setPanel('');
+    setCompact(false);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [branchId]);
+
+  const open = screen => {
+    if (screen === 'break' || screen === 'images') return setPanel(screen);
+    setPanel('');
+    navigation.navigate(screen);
   };
-
-  const openServices = () => {
-    navigation.navigate('OwnerServices');
+  const showGallery = index => {
+    setFirstPhoto(index);
+    setPanel('gallery');
   };
-
-  const openTeam = () => {
-    navigation.navigate('Staff');
-  };
-
-  const openStoreHours = () => {
-    navigation.navigate('OwnerStoreHours');
-  };
-
-  const InfoRow = ({ label, value }) => (
-    <View style={styles.infoFieldRow}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-
-      <View style={styles.fieldValueContainer}>
-        <Text style={styles.fieldValueText} numberOfLines={3}>
-          {value}
-        </Text>
-      </View>
-    </View>
-  );
+  const confirmLogout = () => Alert.alert('Sign out?', 'You will need to sign in again to see your salon.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Sign out', style: 'destructive', onPress: async () => {
+      await logout();
+      toast.success("You've been logged out successfully.");
+    } },
+  ]);
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor={Colors.backgroundDark}
-      />
-
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={{ width: 36 }} />
-
-        <Text style={styles.headerTitle} accessibilityRole="header">Store & Profile</Text>
-
-        <View style={{ width: 36 }} />
+    <SafeAreaView style={s.root} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="light-content" />
+      <View style={s.header}>
+        <Text accessibilityRole="header" style={s.title} numberOfLines={2}>
+          {compact && picked ? name : 'Store & Profile'}
+        </Text>
+        {salons.length > 1 && <Pill icon="swap-horizontal" label="Switch salon" glass onPress={() => setPanel('switch')} />}
       </View>
-
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Cover Photo */}
-        <View style={styles.coverSection}>
-          {salon.coverPhoto ? (
-            <Image
-              source={{ uri: salon.coverPhoto }}
-              style={styles.coverImage}
-            />
-          ) : (
-            <View style={styles.coverPlaceholder}>
-              <MaterialCommunityIcons
-                name="storefront-outline"
-                size={42}
-                color={Colors.textMuted}
-              />
-              <Text style={styles.coverPlaceholderText}>
-                Salon Cover
-              </Text>
+      <ScrollView ref={scroll} scrollEventThrottle={64} showsVerticalScrollIndicator={false}
+        onScroll={e => setCompact(e.nativeEvent.contentOffset.y > 130)}
+        refreshControl={<RefreshControl refreshing={store.loading} onRefresh={() => { store.load(); info.reload(); }}
+          tintColor="white" />}>
+        <View style={[s.hero, { minHeight: Math.min(width * 0.86, 420) }]}>
+          <SalonPhoto key={cover || 'default'} uri={cover} size={1100}
+            fallback={<Image source={art.cover} style={StyleSheet.absoluteFill} />} />
+          <View style={s.shade} />
+          <View style={s.identity}>
+            {!!picked && <View style={s.badge}>
+              <SalonPhoto key={salon.logo || 'initials'} uri={salon.logo} size={180}
+                fallback={<><Material name="content-cut" size={20} color={gold} />
+                  <Text style={s.initials} allowFontScaling={false}>{initialsOf(name)}</Text></>} />
+            </View>}
+            <View style={s.flex}>
+              <Text style={s.name}>{picked ? name : store.error || (salons.length || store.loading ? name : 'No approved salon yet')}</Text>
+              {!!picked && <View style={s.status}>
+                <Icon name="checkmark-circle" size={16} color="#145822" /><Text style={s.approved}>Approved</Text>
+              </View>}
             </View>
-          )}
-
-          <View style={styles.coverOverlay} />
-
-          {/* Salon Logo */}
-          <View style={styles.logoBadgeContainer}>
-            {salon.logo ? (
-              <Image
-                source={{ uri: salon.logo }}
-                style={styles.logoImage}
-              />
-            ) : (
-              <View style={styles.logoBadgeInner}>
-                <MaterialCommunityIcons
-                  name="content-cut"
-                  size={23}
-                  color={Colors.accent}
-                />
-                <Text style={styles.logoInitials}>{initialsOf(salonName)}</Text>
-              </View>
-            )}
-
           </View>
+          {picked ? <View style={[s.row, narrow && s.column]}>
+            <Pill style={!narrow && s.flex} icon="pencil-outline" label="Edit salon" onPress={() => setPanel('edit')} />
+            <Pill style={!narrow && s.flex} icon="eye-outline" label="View as customer" glass onPress={() => setPanel('preview')} />
+          </View> : !!store.error && <Pill icon="refresh" label="Try again" onPress={() => store.load()} />}
         </View>
 
-        {/* Store Information */}
-        <View style={styles.storeInfoCard}>
-          <View style={styles.storeInfoHeaderRow}>
-            <Text style={styles.storeInfoHeading}>
-              Store Information
-            </Text>
-
-            {!!picked && (
-              <View style={styles.verifiedTag}>
-                <Ionicons
-                  name="checkmark-circle"
-                  size={12}
-                  color={Colors.success}
-                />
-                <Text style={styles.verifiedTagText}>Approved</Text>
+        <View style={[s.sheet, { paddingBottom: 32 }]}>
+          {!!picked && <>
+            <View style={s.section}>
+              <Text accessibilityRole="header" style={s.heading}>Manage salon</Text>
+              <View style={[s.row, { alignItems: 'stretch' }, narrow && s.column]}>
+                <ManagementTile label="Opening hours" caption={hoursLabel(info.hours, summary.now)}
+                  image={art.clock} onPress={() => open('OwnerStoreHours')} />
+                <ManagementTile label="Services" image={art.tools} onPress={() => open('OwnerServices')}
+                  caption={summary.services ? summary.services.length + (summary.services.length === 1 ? ' service' : ' services') : 'View services'} />
               </View>
-            )}
-          </View>
-
-          {several && (
-            <TouchableOpacity style={styles.changeSalon} onPress={() => setSwitching(true)} accessibilityRole="button"
-              accessibilityLabel={`Change salon. Now: ${salonName}`}>
-              <Text style={styles.changeSalonText}>Change salon</Text>
-              <Ionicons name="swap-horizontal" size={16} color={Colors.secondary} />
-            </TouchableOpacity>
-          )}
-
-          {!!info.error && (
-            <View style={styles.infoProblem}>
-              <Text style={styles.infoProblemText}>{info.error}</Text>
-              <TouchableOpacity onPress={info.reload} accessibilityRole="button" style={styles.infoRetry}>
-                <Text style={styles.changeSalonText}>Try again</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          <InfoRow label="Store Name" value={salonName} />
-
-          <InfoRow label="Address" value={salonAddressText} />
-
-          <InfoRow label="Phone Number" value={salonPhone} />
-
-          <View style={styles.infoFieldRow}>
-            <Text style={styles.fieldLabel}>Category</Text>
-
-            <View style={styles.categoryPill}>
-              <MaterialCommunityIcons
-                name="content-cut"
-                size={12}
-                color={Colors.secondary}
-              />
-              <Text style={styles.categoryPillText}>
-                {salonCategory}
-              </Text>
-            </View>
-          </View>
-
-          {/* Amenities */}
-          <View style={styles.amenitiesSection}>
-            <View style={styles.amenitiesHeader}>
-              <Text style={styles.fieldLabel}>Amenities</Text>
+              <ActionRow icon="people-outline" label="Manage team" onPress={() => open('Staff')}
+                value={summary.total != null ? summary.total + (summary.total === 1 ? ' barber' : ' barbers') : ''} />
+              <ActionRow icon="cafe-outline" label="Daily break limit" onPress={() => open('break')}
+                value={limit != null ? limit + ' min per barber' : ''} />
             </View>
 
-            {amenities.length > 0 ? (
-              <View style={styles.amenityChipsRow}>
-                {amenities.map((amenity, index) => (
-                  <View
-                    key={`${amenity}-${index}`}
-                    style={styles.amenityChip}
-                  >
-                    <Text style={styles.amenityText}>{amenity}</Text>
+            {info.loading && <ActivityIndicator color={bronze} />}
+            {!!info.error && <View style={s.details}>
+              <Text style={s.text}>{info.error}</Text>
+              <Pill label="Try again" icon="refresh" onPress={info.reload} />
+            </View>}
+            {!!info.detail && <>
+              <View style={s.section}>
+                <Text accessibilityRole="header" style={s.heading}>Salon details</Text>
+                <View style={s.details}>
+                  <View style={s.row}>
+                    <Icon name="location-outline" size={28} color={bronze} />
+                    <Text style={[s.text, s.flex]}>{address || 'Address not listed'}</Text>
                   </View>
-                ))}
+                  <View style={s.facts}>
+                    <View style={s.row}><Icon name="call-outline" size={23} color={bronze} />
+                      <Text style={s.text}>{salon.businessPhone || 'No phone listed'}</Text></View>
+                    <View style={s.row}><Material name="content-cut" size={24} color={bronze} />
+                      <Text style={s.text}>{category}</Text></View>
+                  </View>
+                  {!!salon.description && <Text style={s.sub} numberOfLines={3}>{salon.description}</Text>}
+                </View>
               </View>
-            ) : (
-              <Text style={styles.emptyText}>
-                No amenities listed
-              </Text>
-            )}
+              <View style={s.section}>
+                <View style={s.sectionTitle}>
+                  <Text accessibilityRole="header" style={s.heading}>Amenities</Text>
+                  {amenities.length > 4 && <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+                    style={touch(s.more)} onPress={() => setExpanded(v => !v)}>
+                    <Text style={s.text}>{expanded ? 'Show less' : 'Show all ' + amenities.length}</Text>
+                    <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={19} />
+                  </Pressable>}
+                </View>
+                <View style={s.grid}>
+                  {amenities.slice(0, expanded ? amenities.length : 4).map(label => (
+                    <View key={label} style={[s.amenity, narrow && { width: '100%' }]}>
+                      <Material name={amenityIcon(label)} size={26} color={bronze} />
+                      <Text style={[s.text, s.flex]}>{label}</Text>
+                    </View>
+                  ))}
+                  {!amenities.length && <Text style={s.sub}>No amenities listed</Text>}
+                </View>
+              </View>
+              <View style={s.section}>
+                <View style={s.sectionTitle}>
+                  <Text accessibilityRole="header" style={s.heading}>Gallery</Text>
+                  {!!gallery.length && <Pressable accessibilityRole="button" style={touch(s.more)} onPress={() => showGallery(0)}>
+                    <Text style={s.text}>View all</Text><Icon name="chevron-forward" size={18} />
+                  </Pressable>}
+                </View>
+                <View style={s.row}>
+                  {gallery.slice(0, 3).map((uri, i) => (
+                    <Pressable key={uri} accessibilityRole="button" accessibilityLabel={'Photo ' + (i + 1) + ' of ' + gallery.length}
+                      style={touch(s.photo)} onPress={() => showGallery(i)}>
+                      <SalonPhoto uri={uri} size={320} fallback={<Icon name="image-outline" size={30} />} />
+                      {i === 2 && gallery.length > 3 && <View style={s.overlay}>
+                        <Text style={s.accountText}>+{gallery.length - 3}</Text>
+                      </View>}
+                    </Pressable>
+                  ))}
+                  {!gallery.length && <Text style={s.sub}>No gallery photos yet</Text>}
+                </View>
+              </View>
+            </>}
+          </>}
+          <View style={s.section}>
+            <Text accessibilityRole="header" style={s.heading}>My account</Text>
+            <View style={s.account}>
+              <View style={s.badge}>
+                <SalonPhoto key={user?.profilePhoto || 'owner'} uri={user?.profilePhoto} size={180}
+                  fallback={<Text style={s.initials} allowFontScaling={false}>{initialsOf(owner)}</Text>} />
+              </View>
+              <Text style={s.accountText}>{owner}</Text>
+              <Text style={s.caption}>Owner</Text>
+              <Pill label="Edit profile" icon="pencil-outline" onPress={() => open('EditCustomerProfile')} />
+            </View>
           </View>
-
-          <InfoRow label="Description" value={salonDescription} />
+          {supports('salonOnboarding') && <ActionRow icon="storefront-outline" label="My salons" onPress={() => open('OwnerApplications')} />}
+          <ActionRow icon="lock-closed-outline" label="Change password" onPress={() => open('UpdatePassword')} />
+          <BarberModeCard branchId={branchId} salonName={name} />
+          <Pressable accessibilityRole="button" style={touch(s.logout)} onPress={confirmLogout}>
+            <Icon name="exit-outline" size={27} color="#ab1616" /><Text style={s.danger}>Log out</Text>
+          </Pressable>
         </View>
-
-        {/* Operating Hours */}
-        <View style={styles.operatingHoursCard}>
-          <View style={styles.operatingHoursHeader}>
-            <View style={styles.operatingHeaderLeft}>
-              <Ionicons
-                name="time-outline"
-                size={17}
-                color={Colors.accent}
-                style={{ marginRight: 7 }}
-              />
-
-              <Text style={styles.operatingTitle}>
-                OPERATING HOURS
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.editHoursButton}
-              onPress={openStoreHours}
-              accessibilityRole="button"
-            >
-              <Text style={styles.editHoursText}>View hours</Text>
-            </TouchableOpacity>
-          </View>
-
-          {operatingHours.map((item) => (
-            <View key={item.day} style={styles.dayRow}>
-              <View style={styles.daySwitchContainer}>
-                <Switch
-                  value={item.isOpen}
-                  disabled
-                  trackColor={{
-                    false: Colors.borderDark,
-                    true: Colors.accent,
-                  }}
-                  thumbColor={Colors.white}
-                  style={styles.daySwitch}
-                />
-
-                <Text style={styles.dayName}>{item.day}</Text>
-              </View>
-
-              <Text
-                style={[
-                  styles.dayTime,
-                  !item.isOpen && styles.dayTimeClosed,
-                ]}
-              >
-                {item.time}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        <TouchableOpacity style={styles.galleryCard} accessibilityRole="button"
-          onPress={() => setShowBreakLimits(true)}>
-          <View style={styles.galleryHeader}>
-            <View style={styles.galleryIconBox}>
-              <Ionicons name="cafe-outline" size={18} color={Colors.secondary} />
-            </View>
-            <View style={styles.galleryTextBox}>
-              <Text style={styles.galleryTitle}>Barber break limits</Text>
-              <Text style={styles.gallerySubtitle}>Set daily minutes and the shortest break</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-          </View>
-        </TouchableOpacity>
-        {showBreakLimits && !!token && <BreakPolicyPanel key={user?._id || user?.id}
-          token={token} onClose={() => setShowBreakLimits(false)} />}
-
-        {/* Services */}
-        <TouchableOpacity
-          style={styles.servicesCard}
-          activeOpacity={0.85}
-          onPress={openServices}
-        >
-          <View style={styles.servicesTopRow}>
-            <View style={styles.servicesIconBox}>
-              <MaterialCommunityIcons
-                name="content-cut"
-                size={19}
-                color={Colors.white}
-              />
-            </View>
-
-            <View style={styles.servicesTextBox}>
-              <Text style={styles.servicesHeading}>
-                Services & Pricing
-              </Text>
-
-              <Text style={styles.servicesSubHeading}>
-                Manage your salon services
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.servicesDivider} />
-
-          <View style={styles.servicesBottomRow}>
-            <View>
-              <Text style={styles.manageServicesTitle}>
-                Manage services
-              </Text>
-
-              <Text style={styles.manageServicesSubtitle}>
-                Haircuts, beard care, packages and pricing
-              </Text>
-            </View>
-
-            <Ionicons
-              name="chevron-forward"
-              size={17}
-              color={Colors.white}
-            />
-          </View>
-        </TouchableOpacity>
-
-        {/* Barbers */}
-        <View style={styles.barbersCard}>
-          <View style={styles.barbersTopRow}>
-            <View style={styles.barbersIconBox}>
-              <FontAwesome5
-                name="user-friends"
-                size={15}
-                color={Colors.accent}
-              />
-            </View>
-
-            <View style={styles.barbersTextBox}>
-              <Text style={styles.barbersTitle}>Barbers</Text>
-
-              <Text style={styles.barbersSubtitle}>
-                Manage your salon team
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.barbersBottomRow}>
-            <TouchableOpacity
-              style={styles.manageTeamBtn}
-              onPress={openTeam}
-            >
-              <Text style={styles.manageTeamText}>Manage team</Text>
-
-              <Ionicons
-                name="chevron-forward"
-                size={14}
-                color={Colors.accent}
-              />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Gallery */}
-        <Text style={styles.sectionHeader}>
-          CLIENT EXPERIENCE
-        </Text>
-
-        <View style={styles.galleryCard}>
-          <View style={styles.galleryHeader}>
-            <View style={styles.galleryIconBox}>
-              <Ionicons
-                name="images-outline"
-                size={18}
-                color={Colors.secondary}
-              />
-            </View>
-
-            <View style={styles.galleryTextBox}>
-              <Text style={styles.galleryTitle}>Gallery</Text>
-
-              <Text style={styles.gallerySubtitle}>
-                Show clients your space and your work
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.galleryThumbnailsRow}>
-            {gallery.length > 0 ? (
-              gallery.slice(0, 3).map((photo, index) => (
-                <Image
-                  key={index}
-                  source={{ uri: photo }}
-                  style={styles.galleryThumbnail}
-                />
-              ))
-            ) : (
-              <View style={styles.galleryEmpty}>
-                <Ionicons
-                  name="image-outline"
-                  size={22}
-                  color={Colors.textMuted}
-                />
-                <Text style={styles.galleryEmptyText}>
-                  No photos yet
-                </Text>
-              </View>
-            )}
-
-          </View>
-        </View>
-
-        {/* My salons: applications and extra locations (salonOnboarding flag) */}
-        {supports('salonOnboarding') && (
-          <TouchableOpacity
-            style={styles.galleryCard}
-            onPress={() => navigation.navigate('OwnerApplications')}
-            accessibilityRole="button"
-            accessibilityLabel="My salons. Add another salon or check an application"
-            activeOpacity={0.8}
-          >
-            <View style={styles.galleryHeader}>
-              <View style={styles.galleryIconBox}>
-                <Ionicons name="storefront-outline" size={18} color={Colors.secondary} />
-              </View>
-              <View style={styles.galleryTextBox}>
-                <Text style={styles.galleryTitle}>My salons</Text>
-                <Text style={styles.gallerySubtitle}>
-                  Add another salon or check an application
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-            </View>
-          </TouchableOpacity>
-        )}
-
-        <BarberModeCard branchId={store.branchId} salonName={salonName} />
-
-        {/* The owner's own account. The salon's details are above. */}
-        <Text style={styles.sectionHeader}>
-          MY ACCOUNT
-        </Text>
-
-        {[
-          ['EditCustomerProfile', 'person-outline', 'Edit profile', 'Your name, phone number and photo'],
-          ['UpdatePassword', 'lock-closed-outline', 'Change password', 'You will sign in again afterwards'],
-        ].map(([screen, icon, title, subtitle]) => (
-          <TouchableOpacity
-            key={screen}
-            style={styles.galleryCard}
-            onPress={() => navigation.navigate(screen)}
-            accessibilityRole="button"
-            accessibilityLabel={`${title}. ${subtitle}`}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.galleryHeader, styles.accountRow]}>
-              <View style={styles.galleryIconBox}>
-                <Ionicons name={icon} size={18} color={Colors.secondary} />
-              </View>
-              <View style={[styles.galleryTextBox, styles.accountText]}>
-                <Text style={styles.galleryTitle}>{title}</Text>
-                <Text style={styles.gallerySubtitle}>{subtitle}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-            </View>
-          </TouchableOpacity>
-        ))}
-
-        {/* Logout */}
-        <TouchableOpacity
-          style={styles.logoutCard}
-          onPress={confirmLogout}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Logout. Sign out from your account"
-        >
-          <View style={styles.logoutIconBox}>
-            <Ionicons
-              name="exit-outline"
-              size={19}
-              color={Colors.error}
-            />
-          </View>
-
-          <View style={styles.logoutTextBox}>
-            <Text style={styles.logoutTitle}>Logout</Text>
-
-            <Text style={styles.logoutSubtitle}>
-              Sign out from your account
-            </Text>
-          </View>
-
-          <Ionicons
-            name="chevron-forward"
-            size={17}
-            color={Colors.textMuted}
-          />
-        </TouchableOpacity>
-
-        <Text style={styles.footer}>
-          TRIMLY · SALON OWNER EDITION
-        </Text>
       </ScrollView>
-
-      <SalonSwitcher visible={switching} salons={store.salons} activeId={store.branchId} onSelect={store.select}
-        onClose={() => setSwitching(false)} />
+      <SalonSwitcher visible={panel === 'switch'} salons={salons} activeId={branchId}
+        onSelect={store.select} onClose={() => setPanel('')} />
+      {panel === 'break' && !!token && <BreakPolicyPanel key={branchId} token={token} onClose={() => setPanel('')} />}
+      {panel === 'images' && !!picked && <BrandImages key={branchId} ownerId={user?._id || user?.id}
+        branchId={branchId} salon={salon} close={() => setPanel('')}
+        onSaved={() => { setPanel(''); info.reload(); }} />}
+      {!!picked && ['edit', 'preview', 'gallery'].includes(panel) && <ProfilePanels mode={panel} close={() => setPanel('')}
+        open={open} salon={salon} name={name} address={address} category={category} hours={info.hours}
+        services={summary.services} photos={[...gallery.slice(firstPhoto), ...gallery.slice(0, firstPhoto)]} />}
     </SafeAreaView>
   );
-};
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.backgroundDark,
-  },
-
-  header: {
-    height: 54,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    ...ui.glass,
-  },
-
-  headerIconButton: {
-    padding: 6,
-  },
-
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.white,
-  },
-
-  scrollView: { flex: 1, ...ui.canvas },
-
-  scrollContent: {
-    paddingBottom: 28,
-  },
-
-  coverSection: {
-    position: 'relative',
-    height: 180,
-    backgroundColor: Colors.surfaceDark,
-    marginBottom: 44,
-  },
-
-  coverImage: {
-    width: '100%',
-    height: '100%',
-  },
-
-  coverPlaceholder: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surfaceDark,
-  },
-
-  coverPlaceholderText: {
-    color: Colors.textMuted,
-    fontSize: 11,
-    marginTop: 7,
-  },
-
-  coverOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
-  },
-
-  coverEditButton: {
-    position: 'absolute',
-    bottom: 12,
-    right: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 14,
-  },
-
-  coverEditText: {
-    color: Colors.white,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-
-  logoBadgeContainer: {
-    position: 'absolute',
-    bottom: -36,
-    left: 20,
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: Colors.backgroundDark,
-    borderWidth: 2,
-    borderColor: Colors.secondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'visible',
-    elevation: 6,
-  },
-
-  logoImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 38,
-  },
-
-  logoBadgeInner: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  logoInitials: {
-    color: Colors.accent,
-    fontSize: 22,
-    fontWeight: '800',
-  },
-
-  changeSalon: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 44,
-  },
-
-  changeSalonText: {
-    color: Colors.secondary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-
-  infoProblem: {
-    gap: 4,
-    paddingBottom: 8,
-  },
-
-  infoProblemText: {
-    color: Colors.error,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-
-  infoRetry: {
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-
-  logoEditBadge: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: Colors.white,
-    borderWidth: 1.5,
-    borderColor: Colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  storeInfoCard: { marginHorizontal: 14, padding: 16, marginBottom: 16, elevation: 2, ...ui.ticket },
-
-  storeInfoHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-
-  storeInfoHeading: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-
-  verifiedTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#E6F8F0',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-
-  verifiedTagText: {
-    color: Colors.success,
-    fontSize: 10,
-    fontWeight: '700',
-  },
-
-  infoFieldRow: {
-    paddingVertical: 11,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.background,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-
-  fieldLabel: {
-    fontSize: 12,
-    color: Colors.textMuted,
-    fontWeight: '500',
-  },
-
-  fieldValueContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    maxWidth: '68%',
-  },
-
-  fieldValueText: {
-    flexShrink: 1,
-    textAlign: 'right',
-    fontSize: 12,
-    color: Colors.primary,
-    fontWeight: '600',
-    lineHeight: 17,
-  },
-
-  fieldEditBtn: {
-    marginLeft: 8,
-    padding: 3,
-  },
-
-  categoryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FFFBEB',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 12,
-  },
-
-  categoryPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#B45309',
-  },
-
-  amenitiesSection: {
-    paddingVertical: 11,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.background,
-  },
-
-  amenitiesHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 9,
-  },
-
-  amenityChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-
-  amenityChip: {
-    backgroundColor: Colors.surfaceSecondary,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-
-  amenityText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-
-  emptyText: {
-    fontSize: 11,
-    color: Colors.textMuted,
-  },
-
-  operatingHoursCard: { marginHorizontal: 14, borderRadius: 18, padding: 16, marginBottom: 16, elevation: 4, ...ui.glass },
-
-  operatingHoursHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 13,
-  },
-
-  operatingHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  operatingTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.white,
-    letterSpacing: 0.8,
-  },
-
-  editHoursButton: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    backgroundColor: Colors.surfaceDarkSecondary,
-    borderRadius: 9,
-  },
-
-  editHoursText: {
-    color: Colors.accent,
-    fontSize: 10,
-    fontWeight: '600',
-  },
-
-  dayRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-
-  daySwitchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  daySwitch: {
-    transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }],
-    marginLeft: -5,
-    marginRight: -3,
-  },
-
-  dayName: {
-    fontSize: 12,
-    color: Colors.textLight,
-    fontWeight: '500',
-  },
-
-  dayTime: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    fontWeight: '500',
-  },
-
-  dayTimeClosed: {
-    color: Colors.textMuted,
-    fontStyle: 'italic',
-  },
-
-  servicesCard: { marginHorizontal: 14, borderRadius: 18, padding: 16, marginBottom: 16, elevation: 3, ...ui.glass },
-
-  servicesTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  servicesIconBox: {
-    width: 37,
-    height: 37,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 11,
-  },
-
-  servicesTextBox: {
-    flex: 1,
-  },
-
-  servicesHeading: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.white,
-  },
-
-  servicesSubHeading: {
-    fontSize: 11,
-    color: 'rgba(255, 255, 255, 0.8)',
-    marginTop: 3,
-  },
-
-  servicesDivider: {
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    marginVertical: 13,
-  },
-
-  servicesBottomRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-
-  manageServicesTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.white,
-  },
-
-  manageServicesSubtitle: {
-    fontSize: 10,
-    color: 'rgba(255, 255, 255, 0.8)',
-    marginTop: 3,
-  },
-
-  barbersCard: { marginHorizontal: 14, borderRadius: 18, padding: 16, marginBottom: 20, ...ui.glass },
-
-  barbersTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-
-  barbersIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: Colors.surfaceDarkSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  barbersTextBox: {
-    flex: 1,
-    marginLeft: 11,
-  },
-
-  barbersTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.white,
-  },
-
-  barbersSubtitle: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    marginTop: 3,
-  },
-
-  barbersBottomRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-
-  avatarStack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  emptyAvatar: {
-    width: 29,
-    height: 29,
-    borderRadius: 15,
-    borderWidth: 1.5,
-    borderColor: Colors.surfaceDark,
-    backgroundColor: Colors.surfaceDarkSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  avatarOverlap: {
-    marginLeft: -8,
-  },
-
-  manageTeamBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-
-  manageTeamText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.accent,
-  },
-
-  sectionHeader: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0.9,
-    marginBottom: 9,
-    marginHorizontal: 18,
-  },
-
-  galleryCard: {
-    marginHorizontal: 14,
-    padding: 16,
-    marginBottom: 15,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    ...ui.card,
-  },
-
-  galleryHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-
-  galleryIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    backgroundColor: '#FEF3C7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  galleryTextBox: {
-    marginLeft: 11,
-  },
-
-  galleryTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-
-  gallerySubtitle: {
-    fontSize: 10,
-    color: Colors.textSecondary,
-    marginTop: 3,
-  },
-
-  accountRow: {
-    marginBottom: 0,
-  },
-
-  accountText: {
-    flex: 1,
-  },
-
-  galleryThumbnailsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-
-  galleryThumbnail: {
-    width: 88,
-    height: 88,
-    borderRadius: 12,
-  },
-
-  galleryEmpty: {
-    width: 88,
-    height: 88,
-    borderRadius: 12,
-    backgroundColor: Colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  galleryEmptyText: {
-    fontSize: 9,
-    color: Colors.textMuted,
-    marginTop: 5,
-  },
-
-  addPhotoCard: {
-    width: 88,
-    height: 88,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.background,
-  },
-
-  addPhotoText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-    marginTop: 3,
-  },
-
-  logoutCard: {
-    marginHorizontal: 14,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#FEE2E2',
-    ...ui.card,
-  },
-
-  logoutIconBox: {
-    width: 35,
-    height: 35,
-    borderRadius: 10,
-    backgroundColor: '#FEE2E2',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 11,
-  },
-
-  logoutTextBox: {
-    flex: 1,
-  },
-
-  logoutTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: Colors.error,
-  },
-
-  logoutSubtitle: {
-    fontSize: 10,
-    color: Colors.textMuted,
-    marginTop: 3,
-  },
-
-  footer: {
-    textAlign: 'center',
-    fontSize: 9,
-    letterSpacing: 1.5,
-    color: Colors.textMuted,
-    marginTop: 25,
-    marginBottom: 12,
-  },
-});
-
-export default OwnerProfileScreen;
+}

@@ -58,7 +58,7 @@ export const findBranchById = async (branchId) => {
 export const findApprovedBranchById = async (branchId) => {
   if (!mongoose.Types.ObjectId.isValid(branchId)) return null;
   return await Branch.findOne(publicBranchQuery({ _id: branchId })).select(
-    `${PUBLIC_LIST_FIELDS} businessPhone salonType description amenities photos`,
+      `${PUBLIC_LIST_FIELDS} businessPhone salonType description amenities photos profileCover.url profileLogo.url`,
   );
 };
 

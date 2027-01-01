@@ -39,6 +39,12 @@ const reviewEntrySchema = new mongoose.Schema(
   { _id: false },
 );
 
+// Published branding is separate from the immutable photos reviewed at registration.
+const brandImage = new mongoose.Schema({
+  url: { type: String, required: true },
+  publicId: { type: String, required: true },
+}, { _id: false });
+
 const branchSchema = new mongoose.Schema(
   {
     ownerId: {
@@ -145,6 +151,8 @@ const branchSchema = new mongoose.Schema(
     description: { type: String, default: undefined, trim: true, maxlength: 1000 },
     amenities: { type: [String], default: undefined },
     photos: { type: [photoSchema], default: undefined },
+    profileCover: { type: brandImage, select: false },
+    profileLogo: { type: brandImage, select: false },
     // Review data (owner and reviewing admin only, never public)
     submittedAt: { type: Date, default: null },
     submittedRevision: { type: Number, default: null },

@@ -928,6 +928,7 @@ export const getOwnerSalons = async (ownerId) => {
       city: s.city,
       approvalStatus: "APPROVED",
       isOpen: s.isOpen,
+      maxBreakMinutesPerDay: s.policy?.maxBreakMinutesPerDay ?? 60,
       createdAt: s.createdAt,
     })),
   };

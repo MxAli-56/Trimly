@@ -109,6 +109,32 @@ const completeDraft = async (owner, fields = {}) => {
   return { id, revision };
 };
 
+it("only the approved salon's owner can replace public branding, without changing registration photos", async () => {
+  const owner = await makeUser(["SALON_OWNER"]);
+  const other = await makeUser(["SALON_OWNER"]);
+  const { id } = await completeDraft(owner);
+  const path = "/api/owner/salon/" + id;
+  const put = (who, kind, bytes) => call(who, "PUT", path + "/" + kind, undefined, photoForm("COVER", 0, bytes));
+  const filter = { _id: new mongoose.Types.ObjectId(id) };
+  expect((await put(owner, "cover")).status).toBe(403);
+  await Branch.collection.updateOne(filter, { $set: { approvalStatus: "APPROVED" } });
+  expect((await put(other, "logo")).status).toBe(404);
+  expect((await put(owner, "cover", Buffer.from("invalid"))).status).toBe(415);
+  expect(uploaded).toHaveLength(1);
+  const cover = await put(owner, "cover");
+  const logo = await put(owner, "logo");
+  expect(cover.status).toBe(200);
+  expect(logo.status).toBe(200);
+  const { body } = await call(owner, "GET", "/api/customer/salons/" + id);
+  expect(body.data.coverPhoto).toBe(cover.body.data.url);
+  expect(body.data.logo).toBe(logo.body.data.url);
+  expect(JSON.stringify(body.data)).not.toMatch(/publicId|STOREFRONT/);
+  expect((await put(owner, "cover")).status).toBe(200);
+  expect((await call(owner, "DELETE", path + "/logo")).status).toBe(200);
+  expect(destroyed).toEqual([uploaded[1], uploaded[2]]);
+  expect((await Branch.collection.findOne(filter)).photos[0].publicId).toBe(uploaded[0]);
+});
+
 describe("owner application flow", () => {
   it("a new owner with zero salons can onboard and sees an empty salon list", async () => {
     const owner = await makeUser(["SALON_OWNER"]);

@@ -34,6 +34,7 @@ import authenticate from "../middleware/Auth.js";
 import { requiredRoles } from "../middleware/Access.js";
 import requireOperatingBranch from "../middleware/requireOperatingBranch.js";
 import uploadSalonPhoto from "../middleware/uploadSalonPhoto.js";
+import { changeSalonImage } from "../controller/salonImageController.js";
 import {
   StartApplication,
   ListApplications,
@@ -260,6 +261,12 @@ router.patch(
 // ==========================================
 // Salon Management
 // ==========================================
+for (const kind of ["cover", "logo"]) {
+  router.put(`/salon/:branchId/${kind}`, validateParams(branchIdParamSchema),
+    uploadSalonPhoto, changeSalonImage(kind));
+  router.delete(`/salon/:branchId/${kind}`, validateParams(branchIdParamSchema),
+    changeSalonImage(kind));
+}
 router.put("/salon/:branchId/policy", validateParams(branchIdParamSchema), validateBody(updatePolicySchema), UpdateSalonPolicy);
 
 // Off-peak discount suggestions (P4-39)

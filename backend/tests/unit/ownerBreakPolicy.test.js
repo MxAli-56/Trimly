@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "@jest/globals";
 import mongoose from "mongoose";
 import Branch from "../../model/branchModel.js";
 import {
+  getOwnerSalons,
   registerSalon,
   updateSalonPolicy,
 } from "../../services/owner/ownerSalonBarberService.js";
@@ -35,6 +36,9 @@ describe("owner break policy validation", () => {
     await update({ maxBreakMinutesPerDay: 180 });
 
     expect((await storedPolicy()).maxBreakMinutesPerDay).toBe(180);
+    const { salons } = await getOwnerSalons(ownerId);
+    expect(salons[0].maxBreakMinutesPerDay).toBe(180);
+    expect(salons[0]).not.toHaveProperty("policy");
   });
 
   it("rejects a minimum longer than a single break can be", async () => {
