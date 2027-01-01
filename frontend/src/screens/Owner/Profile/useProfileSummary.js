@@ -6,6 +6,8 @@ export { hoursLabel } from '../../../utils/ownerHours';
 
 export default function useProfileSummary(ownerId, branchId, token) {
   const scope = ownerId + '/' + branchId;
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion(n => n + 1), []);
   const [state, setState] = useState({});
   const [now, setNow] = useState(Date.now);
   useFocusEffect(useCallback(() => {
@@ -17,12 +19,17 @@ export default function useProfileSummary(ownerId, branchId, token) {
     const show = patch => {
       if (live) setState(old => ({ ...(old.scope === scope ? old : { scope }), ...patch }));
     };
+    show({ teamLoading: true, servicesLoading: true });
     ownerStaffService.getBarbers({ ownerId, branchId })
-      .then(result => show({ total: result.total })).catch(() => show({ total: null }));
+      .then(result => show({ teamLoading: false, total: result.total })).catch(() => show({ teamLoading: false, total: null }));
     salonService.getSalonServices(branchId, token)
-      .then(rows => show({ services: Array.isArray(rows) ? rows.filter(row => row.isActive === true) : null }))
-      .catch(() => show({ services: null }));
+      .then(rows => show({ servicesLoading: false, services: Array.isArray(rows) ? rows.filter(row => row.isActive === true) : null }))
+      .catch(() => show({ servicesLoading: false, services: null }));
     return () => { live = false; clearInterval(timer); };
-  }, [ownerId, branchId, token, scope]));
-  return { ...(state.scope === scope ? state : {}), now };
+  }, [ownerId, branchId, token, scope, version]));
+  const summary = state.scope === scope ? state : {};
+  const loading = !!(summary.teamLoading || summary.servicesLoading);
+  const missing = [summary.total === null && 'team size', summary.services === null && 'services'].filter(Boolean);
+  return { ...summary, now, reload, loading,
+    error: !loading && missing.length ? 'Could not load ' + missing.join(' and ') + '.' : '' };
 }

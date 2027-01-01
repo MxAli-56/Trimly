@@ -748,3 +748,28 @@ test('leave reassignment uses Karachi dates, both endpoints and only the affecte
   assert.deepEqual(affectedByLeave(rows, { leaveBarberId: user, leaveFrom: '2027-01-01', leaveTo: '2027-01-03' }), [booking, last]);
   assert.equal(affectedByLeave(rows, {}), rows);
 });
+
+test('profile can retry a failed count and refresh active services together', async () => {
+  let reads = 0;
+  const h = fixture(null, {
+    'services/ownerStaffService': { getBarbers: async () => {
+      if (++reads === 1) throw new Error('offline');
+      return { total: 3 };
+    } },
+    'services/salonService': { getSalonServices: async () => [{ isActive: reads === 2 }] },
+  });
+  const useSummary = h.load('screens/Owner/Profile/useProfileSummary').default;
+  const show = () => h.render(() => useSummary(A, B, 'token'));
+  try {
+    show();
+    await next();
+    assert.match(show().error, /team size/);
+    assert.equal(show().services.length, 0);
+    show().reload();
+    show();
+    await next();
+    assert.equal(show().total, 3);
+    assert.equal(show().error, '');
+    assert.equal(show().services.length, 1);
+  } finally { h.unmount(); }
+});

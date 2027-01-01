@@ -159,7 +159,7 @@ export default function OwnerProfileScreen() {
       </View>
       <ScrollView ref={scroll} scrollEventThrottle={64} showsVerticalScrollIndicator={false}
         onScroll={e => setCompact(e.nativeEvent.contentOffset.y > 130)}
-        refreshControl={<RefreshControl refreshing={store.loading} onRefresh={() => { store.load(); info.reload(); }}
+        refreshControl={<RefreshControl refreshing={store.loading || summary.loading} onRefresh={() => { store.load(); info.reload(); summary.reload(); }}
           tintColor={c.onGlass} />}>
         <View style={[s.hero, { minHeight: Math.min(width * 0.86, 420) }]}>
           <SalonPhoto key={cover || 'default'} uri={cover} size={1100}
@@ -196,6 +196,10 @@ export default function OwnerProfileScreen() {
               </View>
               <ActionRow icon="people-outline" label="Manage team" onPress={() => open('Staff')}
                 value={summary.total != null ? summary.total + (summary.total === 1 ? ' barber' : ' barbers') : ''} />
+              {!!summary.error && <View style={s.details}>
+                <Text accessibilityLiveRegion="polite" style={s.text}>{summary.error}</Text>
+                <Pill label="Try again" icon="refresh" onPress={summary.reload} />
+              </View>}
               <ActionRow icon="cafe-outline" label="Daily break limit" onPress={() => open('break')}
                 value={limit != null ? limit + ' min per barber' : ''} />
             </View>
