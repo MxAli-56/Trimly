@@ -91,7 +91,7 @@ The schedule editor is now on. A first schedule is created with `POST`; a change
 | P4-34/35 | The notice's `branchId` reaches the substitute lookup, which asks that salon first; older notices still search every approved salon; `BRANCH_NOT_APPROVED` is handled. | A push for a second salon. |
 | P4-28 | Schedule editor, delayed start message, owner leave set and clear. | POST, PUT and PATCH against the server. |
 | P4-39 customer | The review asks `POST /api/bookings/quote` always, shows original price, salon discount, points, total, deposit and balance, and sends `expectedTotalAmount`. `PRICE_CHANGED` shows the new price and waits for a new confirmation. Queue requests have no price. | Quote with a live discount, with and without points. |
-| P4-39 owner | Dated discounts can be listed, filtered, created and cancelled; accepting a suggestion can carry a time window. Apply and New discount stay behind `discountApplication`, which is unchanged (off by default). | Create, cancel and a customer quote on the same day. |
+| P4-39 owner | Dated discounts can be listed, filtered, created and cancelled; accepting a suggestion can carry a time window. Apply and New discount are enabled by default. Set `EXPO_PUBLIC_DISABLE_OWNER_DISCOUNTS=true` to pause them for an older backend. | Create, cancel and a customer quote on the same day. |
 
 ## P4-28 verification and remaining live work
 

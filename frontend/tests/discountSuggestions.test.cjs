@@ -377,14 +377,17 @@ test('a rejected service stays in the panel with the server message', async () =
 // ---- the discountApplication flag ----
 const accepts = o => o.calls.filter(c => c[0] === 'patch' && c[1].endsWith('/accept'));
 
-test('discountApplication is off unless it is listed', () => {
-  const before = process.env.EXPO_PUBLIC_M5_FEATURES;
-  const read = value => { process.env.EXPO_PUBLIC_M5_FEATURES = value; return loader({})('utils/featureFlags').supports('discountApplication'); };
+test('discounts work by default and can be paused independently of other features', () => {
+  const key = 'EXPO_PUBLIC_DISABLE_OWNER_DISCOUNTS';
+  const before = process.env[key];
   try {
-    assert.equal(read(''), false);
-    assert.equal(read('redemption'), false);
-    assert.equal(read('redemption, discountApplication'), true);
-  } finally { if (before === undefined) delete process.env.EXPO_PUBLIC_M5_FEATURES; else process.env.EXPO_PUBLIC_M5_FEATURES = before; }
+    delete process.env[key];
+    const { supports } = loader({})('utils/featureFlags');
+    assert.equal(supports('discountApplication'), true);
+    process.env[key] = 'true';
+    assert.equal(supports('discountApplication'), false);
+    assert.equal(supports('unknown'), false);
+  } finally { if (before === undefined) delete process.env[key]; else process.env[key] = before; }
 });
 
 test('flag off: suggestions stay readable, Apply is disabled and explained, and its handler opens nothing', async () => {
@@ -508,6 +511,8 @@ test('day and window input follow Karachi time rules', () => {
   const { readDay, readWindow, decisionFailure } = loader({})('utils/discountSuggestions');
   assert.equal(readDay('2026-12-20', '2026-12-20').value, '2026-12-20');
   for (const bad of ['2026-12-19', '2026-02-30', '20-12-2026', '']) assert.ok(readDay(bad, '2026-12-20').error, bad);
+  assert.ok(readDay('2027-13-30', '2027-01-01').error);
+  assert.deepEqual(readWindow('21:00', '24:00'), { value: { startTime: '21:00', endTime: '24:00' } });
   assert.deepEqual(readWindow('', ''), { value: {} });
   assert.deepEqual(readWindow('09:00', '17:30'), { value: { startTime: '09:00', endTime: '17:30' } });
   for (const [a, b] of [['09:00', ''], ['', '17:00'], ['9:00', '17:00'], ['25:00', '26:00'], ['18:00', '09:00'], ['10:00', '10:00']]) {
@@ -622,4 +627,20 @@ test('cancelled bookings preserve contact, reason, late status and paging', asyn
   assert.match(all(tree), /No reason given/);
   assert.equal(button(tree, 'Older').props.disabled, true);
   assert.equal(o.calls[1][2].params.page, 2);
+});
+
+test('owner can page through dated discounts and see the backend whole-day window', async () => {
+  const o = owner({ get: async (_, { params }) => listOf([dated({ startTime: '00:00', endTime: '24:00' })],
+    { total: 21, totalPages: 2, page: params.page }) });
+  const { DiscountList } = o.load('screens/Owner/Hub/OwnerDiscountSuggestionsScreen');
+  const view = o.mount(DiscountList, { branchId: S1, account: 'owner', token: 'tok', version: 0 });
+  const tree = await ready(view);
+  assert.match(all(tree), /Whole day/);
+  button(tree, 'Next').props.onPress();
+  const second = await ready(view);
+  assert.equal(o.calls[1][2].params.page, 2);
+  assert.equal(button(second, 'Next').props.disabled, true);
+  button(second, 'All').props.onPress();
+  await ready(view);
+  assert.equal(o.calls[2][2].params.page, 1);
 });

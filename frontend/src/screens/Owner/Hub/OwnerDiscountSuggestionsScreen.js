@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { State, useAction, useResource } from '../../../components/shared/Panel';
 import { Panel } from '../../../components/Owner/OwnerSheet';
-import { Art, Banner, Button, Confirmation, Page } from './HubUI';
+import { Art, Banner, Button, Confirmation, Page, Pager } from './HubUI';
 import { useOwnerStyle } from '../Profile/profileStyles';
 import useSalonForm from '../../../hooks/useSalonForm';
 import SalonPicker from '../SalonPicker';
@@ -20,7 +20,7 @@ import { karachiDate } from '../../../utils/bookingUtils';
 
 const tag = require('../../../assets/owner/discount.png');
 
-// Off until the rollout is switched on. Suggestions and Ignore stay available.
+// A paused deployment still allows reading and ignoring suggestions.
 const canApply = () => supports('discountApplication');
 const PAUSED = 'Applying discounts is switched off for now. You can still review quiet days and ignore suggestions.';
 
@@ -118,7 +118,7 @@ export default function OwnerDiscountSuggestionsScreen({ navigation }) {
         ))}
       </State>
       {canApply() && (
-        <DiscountList token={token} branchId={branchId} account={account} version={listVersion}
+        <DiscountList key={branchId} token={token} branchId={branchId} account={account} version={listVersion}
           onNew={() => { setNotice(''); setCreating({ branchId, account }); }} onNotice={setNotice} />
       )}
     </>)}
@@ -199,10 +199,11 @@ export function SuggestionCard({ row, threshold, busy, applyEnabled, onApply, on
 export function DiscountList({ token, branchId, account, version, onNew, onNotice }) {
   const { s, c } = useOwnerStyle();
   const [prompt, setPrompt] = useState(null);
+  const [page, setPage] = useState(1);
   const [filter, setFilter] = useState('');
   const load = useCallback(
-    () => ownerService.listDiscounts(token, branchId, { status: filter || undefined }),
-    [token, branchId, account, filter, version],
+    () => ownerService.listDiscounts(token, branchId, { status: filter || undefined, page }),
+    [token, branchId, account, filter, page, version],
   );
   const result = useResource(load);
   const cancel = useAction();
@@ -210,7 +211,7 @@ export function DiscountList({ token, branchId, account, version, onNew, onNotic
   const data = result.data?.branchId === branchId ? result.data : null;
 
   const confirmCancel = row => setPrompt({
-    title: 'Cancel this discount?', message: dayLabel(row.date) + ' goes back to normal prices.',
+    title: 'Cancel this discount?', message: 'Stop this discount for new bookings on ' + dayLabel(row.date) + '? Existing bookings keep their prices.',
     art: tag, back: 'Keep it', action: 'Cancel discount', danger: true,
     confirm: () => cancel.run(async () => {
       const scope = scopeNow();
@@ -221,7 +222,10 @@ export function DiscountList({ token, branchId, account, version, onNew, onNotic
       } catch (error) {
         if (sameScope(scope, scopeNow())) onNotice(decisionFailure(error).text);
       }
-      if (sameScope(scope, scopeNow())) result.reload();
+      if (sameScope(scope, scopeNow())) {
+        if (filter && page > 1 && data?.discounts.length === 1) setPage(page - 1);
+        else result.reload();
+      }
     }),
   });
 
@@ -236,7 +240,7 @@ export function DiscountList({ token, branchId, account, version, onNew, onNotic
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 5 }}>
       {['', 'UPCOMING', 'ACTIVE', 'EXPIRED', 'CANCELLED'].map(value => (
         <Pressable key={value || 'all'} accessibilityRole="button" accessibilityState={{ selected: filter === value }}
-          onPress={() => setFilter(value)} style={[s.center, filter === value ? s.selectedSalon : s.paper,
+          onPress={() => { setFilter(value); setPage(1); }} style={[s.center, filter === value ? s.selectedSalon : s.paper,
             { minHeight: 44, paddingHorizontal: 13, borderRadius: 22 }]}>
           <Text style={[s.text, { fontSize: 14 }, filter === value && s.light]}>{value ? DISCOUNT_STATUS_TEXT[value] : 'All'}</Text>
         </Pressable>
@@ -254,7 +258,7 @@ export function DiscountList({ token, branchId, account, version, onNew, onNotic
           </View>
           <View style={s.row}>
             <View style={[s.flex, { gap: 5 }]}>
-              <Text style={label}>{row.discountPercentage}% off · {row.startTime ? clock12(row.startTime) + ' – ' + clock12(row.endTime) : 'Whole day'}</Text>
+              <Text style={label}>{row.discountPercentage}% off · {row.startTime && !(row.startTime === '00:00' && row.endTime === '24:00') ? clock12(row.startTime) + ' – ' + clock12(row.endTime) : 'Whole day'}</Text>
               <Text style={[s.sub, dark && s.light]}>{row.appliesToAllServices ? 'All services' :
                 row.services.map(service => service.name).filter(Boolean).join(', ') || row.services.length + ' services'}</Text>
               {row.source === 'SUGGESTION' && <Text style={[s.sub, dark && s.light]}>From a quiet-day suggestion</Text>}
@@ -267,6 +271,7 @@ export function DiscountList({ token, branchId, account, version, onNew, onNotic
         </View>;
       })}
     </State>
+    {data?.totalPages > 1 && <Pager page={page} pages={data.totalPages} change={setPage} />}
   </View>;
 }
 

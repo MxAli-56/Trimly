@@ -332,7 +332,7 @@ const validDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Dat
 const validClock = value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 // Both times or neither; the end must be later than the start.
 const validWindow = (start, end) => (start === undefined || start === null || start === '') && (end === undefined || end === null || end === '')
-  ? true : validClock(start) && validClock(end) && start < end;
+  ? true : validClock(start) && (validClock(end) || end === '24:00') && start < end;
 const DISCOUNT_STATUS = ['UPCOMING', 'ACTIVE', 'EXPIRED', 'CANCELLED'];
 const validDiscountRow = (row, branchId) => isId(row?.discountId) && row.branchId === branchId && validDay(row.date) &&
   DISCOUNT_STATUS.includes(row.status) && Number.isFinite(row.discountPercentage) && Array.isArray(row.services) &&
