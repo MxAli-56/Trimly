@@ -22,6 +22,8 @@ function build({ owner: c, luxury }) {
     root: { flex: 1, backgroundColor: ink },
     flex: { flex: 1 },
     row, paper, dark, text, heading,
+    selectedSalon: { backgroundColor: ink, backgroundImage: c.action, borderColor: gold },
+    onSelectedSalon: { color: c.glassMuted },
     sub: { color: c.muted, fontSize: 15, fontWeight: '600', flexShrink: 1 },
     light: { color: c.onGlass },
     center: ui.center,

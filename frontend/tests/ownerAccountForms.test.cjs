@@ -80,3 +80,23 @@ test('owner sheets react to theme changes and keep the same muted accent on blac
   assert.equal(light.gold, night.gold);
   assert.equal(night.s.initials.color, night.gold);
 });
+
+test('the salon highlight follows selection in both themes', () => {
+  const { load } = app();
+  const Switcher = load('components/Owner/SalonSwitcher').default;
+  const props = {
+    visible: true, salons: [{ _id: 'a', name: 'A' }, { _id: 'b', name: 'B' }],
+    activeId: 'a', onSelect: id => { props.activeId = id; }, onClose() {},
+  };
+  const rows = () => all(Switcher(props), 'Pressable').filter(el => el.props.accessibilityRole === 'radio');
+  const fill = row => Object.assign({}, ...row.props.style({ pressed: false }).flat()).backgroundImage;
+  for (const name of ['light', 'graphite']) {
+    load('theme/useTheme').setTheme(name);
+    const c = load('theme/themes').themes[name].owner;
+    const [active, other] = rows().sort((a, b) => Number(b.props.accessibilityState.checked) - Number(a.props.accessibilityState.checked));
+    assert.equal(fill(active), c.action);
+    assert.equal(fill(other), c.panel);
+    other.props.onPress();
+    assert.equal(fill(rows().find(row => row.props.key === other.props.key)), c.action);
+  }
+});

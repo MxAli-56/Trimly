@@ -80,6 +80,7 @@ function harness(api, mocks = {}) {
   const branch = { selectedId: B, loaded: true };
   const store = state => Object.assign(selector => selector ? selector(state) : state, { getState: () => state });
   const load = loader({
+    zustand: require('./support/ui.cjs').zustand,
     react,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     'assets/owner/cover.jpg': 1, 'assets/owner/calendar.png': 2,

@@ -11,11 +11,12 @@ import { publicPhotos, sizedPhoto } from '../../utils/salonMap';
 import salonService from '../../services/salonService';
 import staff from '../../services/ownerStaffService';
 import { Avatar, BarberCard, Sheet, s, availableToday } from './Staff/StaffUI';
-import p, { bronze, gold } from './Profile/profileStyles';
+import p, { bronze, gold, useOwnerStyle } from './Profile/profileStyles';
 
 const location = salon => [salon.area, salon.city].filter(Boolean).join(', ') || salon.address;
 
 export default function OwnerStaffScreen() {
+  const { s: pickerStyles, c } = useOwnerStyle();
   const scope = useStaffScope();
   const { salons, load, loaded, loading, error, select } = useOwnerSalonStore();
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -31,10 +32,13 @@ export default function OwnerStaffScreen() {
       const checked = idOf(salon) === scope?.branchId;
       return <Pressable key={idOf(salon)} accessibilityRole="radio" accessibilityState={{ checked }}
         onPress={() => { select(idOf(salon)); close?.(); }}
-        style={touch([s.card, p.row, checked && { borderColor: bronze }])}>
+        style={touch([s.card, p.row, pickerStyles.paper, checked && pickerStyles.selectedSalon])}>
         <Avatar name={salon.name} />
-        <View style={p.flex}><Text style={p.text}>{salon.name}</Text><Text style={s.muted}>{location(salon)}</Text></View>
-        <Ionicons name={checked ? 'checkmark-circle-outline' : 'ellipse-outline'} size={26} color={checked ? bronze : '#777'} />
+        <View style={p.flex}>
+          <Text style={[pickerStyles.text, checked && pickerStyles.light]}>{salon.name}</Text>
+          <Text style={[pickerStyles.sub, checked && pickerStyles.onSelectedSalon]}>{location(salon)}</Text>
+        </View>
+        <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={checked ? c.gold : c.line} />
       </Pressable>;
     })}
   </>;
