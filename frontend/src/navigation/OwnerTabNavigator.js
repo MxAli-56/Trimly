@@ -22,7 +22,6 @@ import OwnerAppointmentsDetailsScreen from '../screens/Owner/Hub/OwnerAppointmen
 import OwnerAnalyticsContainer from '../screens/Owner/Hub/OwnerAnalyticsContainer';
 import StatisticsScreen from '../screens/shared/statistics/StatisticsScreen';
 import OwnerReviewsScreen from '../screens/Owner/Hub/OwnerReviewsScreen';
-import OwnerWalkInScreen from '../screens/Owner/Hub/OwnerWalkInScreen';
 import OwnerStoreHoursScreen from '../screens/Owner/Hub/OwnerStoreHoursScreen';
 import OwnerDiscountSuggestionsScreen from '../screens/Owner/Hub/OwnerDiscountSuggestionsScreen';
 import OwnerScheduleRequestsScreen from '../screens/Owner/Hub/OwnerScheduleRequestsScreen';
@@ -76,7 +75,6 @@ const OwnerStack = () => (
     <Stack.Screen name="OwnerAppointmentDetails" component={OwnerAppointmentsDetailsScreen} />
     <Stack.Screen name="OwnerAnalytics" component={OwnerAnalyticsContainer} />
     <Stack.Screen name="OwnerReviews" component={OwnerReviewsScreen} />
-    <Stack.Screen name="OwnerWalkIn" component={OwnerWalkInScreen} />
     <Stack.Screen name="OwnerStoreHours" component={OwnerStoreHoursScreen} />
     <Stack.Screen name="OwnerDiscountSuggestions" component={OwnerDiscountSuggestionsScreen} />
     <Stack.Screen name="OwnerScheduleRequests" component={OwnerScheduleRequestsScreen} />
