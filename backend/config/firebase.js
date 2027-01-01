@@ -12,9 +12,23 @@ const serviceAccountPath = path.join(
   "serviceAccountKey.json"
 );
 
-const serviceAccount = JSON.parse(
-  fs.readFileSync(serviceAccountPath, "utf8")
-);
+// On a host without the key file (for example Render) the whole JSON can be
+// put in FIREBASE_SERVICE_ACCOUNT_JSON. The file is used when it is not set.
+const loadServiceAccount = () => {
+  const fromEnv = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+
+  if (fromEnv) {
+    try {
+      return JSON.parse(fromEnv);
+    } catch {
+      throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON");
+    }
+  }
+
+  return JSON.parse(fs.readFileSync(serviceAccountPath, "utf8"));
+};
+
+const serviceAccount = loadServiceAccount();
 
 const app = getApps().length > 0
   ? getApps()[0]

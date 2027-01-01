@@ -40,6 +40,12 @@ if (missing.length > 0) {
 const app = express();
 const httpServer = http.createServer(app);
 
+// Behind a proxy (Render) the client address comes from X-Forwarded-For.
+// Set TRUST_PROXY=1 on the host; it stays off on a local machine.
+if (process.env.TRUST_PROXY) {
+  app.set("trust proxy", Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
+}
+
 app.use(helmet());
 // CORS_ORIGINS="https://admin.example.com,http://localhost:5173" limits which
 // websites may call the API. The mobile app sends no Origin, so it is unaffected.
