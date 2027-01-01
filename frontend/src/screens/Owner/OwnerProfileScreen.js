@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Image, Pressable, RefreshControl, ScrollView,
+  ActivityIndicator, Modal, Image, Pressable, RefreshControl, ScrollView,
   StatusBar, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -125,13 +125,24 @@ export default function OwnerProfileScreen() {
     setFirstPhoto(index);
     setPanel('gallery');
   };
-  const confirmLogout = () => Alert.alert('Sign out?', 'You will need to sign in again to see your salon.', [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Sign out', style: 'destructive', onPress: async () => {
+  const [leaving, setLeaving] = useState(false);
+  const signingOut = useRef(false);
+  const cancelLogout = () => { if (!signingOut.current) setPanel(''); };
+  const confirmLogout = async () => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    setLeaving(true);
+    try {
       await logout();
       toast.success("You've been logged out successfully.");
-    } },
-  ]);
+    } catch {
+      toast.error('Could not finish logging out. Please try again.');
+    } finally {
+      signingOut.current = false;
+      setLeaving(false);
+      setPanel('');
+    }
+  };
 
   return (
     <SafeAreaView style={s.root} edges={['top', 'left', 'right']}>
@@ -263,11 +274,33 @@ export default function OwnerProfileScreen() {
           {supports('salonOnboarding') && <ActionRow icon="storefront-outline" label="My salons" onPress={() => open('OwnerApplications')} />}
           <ActionRow icon="lock-closed-outline" label="Change password" onPress={() => open('UpdatePassword')} />
           <BarberModeCard branchId={branchId} salonName={name} />
-          <Pressable accessibilityRole="button" style={touch(s.logout)} onPress={confirmLogout}>
+          <Pressable accessibilityRole="button" style={touch(s.logout)} onPress={() => setPanel('logout')}>
             <Icon name="exit-outline" size={27} color="#ab1616" /><Text style={s.danger}>Log out</Text>
           </Pressable>
         </View>
       </ScrollView>
+      {panel === 'logout' && (
+        <Modal transparent visible animationType="fade" onRequestClose={cancelLogout}>
+          <SafeAreaView style={s.scrim}>
+            <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={cancelLogout} />
+            <ScrollView style={s.dialog} contentContainerStyle={s.dialogBody} accessibilityViewIsModal>
+              <View style={s.exitIcon}><Icon name="exit-outline" color="#b40009" size={32} /></View>
+              <Text style={s.question} accessibilityRole="header">Log out of Trimly?</Text>
+              <Text style={s.explain}>You’ll need to sign in again to manage your salon.</Text>
+              <View style={[s.row, { alignSelf: 'stretch' }, narrow && s.column]}>
+                <Pressable accessibilityRole="button" disabled={leaving} onPress={cancelLogout}
+                  style={touch([s.dialogButton, !narrow && s.flex])}>
+                  <Text style={s.text}>Cancel</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" disabled={leaving} onPress={confirmLogout}
+                  style={touch([s.dialogButton, !narrow && s.flex, s.confirm])}>
+                  <Text style={[s.text, s.light]}>{leaving ? 'Logging out…' : 'Log out'}</Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
+      )}
       <SalonSwitcher visible={panel === 'switch'} salons={salons} activeId={branchId}
         onSelect={store.select} onClose={() => setPanel('')} />
       {panel === 'break' && !!token && <BreakPolicyPanel key={branchId} token={token} onClose={() => setPanel('')} />}

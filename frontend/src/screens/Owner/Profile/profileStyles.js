@@ -64,4 +64,12 @@ export default StyleSheet.create({
   logout: { ...row, ...ui.center, borderRadius: 17, minHeight: 62, borderWidth: 1, borderColor: '#b51b1b' },
   danger: { ...text, fontSize: 19, color: '#ab1616' },
   column: { flexDirection: 'column', alignItems: 'stretch' },
+  scrim: { flex: 1, ...ui.center, backgroundColor: 'rgba(6,7,12,0.62)' },
+  dialog: { width: '88%', maxWidth: 410, maxHeight: '92%', flexGrow: 0, backgroundColor: '#fff', borderRadius: 28 },
+  dialogBody: { alignItems: 'center', gap: 15, padding: 21 },
+  exitIcon: { ...ui.center, width: 64, height: 64, borderRadius: 32, backgroundColor: '#ffe5e5' },
+  question: { ...heading, textAlign: 'center', fontSize: 23 },
+  explain: { fontSize: 17, lineHeight: 24, textAlign: 'center', color: '#505054' },
+  dialogButton: { ...ui.center, minHeight: 50, padding: 10, borderRadius: 28, backgroundColor: '#e4e4e7' },
+  confirm: { backgroundColor: '#b40009' },
 });
