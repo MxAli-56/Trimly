@@ -644,3 +644,11 @@ test('owner can page through dated discounts and see the backend whole-day windo
   await ready(view);
   assert.equal(o.calls[2][2].params.page, 1);
 });
+
+test('discount selection includes active services past page twenty', async () => {
+  const o = owner({ get: async (_, { params }) =>
+    page([service(String(params.page).padStart(24, '0'))], params.page, 21) });
+  const { allServices } = o.load('screens/Owner/Hub/OwnerDiscountSuggestionsScreen');
+  const rows = await allServices('token', S1);
+  assert.equal(rows.length, 21);
+});

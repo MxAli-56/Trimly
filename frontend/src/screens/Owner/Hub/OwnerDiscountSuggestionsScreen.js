@@ -24,10 +24,13 @@ const tag = require('../../../assets/owner/discount.png');
 const canApply = () => supports('discountApplication');
 const PAUSED = 'Applying discounts is switched off for now. You can still review quiet days and ignore suggestions.';
 
-async function allServices(token, branchId) {
+export async function allServices(token, branchId) {
   const rows = [];
-  for (let page = 1; page <= 20; page++) {
+  for (let page = 1; ; page++) {
     const data = await ownerService.getServices(token, branchId, page);
+    if (!Number.isInteger(data.totalPages) || data.totalPages < 0 || (!data.services.length && page < data.totalPages)) {
+      throw new Error('Could not load the complete service list. Try again.');
+    }
     rows.push(...data.services);
     if (page >= data.totalPages) break;
   }
