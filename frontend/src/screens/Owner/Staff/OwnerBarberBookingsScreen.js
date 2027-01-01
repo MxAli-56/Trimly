@@ -8,7 +8,22 @@ import Colors from '../../../constants/Colors';
 import staff, { staffDate } from '../../../services/ownerStaffService';
 import { useStaffRead, useStaffScope } from './useOwnerStaff';
 import SubstituteModal from './SubstituteModal';
-import { clock12 } from '../../../utils/bookingUtils';
+import { Alert } from 'react-native';
+import { usePreventRemove } from '@react-navigation/native';
+import { clock12, karachiDate } from '../../../utils/bookingUtils';
+
+export function affectedByLeave(rows, { leaveBarberId, leaveFrom, leaveTo }) {
+  if (!leaveBarberId) return rows;
+  return rows.filter(row => {
+    const day = karachiDate(Date.parse(row.bookingDate));
+    return row.barberId === leaveBarberId && day >= leaveFrom && day <= leaveTo;
+  });
+}
+
+function LeaveGuard({ blocked, onBack }) {
+  usePreventRemove(blocked, onBack);
+  return null;
+}
 
 const filters = [
   ['ALL', 'All'],
@@ -26,8 +41,8 @@ const OwnerBarberBookingsScreen = ({ navigation, route }) => {
     if (barberProfileId && (!barberUserId || rows.some(b => b.barberId !== barberUserId))) {
       throw new Error('Barber assignment changed. Reopen this barber from Staff.');
     }
-    return rows;
-  }, [scope, barberProfileId, barberUserId]);
+    return affectedByLeave(rows, route.params || {});
+  }, [scope, barberProfileId, barberUserId, route.params]);
   const { data, loading, error, reload } = useStaffRead(scope, load);
   const [gone, setGone] = useState(false);
   const opens = useRef(0);
@@ -77,16 +92,27 @@ const OwnerBarberBookingsScreen = ({ navigation, route }) => {
     </View>
   );
 
-  if (shown) return <SubstituteModal key={shown.key} scope={scope} booking={shown.row}
-    close={close} exit={() => navigation.goBack()} refresh={() => { close(); reload(); }} />;
+  const leave = !!route.params?.leaveBarberId && !!scope;
+  const blocked = leave && (loading || data?.length > 0);
+  const remind = () => {
+    setStatus('ALL');
+    Alert.alert('Bookings need a barber', 'Reassign or cancel the affected bookings before leaving.',
+      [{ text: 'Refresh', onPress: reload }, { text: 'Stay' }]);
+  };
+  const guard = leave && <LeaveGuard blocked={!!blocked} onBack={shown ? close : remind} />;
+  if (shown) return <>{guard}<SubstituteModal key={shown.key} scope={scope} booking={shown.row}
+    close={close} exit={leave ? undefined : () => navigation.goBack()} refresh={() => { close(); reload(); }} /></>;
   return (
-    <Sheet list title={barberProfileId ? 'Upcoming paid bookings' : 'Bookings to reassign'} close={() => navigation.goBack()}>
+    <>{guard}<Sheet list title={barberProfileId ? 'Upcoming paid bookings' : 'Bookings to reassign'} close={blocked ? remind : () => navigation.goBack()}>
       <FlatList data={bookings} keyExtractor={item => item.bookingId} renderItem={renderBooking}
         contentContainerStyle={{ padding: 16, paddingTop: 0 }}
         refreshControl={<RefreshControl refreshing={!!loading} onRefresh={reload} tintColor={Colors.secondary} />}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 16 }}>
             {!!scope && !!barberName && <Text style={p.text}>{barberName}</Text>}
+            {leave && <Text style={s.muted}>{error ? 'Leave saved. Refresh to check the affected bookings.' :
+              loading ? 'Checking affected bookings…' : data?.length ? 'Leave saved. Choose another barber or cancel each booking.' :
+                'No bookings left to reassign for this leave.'}</Text>}
             {gone && <Text style={s.muted}>This booking is no longer listed as needing a substitute.</Text>}
             <View style={[p.row, { flexWrap: 'wrap', gap: 5 }]}>
               {filters.map(([id, label]) => (
@@ -107,14 +133,14 @@ const OwnerBarberBookingsScreen = ({ navigation, route }) => {
               </Pressable>}
             </> : <>
               <Text style={p.text}>{status !== 'ALL' ? 'No matching bookings' :
-                barberProfileId ? 'No upcoming paid bookings' : 'No bookings need a substitute'}</Text>
+                barberProfileId ? 'No upcoming paid bookings' : leave ? 'All clear' : 'No bookings need a substitute'}</Text>
               {barberProfileId && !data?.length && <Text style={s.muted}>
                 Return to the barber's profile to remove them if needed.
               </Text>}
             </>}
           </View>
         } />
-    </Sheet>
+    </Sheet></>
   );
 };
 

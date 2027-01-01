@@ -740,3 +740,11 @@ test('an unconfirmed Hub cancellation never indicates a successful refund or off
   assert.deepEqual(h.messages, []);
   h.unmount();
 });
+
+test('leave reassignment uses Karachi dates, both endpoints and only the affected barber', () => {
+  const { affectedByLeave } = fixture().load('screens/Owner/Staff/OwnerBarberBookingsScreen');
+  const last = { ...booking, bookingDate: '2027-01-03T00:00:00Z' };
+  const rows = [booking, last, { ...booking, barberId: replacement }, { ...booking, bookingDate: '2027-01-04' }];
+  assert.deepEqual(affectedByLeave(rows, { leaveBarberId: user, leaveFrom: '2027-01-01', leaveTo: '2027-01-03' }), [booking, last]);
+  assert.equal(affectedByLeave(rows, {}), rows);
+});

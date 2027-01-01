@@ -242,8 +242,17 @@ test('today\'s bookings are not tappable while they cannot open anything', async
     customer: { name: 'Sara' }, services: [{ name: 'Haircut' }] }] });
   const tree = await h.tree();
   const card = all(tree, 'Pressable').find(n => /Sara/.test(text(n)));
-  assert.equal(card, undefined);
+  assert.equal(card.props.disabled, true);
   assert.match(text(tree), /Sara/);
+  h.close();
+});
+
+test('a proposed new time keeps the visit visible without enabling cancellation', async () => {
+  const h = hubScreen({ time: '10:00', schedule: [{ _id: id(3), barberProfileId: id(4),
+    startTime: '11:00', status: 'PENDING_CUSTOMER_RESCHEDULE', customerName: 'Sara' }] });
+  const tree = await h.tree();
+  assert.match(text(tree), /Awaiting customer response/);
+  assert.equal(all(tree, 'Pressable').find(n => /Sara/.test(text(n))).props.disabled, true);
   h.close();
 });
 

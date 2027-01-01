@@ -89,10 +89,11 @@ const OwnerBarberDetailsScreen = () => {
       setLeaveReason('');
       reload();
       const count = result.affectedBookingsCount;
-      Alert.alert('Leave saved', count > 0
-        ? count + (count === 1 ? ' booking falls' : ' bookings fall') + ' in this period. Open Upcoming paid bookings to reassign ' +
-          (count === 1 ? 'it.' : 'them.')
-        : 'No bookings fall in this period.');
+      if (count > 0) {
+        navigation.navigate('OwnerBarberBookings', {
+          scope, barberName: name, leaveBarberId: barber.userId, leaveFrom, leaveTo,
+        });
+      } else toast.success('Leave saved. No bookings fall in this period.');
     }
   )();
   const endLeave = () => confirm({

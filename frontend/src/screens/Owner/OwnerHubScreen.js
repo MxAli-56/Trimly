@@ -25,7 +25,7 @@ const tools = [
 ];
 const statuses = {
   PENDING_BARBER: 'Awaiting barber', PENDING_BARBER_APPROVAL: 'Awaiting barber',
-  PENDING_CUSTOMER: 'Awaiting customer', IN_PROGRESS: 'In progress', CONFIRMED: 'Confirmed',
+  PENDING_CUSTOMER_RESCHEDULE: 'Awaiting customer response', PENDING_CUSTOMER: 'Awaiting customer', IN_PROGRESS: 'In progress', CONFIRMED: 'Confirmed',
   CANCELLED: 'Cancelled', REJECTED: 'Rejected', NO_SHOW: 'No show', COMPLETED: 'Completed', EXPIRED: 'Expired',
 };
 
@@ -48,7 +48,7 @@ export default function OwnerHubScreen() {
     : several ? 'Choose a salon' : 'No approved salon yet');
   const expanded = !!activeId && expandedSalon === activeId;
   const upcoming = schedule.filter(b => b.status === 'IN_PROGRESS' ||
-    (['CONFIRMED', 'PENDING_BARBER_APPROVAL', 'PENDING_BARBER', 'PENDING_CUSTOMER'].includes(b.status)
+    (['CONFIRMED', 'PENDING_BARBER_APPROVAL', 'PENDING_BARBER', 'PENDING_CUSTOMER', 'PENDING_CUSTOMER_RESCHEDULE'].includes(b.status)
       && (!hub.time || b.startTime >= hub.time)));
   const visible = expanded ? schedule : upcoming.slice(0, 3);
   const stats = [['Bookings', hub.bookings], ['Available', hub.available], ['Cancelled', hub.cancelled]];
