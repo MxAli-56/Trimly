@@ -48,7 +48,7 @@ function app({ flag = true, user = OWNER, salons = SALONS, branchId = ids.branch
   const calls = [];
   const salon = { salons, branchId, loading: false, error: '', reloads: 0,
     select(id) { salon.branchId = id; }, load: async () => { salon.reloads++; } };
-  const load = loader({ ...base, react,
+  const load = loader({ ...base, react, zustand: ui.zustand,
     'react-native': { ...native, useWindowDimensions: () => ({ width, height: 720, fontScale }) },
     'utils/featureFlags': { supports: name => flag && name === 'm7Charts' },
     'store/useAuthStore': { __esModule: true, default: store },

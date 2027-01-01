@@ -308,7 +308,7 @@ export default function OwnerProfileScreen() {
       <SalonSwitcher visible={panel === 'switch'} salons={salons} activeId={branchId}
         onSelect={store.select} onClose={() => setPanel('')} />
       {panel === 'break' && !!token && <BreakPolicyPanel key={branchId} token={token} onClose={() => setPanel('')} />}
-      {panel === 'images' && !!picked && <BrandImages key={branchId} ownerId={user?._id || user?.id}
+      {panel === 'images' && !!picked && <BrandImages back={() => setPanel('edit')} key={branchId} ownerId={user?._id || user?.id}
         branchId={branchId} salon={salon} close={() => setPanel('')}
         onSaved={() => { setPanel(''); info.reload(); }} />}
       {!!picked && ['edit', 'preview', 'gallery'].includes(panel) && <ProfilePanels mode={panel} close={() => setPanel('')}

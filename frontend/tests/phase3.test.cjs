@@ -15,7 +15,7 @@ function screen(name, mocks, props = {}) {
   const { react, mount } = hookRuntime();
   const alerts = [];
   const load = loader({
-    ...base, react, zustand,
+    ...base, react, zustand, 'assets/owner/clock.png': 1,
     'react-native': { ...native, Alert: { alert: (...args) => alerts.push(args) }, BackHandler: {}, Linking: {},
       useWindowDimensions: () => ({ width: 360, height: 720, fontScale: 1 }) },
     '@react-navigation/native': { useNavigation: () => props.navigation, useIsFocused: () => true },
@@ -301,7 +301,7 @@ test('store hours show what the salon really has, and offer nothing that cannot 
   const h = hoursScreen({ hours: [monday, { dayOfWeek: 'TUESDAY', isClosed: true }] });
   const tree = await h.tree();
   const words = text(tree);
-  assert.match(words, /Monday.*10:00 to 20:00/);
+  assert.match(words, /Monday.*10 AM – 8 PM/);
   assert.match(words, /Tuesday.*Closed/);
   assert.match(words, /Wednesday.*Not set/);
   assert.equal(all(tree, 'Switch').length + all(tree, 'TextInput').length, 0);
@@ -398,7 +398,7 @@ const profileScreen = (over = {}) => {
     'components/Owner/BarberModeCard': { __esModule: true, default: function BarberModeCard() { return null; } },
     'utils/featureFlags': { supports: () => false },
   }, { navigation: { navigate: name => calls.push(name) } });
-  const tree = async () => expand(await h.tree(), ['Pill', 'ActionRow', 'ManagementTile', 'ProfilePanels', 'Panel', 'Button']);
+  const tree = async () => expand(await h.tree(), ['Pill', 'ActionRow', 'ManagementTile', 'ProfilePanels', 'Panel', 'Button', 'Note']);
   return { ...h, calls, tree };
 };
 
@@ -447,7 +447,7 @@ test('the customer preview lists public details and the gallery opens the select
   pressText(first, 'View as customer').props.onPress();
   const preview = await h.tree();
   assert.match(text(preview), /Customer preview.*03001234567/);
-  pressText(preview, 'Close').props.onPress();
+  labelled(preview, /^Close$/).props.onPress();
   labelled(await h.tree(), /Photo 2 of 4/).props.onPress();
   const photos = all(await h.tree(), 'Image').filter(n => n.props.source?.uri);
   assert.deepEqual(photos.map(n => n.props.source.uri), [gallery[1], gallery[2], gallery[3], gallery[0]]);

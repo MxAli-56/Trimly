@@ -2,22 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import ownerStaffService from '../../../services/ownerStaffService';
 import salonService from '../../../services/salonService';
-import { karachiDate, karachiTime, time12 } from '../../../utils/bookingUtils';
-
-const days = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-
-export function hoursLabel(hours, now = Date.now()) {
-  const day = days[new Date(karachiDate(now)).getUTCDay()];
-  const entry = hours?.find(row => row?.dayOfWeek === day);
-  if (entry?.isClosed) return 'Closed today';
-  if (!entry?.openTime || !entry.closeTime) return 'View hours';
-  const time = karachiTime(now);
-  const { openTime, closeTime } = entry;
-  const short = value => time12(value).replace(':00 ', ' ');
-  if (closeTime <= openTime) return short(openTime) + ' – ' + short(closeTime);
-  if (time < openTime) return 'Opens at ' + short(openTime);
-  return time < closeTime ? 'Open until ' + short(closeTime) : 'Closed now';
-}
+export { hoursLabel } from '../../../utils/ownerHours';
 
 export default function useProfileSummary(ownerId, branchId, token) {
   const scope = ownerId + '/' + branchId;
