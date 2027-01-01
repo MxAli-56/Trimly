@@ -1,35 +1,43 @@
-import { ui, touch } from '../../theme/luxury';
+import { touch } from '../../theme/luxury';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Colors from '../../constants/Colors';
+import { useThemedStyles, useTheme } from '../../theme/useTheme';
 import { PERIODS, axisLabel, axisTicks, pkr, visits } from '../../utils/ownerAnalytics';
 
 const PLOT = 140;
 // Axis text stops growing here. The same values are in the reading line and the list, which follow the phone's font size.
 const AXIS_SCALE = 1.3;
 
-const Notice = ({ title, message, onRetry }) => (
-  <View style={styles.card}>
-    <Text style={styles.cardTitle} accessibilityRole="header">{title}</Text>
-    <Text style={styles.note}>{message}</Text>
-    {onRetry && (
-      <Pressable style={touch(styles.textButton)} onPress={onRetry} accessibilityRole="button">
-        <Text style={styles.textButtonText}>Try again</Text>
-      </Pressable>
-    )}
-  </View>
-);
+const Notice = ({ title, message, onRetry }) => {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle} accessibilityRole="header">{title}</Text>
+      <Text style={styles.note}>{message}</Text>
+      {onRetry && (
+        <Pressable style={touch(styles.textButton)} onPress={onRetry} accessibilityRole="button">
+          <Text style={styles.textButtonText}>Try again</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+};
 
-const Step = ({ icon, label, disabled, onPress }) => (
-  <Pressable style={touch(styles.step)} onPress={onPress} disabled={disabled} accessibilityRole="button"
-    accessibilityLabel={label} accessibilityState={{ disabled }}>
-    <Ionicons name={icon} size={20} color={disabled ? Colors.border : Colors.text} />
-  </Pressable>
-);
+const Step = ({ icon, label, disabled, onPress }) => {
+  const styles = useThemedStyles(makeStyles);
+  const { owner: c } = useTheme();
+  return (
+    <Pressable style={touch(styles.step)} onPress={onPress} disabled={disabled} accessibilityRole="button"
+      accessibilityLabel={label} accessibilityState={{ disabled }}>
+      <Ionicons name={icon} size={20} color={disabled ? c.line : c.text} />
+    </Pressable>
+  );
+};
 
 // One measure on its own scale. The chosen bar is shared, so both charts read the same day, week or month.
 const TrendChart = ({ title, trend, field, format, whole, unit, chosen, onChoose, width, scale }) => {
+  const styles = useThemedStyles(makeStyles);
   const values = trend.map(row => row[field]);
   const ticks = axisTicks(Math.max(...values), whole);
   const top = ticks[0];
@@ -103,6 +111,8 @@ const TrendChart = ({ title, trend, field, format, whole, unit, chosen, onChoose
 
 // Both charts come from the one revenueTrend the server sent, in its order.
 export default function SalonTrends({ trend, issue, period, onRetry }) {
+  const styles = useThemedStyles(makeStyles);
+  const { owner: c } = useTheme();
   const { width, fontScale } = useWindowDimensions();
   const [picked, setPicked] = useState(null);
   const [listed, setListed] = useState(false);
@@ -128,7 +138,7 @@ export default function SalonTrends({ trend, issue, period, onRetry }) {
   }
 
   const shared = { trend, unit, width, scale: Math.min(Math.max(fontScale || 1, 1), AXIS_SCALE),
-    chosen: picked ?? trend.length - 1, onChoose: setPicked };
+    chosen: Math.min(picked ?? trend.length - 1, trend.length - 1), onChoose: setPicked };
   return (
     <>
       <TrendChart {...shared} title="Completed booking value (PKR)" field="revenue" format={pkr} />
@@ -138,7 +148,7 @@ export default function SalonTrends({ trend, issue, period, onRetry }) {
         <Pressable style={touch(styles.listToggle)} onPress={() => setListed(!listed)} accessibilityRole="button"
           accessibilityState={{ expanded: listed }}>
           <Text style={styles.textButtonText}>{listed ? 'Hide all values' : 'Show all values'}</Text>
-          <Ionicons name={listed ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.text} />
+          <Ionicons name={listed ? 'chevron-up' : 'chevron-down'} size={18} color={c.text} />
         </Pressable>
         {listed && (
           <>
@@ -162,37 +172,37 @@ export default function SalonTrends({ trend, issue, period, onRetry }) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: { padding: 16, marginBottom: 16, borderWidth: 1, borderColor: Colors.border, ...ui.card },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: Colors.text },
-  note: { marginTop: 6, fontSize: 14, lineHeight: 20, color: Colors.textSecondary },
+const makeStyles = ({ owner: c }) => ({
+  card: { padding: 16, borderWidth: 1, borderRadius: 17, borderColor: c.line, backgroundColor: c.paper, backgroundImage: c.panel, boxShadow: c.shadow },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: c.text },
+  note: { marginTop: 6, fontSize: 14, lineHeight: 20, color: c.muted },
   textButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginTop: 6 },
-  textButtonText: { fontSize: 14, fontWeight: '700', color: Colors.text },
+  textButtonText: { fontSize: 14, fontWeight: '700', color: c.text },
 
   reading: { flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 14, marginRight: -10 },
   readingText: { flex: 1 },
-  readingLabel: { fontSize: 13, color: Colors.textSecondary },
-  readingValue: { marginTop: 1, fontSize: 20, fontWeight: '700', color: Colors.text },
+  readingLabel: { fontSize: 13, color: c.muted },
+  readingValue: { marginTop: 1, fontSize: 20, fontWeight: '700', color: c.text },
   step: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 
   plot: { flexDirection: 'row', height: PLOT + 10, alignItems: 'flex-end' },
   axis: { height: PLOT },
-  tick: { position: 'absolute', left: 0, right: 8, textAlign: 'right', fontSize: 11, color: Colors.textSecondary, fontVariant: ['tabular-nums'] },
+  tick: { position: 'absolute', left: 0, right: 8, textAlign: 'right', fontSize: 11, color: c.muted, fontVariant: ['tabular-nums'] },
   bars: { flex: 1, height: PLOT, flexDirection: 'row' },
-  line: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: Colors.surfaceSecondary },
-  baseline: { backgroundColor: Colors.textMuted },
+  line: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: c.soft },
+  baseline: { backgroundColor: c.line },
   column: { flex: 1, height: PLOT, alignItems: 'center', justifyContent: 'flex-end' },
-  bar: { width: '62%', maxWidth: 24, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: Colors.secondary },
-  barChosen: { backgroundColor: Colors.primary },
+  bar: { width: '62%', maxWidth: 24, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: c.text },
+  barChosen: { backgroundColor: c.bronze },
   labels: { flexDirection: 'row', marginTop: 6 },
   labelSlot: { flex: 1, alignItems: 'center' },
-  label: { textAlign: 'center', fontSize: 11, lineHeight: 16, color: Colors.textSecondary },
-  labelChosen: { fontWeight: '700', color: Colors.text },
+  label: { textAlign: 'center', fontSize: 11, lineHeight: 16, color: c.muted },
+  labelChosen: { fontWeight: '700', color: c.text },
 
   listToggle: { minHeight: 44, marginVertical: -8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  row: { flexDirection: 'row', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.surfaceSecondary },
-  head: { fontSize: 13, fontWeight: '400', color: Colors.textSecondary },
-  cellLabel: { flex: 3, fontSize: 14, color: Colors.text },
-  cellValue: { flex: 5, textAlign: 'right', fontSize: 14, fontWeight: '600', color: Colors.text, fontVariant: ['tabular-nums'] },
-  cellCount: { flex: 2, textAlign: 'right', fontSize: 14, fontWeight: '600', color: Colors.text, fontVariant: ['tabular-nums'] },
+  row: { flexDirection: 'row', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.soft },
+  head: { fontSize: 13, fontWeight: '400', color: c.muted },
+  cellLabel: { flex: 3, fontSize: 14, color: c.text },
+  cellValue: { flex: 5, textAlign: 'right', fontSize: 14, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
+  cellCount: { flex: 2, textAlign: 'right', fontSize: 14, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
 });
