@@ -135,7 +135,8 @@ function owner(server, { salons = [{ _id: S1, name: 'Gulshan' }], selectedId = '
   }
   const load = loader({ react,
     zustand: require('./support/ui.cjs').zustand,
-    'assets/owner/tools.png': 1,
+    'assets/owner/tools.png': 1, 'assets/owner/calendar.png': 2, 'assets/owner/discount.png': 3,
+    'components/shared/ToastHost': () => null,
     'react-native': { ...native, Modal: 'Modal', TextInput: 'TextInput', KeyboardAvoidingView: 'KeyboardAvoidingView',
       Platform: { OS: 'android' }, Alert: { alert: (...args) => alerts.push(args) } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
@@ -149,7 +150,7 @@ function owner(server, { salons = [{ _id: S1, name: 'Gulshan' }], selectedId = '
   return { load, mount, calls, alerts, auth, salon };
 }
 const ownerService = server => owner(server).load('services/ownerService').default;
-const PARTS = ['Panel', 'State', 'Button', 'Field', 'SuggestionCard'];
+const PARTS = ['Confirmation', 'Banner', 'Panel', 'State', 'Button', 'Field', 'SuggestionCard'];
 const show = node => Array.isArray(node) ? node.map(show) : !node || typeof node !== 'object' ? node
   : typeof node.type === 'function' && PARTS.includes(node.type.name) ? show(node.type(node.props))
     : { ...node, props: { ...node.props, children: show(node.props?.children) } };
@@ -230,8 +231,8 @@ test('suggestions show occupancy, the 35% line, the discount and only pending on
     appliedServices: [{ serviceId: SV1, previousDiscountPercent: 0, discountPercent: 15 }] })])) });
   const tree = await ready(s.view);
   const text = all(tree);
-  assert.match(text, /20\.8% booked · 1 h 40 min of 8 h · line at 35%/);
-  assert.match(text, /Suggested discount: 15%/);
+  assert.match(text, /20\.8% booked35% threshold1 h 40 min of 8 h/);
+  assert.match(text, /Suggested discount15%/);
   assert.match(text, /15% set on 1 service\./);
   assert.equal(pressables(tree).filter(n => words(n) === 'Apply').length, 1);
   assert.equal(s.calls[0][2].params.branchId, S1);
@@ -256,7 +257,7 @@ test('ignoring asks first, then shows the saved decision once', async () => {
   let tree = await ready(s.view);
   button(tree, 'Ignore').props.onPress();
   assert.equal(patches, 0);
-  const confirm = s.alerts[0][2].find(b => b.text === 'Ignore');
+  const confirm = button(nodes(await ready(s.view)).find(n => n.type === 'Modal'), 'Ignore').props;
   confirm.onPress(); confirm.onPress();
   tree = await ready(s.view);
   assert.equal(patches, 1);
@@ -270,7 +271,7 @@ test('an already decided suggestion reloads the list instead of claiming success
     patch: async () => { throw { response: { status: 409, data: { error: { code: 'SUGGESTION_ALREADY_DECIDED', message: 'This suggestion was already accepted, ignored or expired' } } } }; } });
   let tree = await ready(s.view);
   button(tree, 'Ignore').props.onPress();
-  s.alerts[0][2].find(b => b.text === 'Ignore').onPress();
+  button(nodes(await ready(s.view)).find(n => n.type === 'Modal'), 'Ignore').props.onPress();
   tree = await ready(s.view);
   assert.equal(reads, 2);
   assert.match(words(tree), /already accepted/);
@@ -283,7 +284,7 @@ test('a salon switch before the reply drops it', async () => {
     { salons: [{ _id: S1, name: 'A' }, { _id: S2, name: 'B' }], selectedId: S1 });
   let tree = await ready(s.view);
   button(tree, 'Ignore').props.onPress();
-  s.alerts[0][2].find(b => b.text === 'Ignore').onPress();
+  button(nodes(await ready(s.view)).find(n => n.type === 'Modal'), 'Ignore').props.onPress();
   await tick();
   s.salon.selectedId = S2;
   release(ok(suggestion({ status: 'IGNORED' })));
@@ -390,7 +391,7 @@ test('flag off: suggestions stay readable, Apply is disabled and explained, and 
   const s = screen({ get: async () => ok(list([suggestion()])), patch: async () => { throw new Error('should not send'); } }, { flag: false });
   let tree = await ready(s.view);
   assert.match(all(tree), /20\.8% booked/);
-  assert.match(all(tree), /Suggested discount: 15%/);
+  assert.match(all(tree), /Suggested discount15%/);
   assert.match(all(tree), /Only 20\.8% of the barbers/);
   assert.match(all(tree), /switched off for now/);
   assert.equal(button(tree, 'Apply').props.disabled, true);
@@ -404,7 +405,7 @@ test('flag off: suggestions stay readable, Apply is disabled and explained, and 
 test('flag off: Ignore still saves', async () => {
   const s = screen({ get: async () => ok(list([suggestion()])), patch: async () => ok(suggestion({ status: 'IGNORED' })) }, { flag: false });
   button(await ready(s.view), 'Ignore').props.onPress();
-  s.alerts[0][2].find(b => b.text === 'Ignore').onPress();
+  button(nodes(await ready(s.view)).find(n => n.type === 'Modal'), 'Ignore').props.onPress();
   assert.match(all(await ready(s.view)), /ignored\./);
   assert.deepEqual(s.calls.filter(c => c[0] === 'patch').map(c => c[1]), [`/api/owner/discount-suggestions/${G1}/ignore`]);
 });
@@ -562,7 +563,7 @@ test('the requests screen sends nothing until every day is decided, then one req
   const view = s.mount(Screen, { navigation: { goBack() {} } });
   let tree = await ready(view);
   assert.match(all(tree), /Ali/);
-  assert.match(all(tree), /10:00 – 18:00 · break 13:00 – 14:00/);
+  assert.match(all(tree), /10:00 AM – 6:00 PM\nBreak 1:00 PM – 2:00 PM/);
   assert.match(all(tree), /Day off/);
   const radio = (t, label) => pressables(t).find(n => n.props.accessibilityLabel === label);
   const save = t => pressables(t).find(n => /Save decision|Choose a decision|Saving/.test(words(n)));
@@ -574,7 +575,7 @@ test('the requests screen sends nothing until every day is decided, then one req
   tree = await ready(view);
   assert.equal(save(tree).props.disabled, false);
   save(tree).props.onPress();
-  const confirm = s.alerts[0][2].find(b => b.text === 'Save');
+  const confirm = button(nodes(await ready(view)).find(n => n.type === 'Modal'), 'Save').props;
   confirm.onPress(); confirm.onPress();
   await ready(view);
   assert.deepEqual(sent, [{ branchId: S1, approvedDays: ['MONDAY'], rejectedDays: ['TUESDAY'] }]);
