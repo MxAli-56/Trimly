@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { touch, ui } from '../../theme/luxury';
-import { useOwnerStyle } from '../../screens/Owner/Profile/profileStyles';
+import { useOwnerStyle } from '../../theme/ownerStyles';
 import ToastHost from '../shared/ToastHost';
 
 export function Panel({ title, busy, onClose, back, children }) {

@@ -2,7 +2,7 @@ import React from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { touch } from '../../theme/luxury';
-import { useOwnerStyle } from '../../screens/Owner/Profile/profileStyles';
+import { useOwnerStyle } from '../../theme/ownerStyles';
 import { initialsOf } from '../../utils/salonMap';
 import { Panel, Button } from './OwnerSheet';
 
