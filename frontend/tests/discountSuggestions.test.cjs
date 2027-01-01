@@ -150,7 +150,7 @@ function owner(server, { salons = [{ _id: S1, name: 'Gulshan' }], selectedId = '
   return { load, mount, calls, alerts, auth, salon };
 }
 const ownerService = server => owner(server).load('services/ownerService').default;
-const PARTS = ['Confirmation', 'Banner', 'Panel', 'State', 'Button', 'Field', 'SuggestionCard'];
+const PARTS = ['Pager', 'Confirmation', 'Banner', 'Panel', 'State', 'Button', 'Field', 'SuggestionCard'];
 const show = node => Array.isArray(node) ? node.map(show) : !node || typeof node !== 'object' ? node
   : typeof node.type === 'function' && PARTS.includes(node.type.name) ? show(node.type(node.props))
     : { ...node, props: { ...node.props, children: show(node.props?.children) } };
@@ -579,4 +579,47 @@ test('the requests screen sends nothing until every day is decided, then one req
   confirm.onPress(); confirm.onPress();
   await ready(view);
   assert.deepEqual(sent, [{ branchId: S1, approvedDays: ['MONDAY'], rejectedDays: ['TUESDAY'] }]);
+});
+
+test('dated discount dialog keeps the offer until the owner confirms once', async () => {
+  let writes = 0;
+  const messages = [];
+  const o = owner({
+    get: async () => listOf([dated()]),
+    patch: async () => {
+      writes++;
+      return ok(dated({ status: 'CANCELLED', cancelledAt: '2026-12-19T00:00:00.000Z' }));
+    },
+  });
+  const { DiscountList } = o.load('screens/Owner/Hub/OwnerDiscountSuggestionsScreen');
+  const view = o.mount(DiscountList, { branchId: S1, account: 'owner', token: 'tok', version: 0,
+    onNotice: value => messages.push(value), onNew() {} });
+  const open = async () => {
+    button(await ready(view), 'Cancel discount').props.onPress();
+    return nodes(await ready(view)).find(node => node.type === 'Modal');
+  };
+  button(await open(), 'Keep it').props.onPress();
+  assert.equal(writes, 0);
+  const confirm = button(await open(), 'Cancel discount');
+  confirm.props.onPress();
+  confirm.props.onPress();
+  await ready(view);
+  assert.equal(writes, 1);
+  assert.match(messages[0], /discount cancelled/);
+});
+
+test('cancelled bookings preserve contact, reason, late status and paging', async () => {
+  const o = owner({ get: async (_, { params }) => ok({ branchId: S1, total: 2, totalPages: 2,
+    bookings: [{ bookingId: G1, customerName: 'Test Client', customerPhone: '03001234567',
+      services: ['Haircut'], barberName: 'Ali', bookingDate: '2027-01-01', startTime: '12:30',
+      isLateCancel: params.page === 1, reason: params.page === 1 ? 'Busy' : '', totalAmount: 800 }] }) });
+  const view = o.mount(o.load('screens/Owner/Hub/OwnerCancelledBookingsScreen').default, { navigation: {} });
+  let tree = await ready(view);
+  assert.match(all(tree), /Late cancel.*Haircut with Ali.*800.*03001234567.*Busy/);
+  assert.equal(button(tree, 'Newer').props.disabled, true);
+  button(tree, 'Older').props.onPress();
+  tree = await ready(view);
+  assert.match(all(tree), /No reason given/);
+  assert.equal(button(tree, 'Older').props.disabled, true);
+  assert.equal(o.calls[1][2].params.page, 2);
 });

@@ -121,9 +121,7 @@ export default function OwnerDiscountSuggestionsScreen({ navigation }) {
         <DiscountList token={token} branchId={branchId} account={account} version={listVersion}
           onNew={() => { setNotice(''); setCreating({ branchId, account }); }} onNotice={setNotice} />
       )}
-    </>
-  )}
-
+    </>)}
 
     {creating && canApply() && (
       <ApplyDiscount
@@ -151,7 +149,10 @@ export default function OwnerDiscountSuggestionsScreen({ navigation }) {
           setApplying(null);
           keep(scope, decision);
           setListVersion(n => n + 1);
-          setNotice('Discount set for ' + dayLabel(decision.date) + '.');
+          const count = decision.appliedServices?.length;
+          const percent = decision.appliedServices?.[0]?.discountPercent;
+          setNotice(count && percent ? 'Discount of ' + percent + '% on ' + count + (count === 1 ? ' service' : ' services') +
+            ' for ' + dayLabel(decision.date) + '.' : 'Discount set for ' + dayLabel(decision.date) + '.');
         }}
         onFailed={error => { setApplying(null); afterFailure(error); }}
       />
@@ -212,16 +213,16 @@ export function DiscountList({ token, branchId, account, version, onNew, onNotic
     title: 'Cancel this discount?', message: dayLabel(row.date) + ' goes back to normal prices.',
     art: tag, back: 'Keep it', action: 'Cancel discount', danger: true,
     confirm: () => cancel.run(async () => {
-        const scope = scopeNow();
-        if (!sameScope(scope, { branchId, account })) { onNotice('The salon changed. Please check the list again.'); return; }
-        try {
-          await ownerService.cancelDiscount(token, scope.branchId, row.discountId);
-          if (sameScope(scope, scopeNow())) onNotice(`${dayLabel(row.date)} discount cancelled.`);
-        } catch (error) {
-          if (sameScope(scope, scopeNow())) onNotice(decisionFailure(error).text);
-        }
-        if (sameScope(scope, scopeNow())) result.reload();
-      }),
+      const scope = scopeNow();
+      if (!sameScope(scope, { branchId, account })) { onNotice('The salon changed. Please check the list again.'); return; }
+      try {
+        await ownerService.cancelDiscount(token, scope.branchId, row.discountId);
+        if (sameScope(scope, scopeNow())) onNotice(`${dayLabel(row.date)} discount cancelled.`);
+      } catch (error) {
+        if (sameScope(scope, scopeNow())) onNotice(decisionFailure(error).text);
+      }
+      if (sameScope(scope, scopeNow())) result.reload();
+    }),
   });
 
   const featured = data?.discounts?.find(row => row.status === 'ACTIVE') ||
