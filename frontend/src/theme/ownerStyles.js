@@ -100,6 +100,6 @@ export function useOwnerStyle() {
   return { s: theme === themes.graphite ? graphite : light, c, gold: c.gold, bronze: c.bronze };
 }
 
-// Staff still uses the fixed light recipes.
+// Compatibility exports for callers outside the themed screens.
 export const { gold, bronze } = themes.light.owner;
 export default light;

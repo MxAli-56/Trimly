@@ -108,6 +108,7 @@ const settle = async view => { let tree; for (let i = 0; i < 6; i++) { tree = vi
 
 const ID = 'a'.repeat(24), N = 'c'.repeat(24), S1 = '1'.repeat(24), S2 = '2'.repeat(24);
 const mocks = {
+  '@react-navigation/native': { usePreventRemove() {} },
   'navigation/navigationRef': { navigate() {} },
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
 };
@@ -257,6 +258,7 @@ function bookingsScreen(rows) {
   const load = loader({ ...mocks, react,
     'react-native': { ...native, FlatList: 'FlatList', RefreshControl: 'RefreshControl' },
     '@expo/vector-icons': { Ionicons: 'Icon' },
+    zustand: require('./support/ui.cjs').zustand,
     'screens/Owner/Staff/useOwnerStaff': { useStaffScope: () => ({ ownerId: 'me', branchId: S1 }),
       useStaffRead: () => ({ data: rows, reload() {} }) },
     'services/ownerStaffService': { __esModule: true, default: {}, staffDate: () => '5 Jan 2099' },
@@ -726,6 +728,7 @@ function focusScreen(rows, params) {
   const blur = [];
   const load = loader({ ...mocks, react,
     'react-native': { ...native, FlatList: 'FlatList', RefreshControl: 'RefreshControl' }, '@expo/vector-icons': { Ionicons: 'Icon' },
+    zustand: require('./support/ui.cjs').zustand,
     'screens/Owner/Staff/useOwnerStaff': { useStaffScope: () => state.scope,
       useStaffRead: () => ({ data: state.data, reload() { state.reloads++; state.data = state.next || [...state.data]; } }) },
     'services/ownerStaffService': { __esModule: true, default: {}, staffDate: () => '5 Jan 2099' },

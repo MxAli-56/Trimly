@@ -1,5 +1,4 @@
-import { Sheet, s } from './StaffUI';
-import p, { bronze } from '../Profile/profileStyles';
+import { Sheet, useStaffStyle } from './StaffUI';
 import { clock12 } from '../../../utils/bookingUtils';
 import { ui, touch } from '../../../theme/luxury';
 
@@ -40,6 +39,7 @@ const createEmptySchedule = () =>
   }));
 
 const BarberScheduleModal = ({ navigation }) => {
+  const { p, s, c, bronze } = useStaffStyle();
   const route = useRoute();
   const { barberProfileId, barberName } = route.params || {};
 
@@ -155,7 +155,7 @@ const BarberScheduleModal = ({ navigation }) => {
       <View style={[p.row, { gap: 4 }]}>
         {schedule.map(d => <Pressable key={d.dayOfWeek} accessibilityRole="tab" accessibilityLabel={d.dayOfWeek}
           accessibilityState={{ selected: day === d }} onPress={() => { select(d.dayOfWeek); edit(null); }}
-          style={touch([p.flex, ui.center, { borderRadius: 21, minHeight: 44, backgroundColor: d === day ? '#111' : '#fff' }])}>
+          style={touch([p.flex, ui.center, { borderRadius: 21, minHeight: 44, backgroundColor: d === day ? c.ink : c.paper }])}>
           <Text style={[p.text, d === day && p.light]}>{d.dayOfWeek[0] + d.dayOfWeek[1].toLowerCase()}</Text>
         </Pressable>)}
       </View>
@@ -164,10 +164,10 @@ const BarberScheduleModal = ({ navigation }) => {
           <Text style={[p.text, p.flex, { fontSize: 20 }]}>{day.dayOfWeek[0] + day.dayOfWeek.slice(1).toLowerCase()}</Text>
           <Pressable accessibilityRole="switch" accessibilityLabel={day.dayOfWeek} disabled={locked}
             accessibilityState={{ checked: day.isWorkingDay }} hitSlop={9}
-            style={touch({ width: 50, borderRadius: 16, padding: 3, backgroundColor: day.isWorkingDay ? '#178328' : '#888',
+            style={touch({ width: 50, borderRadius: 16, padding: 3, backgroundColor: day.isWorkingDay ? c.approved : c.line,
               alignItems: day.isWorkingDay ? 'flex-end' : 'flex-start' })}
             onPress={() => { select(day.dayOfWeek); edit(null); updateDay(day.dayOfWeek, 'isWorkingDay', !day.isWorkingDay); }}>
-            <View style={{ width: 23, height: 23, borderRadius: 12, backgroundColor: 'white' }} />
+            <View style={{ width: 23, height: 23, borderRadius: 12, backgroundColor: c.onGlass }} />
           </Pressable>
         </View>
         {day.isWorkingDay ? <>
@@ -180,7 +180,7 @@ const BarberScheduleModal = ({ navigation }) => {
               <Text style={[p.text, p.flex]}>{unit}</Text>
               {[-1, 1].map(n => <Pressable key={n} accessibilityLabel={(n < 0 ? 'Decrease ' : 'Increase ') + unit}
                 style={touch(s.circle)} onPress={() => setPart(i, n)}>
-                <Ionicons name={n < 0 ? 'remove' : 'add'} size={22} /></Pressable>)}
+                <Ionicons name={n < 0 ? 'remove' : 'add'} size={22} color={c.text} /></Pressable>)}
               {i === 1 && <Pressable style={touch(s.circle)} onPress={() => setPart(1, 15)}><Text>+15</Text></Pressable>}
             </View>)}
             <Pressable style={touch(s.button)} onPress={() => { if (!day[field]) updateDay(day.dayOfWeek, field, '13:00'); edit(null); }}>

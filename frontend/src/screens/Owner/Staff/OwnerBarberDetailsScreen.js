@@ -1,6 +1,5 @@
-import { BarberCard, Sheet, Confirm, s, red } from './StaffUI';
+import { BarberCard, Sheet, Confirm, useStaffStyle } from './StaffUI';
 import LeaveDate from './LeaveDate';
-import p, { bronze } from '../Profile/profileStyles';
 import { ui, touch } from '../../../theme/luxury';
 
 import React, { useCallback, useState } from 'react';
@@ -45,6 +44,7 @@ const formatDate = (date) => {
 };
 
 const OwnerBarberDetailsScreen = () => {
+  const { p, s, c, bronze } = useStaffStyle();
   const navigation = useNavigation();
   const route = useRoute();
 
@@ -127,9 +127,9 @@ const OwnerBarberDetailsScreen = () => {
   };
   const row = (icon, label, onPress, danger = false) => (
     <Pressable style={touch([p.row, { minHeight: 48 }])} disabled={busy} onPress={onPress}>
-      <Ionicons name={icon} size={22} color={danger ? red : bronze} />
+      <Ionicons name={icon} size={22} color={danger ? c.danger : bronze} />
       <Text style={[p.text, p.flex, danger && s.error]}>{label}</Text>
-      {!danger && <Ionicons name="chevron-forward" size={19} />}
+      {!danger && <Ionicons name="chevron-forward" size={19} color={c.text} />}
     </Pressable>
   );
   return <Sheet key={leaveOpen ? 'leave' : removing ? 'remove' : 'profile'}
@@ -147,8 +147,8 @@ const OwnerBarberDetailsScreen = () => {
         change={date => { setLeaveTo(date); away.clearError(); }} />
       <Text style={p.text}>Reason</Text>
       <TextInput style={s.input} value={leaveReason} onChangeText={text => { setLeaveReason(text); away.clearError(); }}
-        editable={!leaveLocked} maxLength={300} multiline placeholder="At least 3 characters" accessibilityLabel="Reason for leave" />
-      <Text style={[s.muted, { padding: 14, backgroundColor: '#fff1d2', borderRadius: 14 }]}>Check for bookings that need another barber after saving.</Text>
+        editable={!leaveLocked} maxLength={300} multiline placeholderTextColor={c.muted} placeholder="At least 3 characters" accessibilityLabel="Reason for leave" />
+      <Text style={[s.muted, { padding: 14, backgroundColor: c.neutral, borderRadius: 14 }]}>After saving, you’ll see any bookings that need another barber.</Text>
       {!!away.error && <Text style={s.error}>{away.error}</Text>}
       {!away.uncertain && <Pressable style={touch(s.button)} disabled={busy} onPress={saveLeave}>
         <Text style={ui.actionText}>{busy ? 'Saving…' : 'Save leave'}</Text></Pressable>}
@@ -156,11 +156,11 @@ const OwnerBarberDetailsScreen = () => {
     </> : removing ? <>
       <Text style={p.text}>{name} · {branch.name}</Text>
       <TextInput style={s.input} value={reason} editable={!busy && !removal.uncertain}
-        placeholder="Reason for removal" accessibilityLabel="Reason for removal" maxLength={500} multiline
+        placeholderTextColor={c.muted} placeholder="Reason for removal" accessibilityLabel="Reason for removal" maxLength={500} multiline
         onChangeText={text => { setReason(text); removal.clearError(); }} />
       {!!removal.error && <Text style={s.error}>{removal.error}</Text>}
       {!removal.uncertain && <Pressable disabled={busy || reason.trim().length < 3}
-        style={touch([s.button, { backgroundColor: red }, (busy || reason.trim().length < 3) && { opacity: 0.5 }])} onPress={remove}>
+        style={touch([s.button, { backgroundImage: c.destructiveFill }, (busy || reason.trim().length < 3) && { opacity: 0.5 }])} onPress={remove}>
         <Text style={ui.actionText}>{busy ? 'Removing…' : 'Confirm removal'}</Text></Pressable>}
       <Pressable style={touch(ui.iconButton)} onPress={close}><Text style={p.text}>{removal.uncertain ? 'Return to Staff' : 'Keep barber'}</Text></Pressable>
     </> : <>
@@ -171,7 +171,7 @@ const OwnerBarberDetailsScreen = () => {
             <Text style={p.text}>Available for bookings</Text>
             <Text style={s.muted}>Turning this off keeps existing bookings.</Text>
           </View>
-          <Switch value={!!barber.isAvailable} onValueChange={setAvailable} trackColor={{ true: '#188328' }}
+          <Switch value={!!barber.isAvailable} onValueChange={setAvailable} trackColor={{ true: c.approved }}
             disabled={busy || toggle.uncertain} accessibilityLabel="Available for bookings" />
         </View>
         {!!toggle.error && <Text style={s.error}>{toggle.error}</Text>}

@@ -1,5 +1,4 @@
-import { Sheet, s } from './StaffUI';
-import p, { bronze } from '../Profile/profileStyles';
+import { Sheet, useStaffStyle } from './StaffUI';
 import { ui, touch } from '../../../theme/luxury';
 
 import React, { useEffect, useState } from 'react';
@@ -19,6 +18,7 @@ import { useStaffScope, useStaffWrite } from './useOwnerStaff';
 import { toast } from '../../../utils/toast';
 
 const AddBarberModal = ({ route }) => {
+  const { p, s, c, bronze } = useStaffStyle();
   const navigation = useNavigation();
   const scope = useStaffScope(route?.params?.scope || {});
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -41,9 +41,9 @@ const AddBarberModal = ({ route }) => {
     <Text style={p.text}>Phone number</Text>
     <View style={[s.input, p.row, { paddingVertical: 0 }]}>
       <Ionicons name="call-outline" size={21} color={bronze} />
-      <TextInput style={{ flex: 1, fontSize: 17, minHeight: 50, color: '#111' }} accessibilityLabel="Phone number"
+      <TextInput style={{ flex: 1, fontSize: 17, minHeight: 50, color: c.text }} accessibilityLabel="Phone number"
         value={scope ? phoneNumber : ''} onChangeText={value => { setPhoneNumber(value); clearError(); }}
-        placeholder="+92 300 1234567" keyboardType="phone-pad" editable={!actionLoading} />
+        placeholderTextColor={c.muted} placeholder="+92 300 1234567" keyboardType="phone-pad" editable={!actionLoading} />
     </View>
     {(!scope || error) && <Text style={s.error}>{scope ? error : 'Return to Staff and choose your salon again.'}</Text>}
     <View style={p.row}>
@@ -51,8 +51,8 @@ const AddBarberModal = ({ route }) => {
       <Text style={s.muted}>They need a Trimly barber account.</Text>
     </View>
     <Pressable style={touch([s.button, p.row, actionLoading && { opacity: 0.6 }])} onPress={handleAddBarber} disabled={actionLoading}>
-      {busy ? <ActivityIndicator color="white" /> : <><Text style={ui.actionText}>Add to team</Text>
-        <Ionicons name="arrow-forward" size={19} color="white" /></>}
+      {busy ? <ActivityIndicator color={c.onGlass} /> : <><Text style={ui.actionText}>Add to team</Text>
+        <Ionicons name="arrow-forward" size={19} color={c.onGlass} /></>}
     </Pressable>
   </Sheet>;
 };

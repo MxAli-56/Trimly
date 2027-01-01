@@ -1,13 +1,11 @@
-import { Sheet, Avatar, Confirm, s } from './StaffUI';
-import p, { bronze } from '../Profile/profileStyles';
+import { Sheet, Avatar, Confirm, useStaffStyle } from './StaffUI';
 import { BackHandler } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { ui, touch } from '../../../theme/luxury';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable,
-  StyleSheet, Text, TextInput, View } from 'react-native';
+  Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Colors from '../../../constants/Colors';
 import staff, { staffDate } from '../../../services/ownerStaffService';
 import useSalonForm from '../../../hooks/useSalonForm';
 import { useStaffRead, useStaffWrite } from './useOwnerStaff';
@@ -15,6 +13,7 @@ import { toast } from '../../../utils/toast';
 import { clock12 } from '../../../utils/bookingUtils';
 
 export default function SubstituteModal({ scope, booking, close, exit, refresh }) {
+  const { p, s, c, bronze } = useStaffStyle();
   const [dialog, ask] = useState(null);
   const load = useCallback(() => staff.options(scope, booking), [scope, booking]);
   const { data, error, loading } = useStaffRead(scope, load);
@@ -54,57 +53,50 @@ export default function SubstituteModal({ scope, booking, close, exit, refresh }
         <Text style={p.light}>{booking.services} · {staffDate(booking.bookingDate)} · {clock12(booking.startTime)} – {clock12(booking.endTime)}</Text>
         {Number.isFinite(booking.depositAmount) && <Text style={[p.text, p.light]}>Deposit Rs {booking.depositAmount}</Text>}
       </View>
-      {loading && <ActivityIndicator color={Colors.secondary} />}
-      {!!error && <Text style={styles.danger}>{error}</Text>}
+      {loading && <ActivityIndicator color={bronze} />}
+      {!!error && <Text style={s.error}>{error}</Text>}
       {!!data && <>
-        <Text style={styles.label}>Barbers for this booking</Text>
-        {!data.some(row => row.available === true) && <Text style={styles.muted}>No other barber is free at this time.</Text>}
+        <Text style={p.text}>Barbers for this booking</Text>
+        {!data.some(row => row.available === true) && <Text style={s.muted}>No other barber is free at this time.</Text>}
         {data.map(row => {
           const selected = row === option;
           const disabled = row.available !== true || locked;
           return (
             <Pressable key={row.barberProfileId} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }}
-              disabled={disabled} style={touch([styles.row, styles.person, selected && styles.selected])}
+              disabled={disabled} style={touch([p.row, s.card, selected && { borderColor: bronze, borderWidth: 2 }])}
               onPress={() => { setSelectedId(row.barberProfileId); action.clearError(); }}>
               <Avatar name={row.name} />
               <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20}
-                color={disabled ? Colors.textMuted : Colors.primary} />
-              <View style={styles.grow}>
-                <Text style={styles.label}>{row.name || 'Barber'}</Text>
-                <Text style={styles.muted}>{row.available === true
+                color={disabled ? c.muted : c.bronze} />
+              <View style={p.flex}>
+                <Text style={p.text}>{row.name || 'Barber'}</Text>
+                <Text style={s.muted}>{row.available === true
                   ? (Array.isArray(row.why) && row.why.join(' · ')) || 'Available'
                   : row.reason || 'Unavailable'}</Text>
               </View>
             </Pressable>
           );
         })}
-        <Text style={styles.label}>Reason for the customer</Text>
-        <TextInput style={styles.input} multiline maxLength={500} editable={!locked} value={reason}
-          accessibilityLabel="Reason for the customer" placeholder="At least 3 characters" onChangeText={value => { setReason(value); action.clearError(); }} />
+        <Text style={p.text}>Reason for the customer</Text>
+        <TextInput style={s.input} multiline maxLength={500} editable={!locked} value={reason}
+          accessibilityLabel="Reason for the customer" placeholderTextColor={c.muted} placeholder="At least 3 characters" onChangeText={value => { setReason(value); action.clearError(); }} />
         <Text style={s.muted}>Reassigning keeps the time and deposit the same.</Text>
-        {!Number.isFinite(booking.depositAmount) && <Text style={styles.danger}>Deposit unavailable. Refresh this booking.</Text>}
-        {!!action.error && <Text style={styles.danger}>{action.error}</Text>}
+        {!Number.isFinite(booking.depositAmount) && <Text style={s.error}>Deposit unavailable. Refresh this booking.</Text>}
+        {!!action.error && <Text style={s.error}>{action.error}</Text>}
         {!action.uncertain && <>
-          <Pressable disabled={!ready || !option} style={touch([styles.primary, (!ready || !option) && styles.dim])}
+          <Pressable disabled={!ready || !option} style={touch([s.button, (!ready || !option) && { opacity: 0.5 }])}
             onPress={() => confirm(option)}>
-            <Text style={styles.white}>{action.busy ? 'Checking.' : option ? 'Assign to ' + option.name : 'Assign barber'}</Text>
+            <Text style={ui.actionText}>{action.busy ? 'Checking.' : option ? 'Assign to ' + option.name : 'Assign barber'}</Text>
           </Pressable>
-          <Pressable disabled={!ready} style={touch([styles.cancel, !ready && styles.dim])} onPress={() => confirm(null)}>
-            <Text style={styles.danger}>Cancel booking and refund deposit</Text>
+          <Pressable disabled={!ready} style={touch([ui.iconButton, !ready && { opacity: 0.5 }])} onPress={() => confirm(null)}>
+            <Text style={s.error}>Cancel booking and refund deposit</Text>
           </Pressable>
         </>}
       </>}
-      {!action.busy && (!!error || !!action.error) && <Pressable style={touch(styles.primary)} onPress={refresh}>
-        <Text style={styles.white}>Refresh bookings</Text>
+      {!action.busy && (!!error || !!action.error) && <Pressable style={touch(s.button)} onPress={refresh}>
+        <Text style={ui.actionText}>Refresh bookings</Text>
       </Pressable>}
       <Confirm dialog={dialog} dismiss={() => ask(null)} />
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  row: p.row, grow: p.flex, label: p.text, muted: s.muted,
-  person: s.card, selected: { borderColor: bronze, borderWidth: 2 },
-  input: s.input, primary: s.button, cancel: ui.iconButton,
-  danger: s.error, white: ui.actionText, dim: { opacity: 0.5 },
-});

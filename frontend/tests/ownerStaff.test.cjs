@@ -95,7 +95,7 @@ function harness(api, mocks = {}) {
     },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@react-navigation/native': {
-      useFocusEffect: fn => react.useEffect(fn, [fn]), useNavigation: () => ({}),
+      useFocusEffect: fn => react.useEffect(fn, [fn]), useNavigation: () => ({}), usePreventRemove() {},
     },
     ...mocks,
   });
@@ -772,4 +772,75 @@ test('profile can retry a failed count and refresh active services together', as
     assert.equal(show().error, '');
     assert.equal(show().services.length, 1);
   } finally { h.unmount(); }
+});
+
+test('Staff cards, input text and muted accents follow the active owner theme', () => {
+  const h = fixture();
+  const { useStaffStyle } = h.load('screens/Owner/Staff/StaffUI');
+  const light = h.render(useStaffStyle);
+  h.load('theme/useTheme').setTheme('graphite');
+  const night = h.render(useStaffStyle);
+  assert.notEqual(light.s.card.backgroundColor, night.s.card.backgroundColor);
+  assert.notEqual(light.s.input.color, night.s.input.color);
+  assert.equal(light.s.glass.borderColor, night.gold);
+  assert.equal(night.s.glass.borderColor, night.gold);
+  h.unmount();
+});
+
+test('saving leave opens affected bookings only when the server reports conflicts', async () => {
+  for (const count of [0, 2]) {
+    const routes = [];
+    const navigation = { navigate: (...args) => routes.push(args) };
+    const day = '2099-12-22';
+    const h = fixture(method => method === 'patch' ? awayReply(day, day, count) : ok(info),
+      { '@react-navigation/native': { useNavigation: () => navigation,
+        useRoute: () => ({ params: { scope, barberProfileId: profile } }),
+        useFocusEffect: fn => h.react.useEffect(fn, [fn]) } });
+    const Details = h.load('screens/Owner/Staff/OwnerBarberDetailsScreen').default;
+    const show = () => nodes(h.render(Details));
+    const press = label => show().find(n => n.type === 'Pressable' && nodes(n).some(t => t.props.children === label)).props.onPress();
+    show();
+    await next();
+    press('Set leave');
+    show().find(n => n.props.label === 'First day').props.change(day);
+    show().find(n => n.type === 'TextInput').props.onChangeText('Family event');
+    await press('Save leave');
+    assert.equal(h.calls.length, 2);
+    assert.deepEqual(routes, count ? [['OwnerBarberBookings', {
+      scope, barberName: info.name, leaveBarberId: user, leaveFrom: day, leaveTo: day,
+    }]] : []);
+    h.unmount();
+  }
+});
+
+test('Back stays guarded while leave conflicts are loading or unresolved and releases after refresh', () => {
+  let guarded, back, reads = 0;
+  const state = { loading: true, reload: () => reads++ };
+  const h = fixture(null, {
+    '@react-navigation/native': { usePreventRemove: (active, callback) => { guarded = active; back = callback; } },
+    'screens/Owner/Staff/useOwnerStaff': { useStaffScope: () => scope, useStaffRead: () => state },
+    'react-native': { FlatList: 'FlatList', View: 'View', Text: 'Text', Pressable: 'Pressable',
+      Alert: { alert: (...args) => h.alerts.push(args) }, RefreshControl: 'RefreshControl',
+      ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: s => s } },
+  });
+  const Screen = h.load('screens/Owner/Staff/OwnerBarberBookingsScreen').default;
+  const route = { params: { scope, leaveBarberId: user } };
+  const show = () => h.render(() => Screen({ navigation: {}, route }));
+  show();
+  assert.equal(guarded, true);
+  state.loading = false;
+  state.data = [booking];
+  show();
+  assert.equal(guarded, true);
+  back();
+  h.alerts[0][2][0].onPress();
+  assert.equal(reads, 1);
+  state.data = [];
+  show();
+  assert.equal(guarded, false);
+  state.data = [booking];
+  route.params = { scope };
+  show();
+  assert.equal(guarded, false);
+  h.unmount();
 });

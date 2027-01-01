@@ -1,14 +1,11 @@
-import { Sheet, s } from './StaffUI';
-import p, { bronze } from '../Profile/profileStyles';
+import { Sheet, useStaffStyle } from './StaffUI';
 import { ui, touch } from '../../../theme/luxury';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Colors from '../../../constants/Colors';
 import staff, { staffDate } from '../../../services/ownerStaffService';
 import { useStaffRead, useStaffScope } from './useOwnerStaff';
 import SubstituteModal from './SubstituteModal';
-import { Alert } from 'react-native';
 import { usePreventRemove } from '@react-navigation/native';
 import { clock12, karachiDate } from '../../../utils/bookingUtils';
 
@@ -20,11 +17,6 @@ export function affectedByLeave(rows, { leaveBarberId, leaveFrom, leaveTo }) {
   });
 }
 
-function LeaveGuard({ blocked, onBack }) {
-  usePreventRemove(blocked, onBack);
-  return null;
-}
-
 const filters = [
   ['ALL', 'All'],
   ['CONFIRMED', 'Confirmed'],
@@ -32,6 +24,7 @@ const filters = [
 ];
 
 const OwnerBarberBookingsScreen = ({ navigation, route }) => {
+  const { p, s, c, bronze } = useStaffStyle();
   const { barberProfileId, barberName, barberUserId, scope: expected, focus } = route.params || {};
   const scope = useStaffScope(expected || {});
   const [status, setStatus] = useState('ALL');
@@ -99,14 +92,14 @@ const OwnerBarberBookingsScreen = ({ navigation, route }) => {
     Alert.alert('Bookings need a barber', 'Reassign or cancel the affected bookings before leaving.',
       [{ text: 'Refresh', onPress: reload }, { text: 'Stay' }]);
   };
-  const guard = leave && <LeaveGuard blocked={!!blocked} onBack={shown ? close : remind} />;
-  if (shown) return <>{guard}<SubstituteModal key={shown.key} scope={scope} booking={shown.row}
-    close={close} exit={leave ? undefined : () => navigation.goBack()} refresh={() => { close(); reload(); }} /></>;
+  usePreventRemove(!!blocked, shown ? close : remind);
+  if (shown) return <SubstituteModal key={shown.key} scope={scope} booking={shown.row}
+    close={close} exit={leave ? undefined : () => navigation.goBack()} refresh={() => { close(); reload(); }} />;
   return (
-    <>{guard}<Sheet list title={barberProfileId ? 'Upcoming paid bookings' : 'Bookings to reassign'} close={blocked ? remind : () => navigation.goBack()}>
+    <Sheet list title={barberProfileId ? 'Upcoming paid bookings' : 'Bookings to reassign'} close={blocked ? remind : () => navigation.goBack()}>
       <FlatList data={bookings} keyExtractor={item => item.bookingId} renderItem={renderBooking}
         contentContainerStyle={{ padding: 16, paddingTop: 0 }}
-        refreshControl={<RefreshControl refreshing={!!loading} onRefresh={reload} tintColor={Colors.secondary} />}
+        refreshControl={<RefreshControl refreshing={!!loading} onRefresh={reload} tintColor={bronze} />}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 16 }}>
             {!!scope && !!barberName && <Text style={p.text}>{barberName}</Text>}
@@ -117,7 +110,7 @@ const OwnerBarberBookingsScreen = ({ navigation, route }) => {
             <View style={[p.row, { flexWrap: 'wrap', gap: 5 }]}>
               {filters.map(([id, label]) => (
                 <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: status === id }}
-                  onPress={() => setStatus(id)} style={touch([s.button, { minHeight: 44, backgroundColor: status === id ? '#111' : '#fff' }])}>
+                  onPress={() => setStatus(id)} style={touch([s.button, { minHeight: 44, backgroundColor: status === id ? c.ink : c.paper }])}>
                   <Text style={[p.text, { fontSize: 13 }, status === id && p.light]}>{label}</Text>
                 </Pressable>
               ))}
@@ -126,7 +119,7 @@ const OwnerBarberBookingsScreen = ({ navigation, route }) => {
         }
         ListEmptyComponent={
           <View style={s.card}>
-            {loading ? <ActivityIndicator color={Colors.secondary} /> : error ? <>
+            {loading ? <ActivityIndicator color={bronze} /> : error ? <>
               <Text style={s.error}>{error}</Text>
               {!!scope && <Pressable style={touch(s.button)} onPress={reload}>
                 <Text style={ui.actionText}>Try again</Text>
@@ -140,7 +133,7 @@ const OwnerBarberBookingsScreen = ({ navigation, route }) => {
             </>}
           </View>
         } />
-    </Sheet></>
+    </Sheet>
   );
 };
 
