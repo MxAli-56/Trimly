@@ -8,6 +8,7 @@ import { statusOf } from '../../../utils/responseUtils';
 import { openRebook } from '../../../utils/rebook';
 import useLiveRefresh from '../../../hooks/useLiveRefresh';
 import { STILL_SAVING, holdEdits } from '../../../utils/unsavedEdits';
+import { clock12 } from '../../../utils/bookingUtils';
 
 const signedIn = token => !!token && useAuthStore.getState().token === token;
 const validWaiting = row => typeof row?.queueId === 'string' && row.queueId.trim() &&
@@ -131,7 +132,7 @@ export default function QueueStatus({ entry, token, close, onRebook }) {
       </> : queue && <>
         <Text style={ui.label}>{statusOf(queue).replace(/_/g, ' ')}</Text>
         {!left && statusOf(queue) === 'WAITING' && <Text style={ui.text}>Position {queue.position}. No appointment has been created yet.</Text>}
-        <Text style={ui.muted}>{String(queue.bookingDate || '').slice(0, 10)} {queue.startTime}</Text>
+        <Text style={ui.muted}>{String(queue.bookingDate || '').slice(0, 10)} {clock12(queue.startTime)}</Text>
         <Button title="Refresh queue" disabled={action.busy} onPress={result.reload} />
         {!left && statusOf(queue) === 'WAITING' &&
           <Button title="Leave queue" danger disabled={action.busy} onPress={leave} />}

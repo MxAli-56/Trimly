@@ -251,6 +251,12 @@ const ownerStaffService = {
     return { ...result, page, totalPages: lastPage };
   },
 
+  getBookingPage(scope, profileId, page) {
+    return request(scope, 'get', 'barbers/' + pathId(profileId) + '/bookings', { page, limit: 50 },
+      row => row.barberProfileId === profileId && Number(row.page) === page &&
+        Number.isInteger(row.totalPages) && row.totalPages >= 0 && Array.isArray(row.bookings));
+  },
+
   getBarberDetails(scope, profileId) {
     return request(scope, 'get', 'barbers/' + pathId(profileId), {},
       row => row._id === profileId && idOf(row.branch) === scope.branchId && Array.isArray(row.schedule));

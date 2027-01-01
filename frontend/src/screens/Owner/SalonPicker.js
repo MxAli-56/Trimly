@@ -1,54 +1,17 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-
-import Colors from '../../constants/Colors';
-import { Button, ui } from '../../components/shared/Panel';
+import { ActivityIndicator, Text, View } from 'react-native';
 import useOwnerSalonStore, { activeSalonId } from '../../store/useOwnerSalonStore';
+import { Button, SalonChoice } from './Hub/HubUI';
+import { useOwnerStyle } from './Profile/profileStyles';
 
-// Shows why salon actions are unavailable, and which salon they apply to.
 export default function SalonPicker({ disabled }) {
   const { salons, selectedId, loading, loaded, error, load, select } = useOwnerSalonStore();
-  const active = activeSalonId({ salons, selectedId });
-
-  useEffect(() => {
-    if (!loaded) load();
-  }, []);
-
-  if (loading) return <ActivityIndicator color={Colors.secondary} style={styles.box} />;
-
-  if (error) {
-    return (
-      <View style={[ui.card, styles.box]}>
-        <Text style={ui.error}>
-          Your salons could not be loaded. {error}
-        </Text>
-        <Button title="Retry" onPress={load} />
-      </View>
-    );
-  }
-
-  if (loaded && salons.length === 0) {
-    return (
-      <View style={[ui.card, styles.box]}>
-        <Text style={ui.muted}>No salon is registered to this account.</Text>
-        <Button title="Check again" onPress={load} />
-      </View>
-    );
-  }
-
-  if (salons.length === 1) return <Text style={ui.label}>{salons[0].name}</Text>;
-
-  return (
-    <View style={[ui.card, styles.box]}>
-      <Text style={ui.label}>{active ? 'Salon' : 'Choose a salon'}</Text>
-      {salons.map((salon) => (
-        <Button disabled={disabled} key={salon._id} title={(salon._id === active ? 'Selected: ' : '') + salon.name}
-          onPress={() => select(salon._id)} />
-      ))}
-    </View>
-  );
+  const { s, c } = useOwnerStyle();
+  useEffect(() => { if (!loaded) load(); }, [loaded, load]);
+  if (loading) return <ActivityIndicator color={c.bronze} />;
+  if (error || !salons.length) return <View style={[s.paper, { padding: 16, gap: 12 }]}>
+    <Text style={s.text}>{error || 'No salon is registered to this account.'}</Text>
+    <Button title={error ? 'Retry' : 'Check again'} onPress={load} />
+  </View>;
+  return <SalonChoice salons={salons} activeId={activeSalonId({ salons, selectedId })} select={select} disabled={disabled} />;
 }
-
-const styles = StyleSheet.create({
-  box: { marginBottom: 14 },
-});

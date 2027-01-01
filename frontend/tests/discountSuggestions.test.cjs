@@ -134,6 +134,9 @@ function owner(server, { salons = [{ _id: S1, name: 'Gulshan' }], selectedId = '
     api[method] = async (...args) => { calls.push([method, ...args]); return server[method](...args); };
   }
   const load = loader({ react,
+    zustand: require('./support/ui.cjs').zustand,
+    'assets/owner/tools.png': 1, 'assets/owner/calendar.png': 2, 'assets/owner/discount.png': 3,
+    'components/shared/ToastHost': () => null,
     'react-native': { ...native, Modal: 'Modal', TextInput: 'TextInput', KeyboardAvoidingView: 'KeyboardAvoidingView',
       Platform: { OS: 'android' }, Alert: { alert: (...args) => alerts.push(args) } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
@@ -147,7 +150,7 @@ function owner(server, { salons = [{ _id: S1, name: 'Gulshan' }], selectedId = '
   return { load, mount, calls, alerts, auth, salon };
 }
 const ownerService = server => owner(server).load('services/ownerService').default;
-const PARTS = ['Panel', 'State', 'Button', 'Field', 'SuggestionCard'];
+const PARTS = ['Pager', 'Confirmation', 'Banner', 'Panel', 'State', 'Button', 'Field', 'SuggestionCard'];
 const show = node => Array.isArray(node) ? node.map(show) : !node || typeof node !== 'object' ? node
   : typeof node.type === 'function' && PARTS.includes(node.type.name) ? show(node.type(node.props))
     : { ...node, props: { ...node.props, children: show(node.props?.children) } };
@@ -228,8 +231,8 @@ test('suggestions show occupancy, the 35% line, the discount and only pending on
     appliedServices: [{ serviceId: SV1, previousDiscountPercent: 0, discountPercent: 15 }] })])) });
   const tree = await ready(s.view);
   const text = all(tree);
-  assert.match(text, /20\.8% booked · 1 h 40 min of 8 h · line at 35%/);
-  assert.match(text, /Suggested discount: 15%/);
+  assert.match(text, /20\.8% booked35% threshold1 h 40 min of 8 h/);
+  assert.match(text, /Suggested discount15%/);
   assert.match(text, /15% set on 1 service\./);
   assert.equal(pressables(tree).filter(n => words(n) === 'Apply').length, 1);
   assert.equal(s.calls[0][2].params.branchId, S1);
@@ -254,7 +257,7 @@ test('ignoring asks first, then shows the saved decision once', async () => {
   let tree = await ready(s.view);
   button(tree, 'Ignore').props.onPress();
   assert.equal(patches, 0);
-  const confirm = s.alerts[0][2].find(b => b.text === 'Ignore');
+  const confirm = button(nodes(await ready(s.view)).find(n => n.type === 'Modal'), 'Ignore').props;
   confirm.onPress(); confirm.onPress();
   tree = await ready(s.view);
   assert.equal(patches, 1);
@@ -268,7 +271,7 @@ test('an already decided suggestion reloads the list instead of claiming success
     patch: async () => { throw { response: { status: 409, data: { error: { code: 'SUGGESTION_ALREADY_DECIDED', message: 'This suggestion was already accepted, ignored or expired' } } } }; } });
   let tree = await ready(s.view);
   button(tree, 'Ignore').props.onPress();
-  s.alerts[0][2].find(b => b.text === 'Ignore').onPress();
+  button(nodes(await ready(s.view)).find(n => n.type === 'Modal'), 'Ignore').props.onPress();
   tree = await ready(s.view);
   assert.equal(reads, 2);
   assert.match(words(tree), /already accepted/);
@@ -281,7 +284,7 @@ test('a salon switch before the reply drops it', async () => {
     { salons: [{ _id: S1, name: 'A' }, { _id: S2, name: 'B' }], selectedId: S1 });
   let tree = await ready(s.view);
   button(tree, 'Ignore').props.onPress();
-  s.alerts[0][2].find(b => b.text === 'Ignore').onPress();
+  button(nodes(await ready(s.view)).find(n => n.type === 'Modal'), 'Ignore').props.onPress();
   await tick();
   s.salon.selectedId = S2;
   release(ok(suggestion({ status: 'IGNORED' })));
@@ -374,21 +377,24 @@ test('a rejected service stays in the panel with the server message', async () =
 // ---- the discountApplication flag ----
 const accepts = o => o.calls.filter(c => c[0] === 'patch' && c[1].endsWith('/accept'));
 
-test('discountApplication is off unless it is listed', () => {
-  const before = process.env.EXPO_PUBLIC_M5_FEATURES;
-  const read = value => { process.env.EXPO_PUBLIC_M5_FEATURES = value; return loader({})('utils/featureFlags').supports('discountApplication'); };
+test('discounts work by default and can be paused independently of other features', () => {
+  const key = 'EXPO_PUBLIC_DISABLE_OWNER_DISCOUNTS';
+  const before = process.env[key];
   try {
-    assert.equal(read(''), false);
-    assert.equal(read('redemption'), false);
-    assert.equal(read('redemption, discountApplication'), true);
-  } finally { if (before === undefined) delete process.env.EXPO_PUBLIC_M5_FEATURES; else process.env.EXPO_PUBLIC_M5_FEATURES = before; }
+    delete process.env[key];
+    const { supports } = loader({})('utils/featureFlags');
+    assert.equal(supports('discountApplication'), true);
+    process.env[key] = 'true';
+    assert.equal(supports('discountApplication'), false);
+    assert.equal(supports('unknown'), false);
+  } finally { if (before === undefined) delete process.env[key]; else process.env[key] = before; }
 });
 
 test('flag off: suggestions stay readable, Apply is disabled and explained, and its handler opens nothing', async () => {
   const s = screen({ get: async () => ok(list([suggestion()])), patch: async () => { throw new Error('should not send'); } }, { flag: false });
   let tree = await ready(s.view);
   assert.match(all(tree), /20\.8% booked/);
-  assert.match(all(tree), /Suggested discount: 15%/);
+  assert.match(all(tree), /Suggested discount15%/);
   assert.match(all(tree), /Only 20\.8% of the barbers/);
   assert.match(all(tree), /switched off for now/);
   assert.equal(button(tree, 'Apply').props.disabled, true);
@@ -402,7 +408,7 @@ test('flag off: suggestions stay readable, Apply is disabled and explained, and 
 test('flag off: Ignore still saves', async () => {
   const s = screen({ get: async () => ok(list([suggestion()])), patch: async () => ok(suggestion({ status: 'IGNORED' })) }, { flag: false });
   button(await ready(s.view), 'Ignore').props.onPress();
-  s.alerts[0][2].find(b => b.text === 'Ignore').onPress();
+  button(nodes(await ready(s.view)).find(n => n.type === 'Modal'), 'Ignore').props.onPress();
   assert.match(all(await ready(s.view)), /ignored\./);
   assert.deepEqual(s.calls.filter(c => c[0] === 'patch').map(c => c[1]), [`/api/owner/discount-suggestions/${G1}/ignore`]);
 });
@@ -438,7 +444,8 @@ for (const flag of [false, true]) test(`flag ${flag ? 'on' : 'off'}: an existing
   const view = o.mount(outer.type, outer.props);
   let tree = await ready(view);
   button(tree, 'Remove discount').props.onPress();
-  await o.alerts[0][2].find(b => b.text === 'Remove').onPress();
+  assert.equal(o.calls.filter(c => c[0] === 'put').length, 0);
+  await button(await ready(view), 'Remove').props.onPress();
   tree = await ready(view);
   assert.deepEqual(o.calls.filter(c => c[0] === 'put').map(c => [c[1], c[2]]), [[`/api/owner/services/${SV1}`, { branchId: S1, discountPercentage: 0 }]]);
   assert.equal(button(tree, 'Remove discount'), undefined);
@@ -504,6 +511,8 @@ test('day and window input follow Karachi time rules', () => {
   const { readDay, readWindow, decisionFailure } = loader({})('utils/discountSuggestions');
   assert.equal(readDay('2026-12-20', '2026-12-20').value, '2026-12-20');
   for (const bad of ['2026-12-19', '2026-02-30', '20-12-2026', '']) assert.ok(readDay(bad, '2026-12-20').error, bad);
+  assert.ok(readDay('2027-13-30', '2027-01-01').error);
+  assert.deepEqual(readWindow('21:00', '24:00'), { value: { startTime: '21:00', endTime: '24:00' } });
   assert.deepEqual(readWindow('', ''), { value: {} });
   assert.deepEqual(readWindow('09:00', '17:30'), { value: { startTime: '09:00', endTime: '17:30' } });
   for (const [a, b] of [['09:00', ''], ['', '17:00'], ['9:00', '17:00'], ['25:00', '26:00'], ['18:00', '09:00'], ['10:00', '10:00']]) {
@@ -559,7 +568,7 @@ test('the requests screen sends nothing until every day is decided, then one req
   const view = s.mount(Screen, { navigation: { goBack() {} } });
   let tree = await ready(view);
   assert.match(all(tree), /Ali/);
-  assert.match(all(tree), /10:00 – 18:00 · break 13:00 – 14:00/);
+  assert.match(all(tree), /10:00 AM – 6:00 PM\nBreak 1:00 PM – 2:00 PM/);
   assert.match(all(tree), /Day off/);
   const radio = (t, label) => pressables(t).find(n => n.props.accessibilityLabel === label);
   const save = t => pressables(t).find(n => /Save decision|Choose a decision|Saving/.test(words(n)));
@@ -571,8 +580,75 @@ test('the requests screen sends nothing until every day is decided, then one req
   tree = await ready(view);
   assert.equal(save(tree).props.disabled, false);
   save(tree).props.onPress();
-  const confirm = s.alerts[0][2].find(b => b.text === 'Save');
+  const confirm = button(nodes(await ready(view)).find(n => n.type === 'Modal'), 'Save').props;
   confirm.onPress(); confirm.onPress();
   await ready(view);
   assert.deepEqual(sent, [{ branchId: S1, approvedDays: ['MONDAY'], rejectedDays: ['TUESDAY'] }]);
+});
+
+test('dated discount dialog keeps the offer until the owner confirms once', async () => {
+  let writes = 0;
+  const messages = [];
+  const o = owner({
+    get: async () => listOf([dated()]),
+    patch: async () => {
+      writes++;
+      return ok(dated({ status: 'CANCELLED', cancelledAt: '2026-12-19T00:00:00.000Z' }));
+    },
+  });
+  const { DiscountList } = o.load('screens/Owner/Hub/OwnerDiscountSuggestionsScreen');
+  const view = o.mount(DiscountList, { branchId: S1, account: 'owner', token: 'tok', version: 0,
+    onNotice: value => messages.push(value), onNew() {} });
+  const open = async () => {
+    button(await ready(view), 'Cancel discount').props.onPress();
+    return nodes(await ready(view)).find(node => node.type === 'Modal');
+  };
+  button(await open(), 'Keep it').props.onPress();
+  assert.equal(writes, 0);
+  const confirm = button(await open(), 'Cancel discount');
+  confirm.props.onPress();
+  confirm.props.onPress();
+  await ready(view);
+  assert.equal(writes, 1);
+  assert.match(messages[0], /discount cancelled/);
+});
+
+test('cancelled bookings preserve contact, reason, late status and paging', async () => {
+  const o = owner({ get: async (_, { params }) => ok({ branchId: S1, total: 2, totalPages: 2,
+    bookings: [{ bookingId: G1, customerName: 'Test Client', customerPhone: '03001234567',
+      services: ['Haircut'], barberName: 'Ali', bookingDate: '2027-01-01', startTime: '12:30',
+      isLateCancel: params.page === 1, reason: params.page === 1 ? 'Busy' : '', totalAmount: 800 }] }) });
+  const view = o.mount(o.load('screens/Owner/Hub/OwnerCancelledBookingsScreen').default, { navigation: {} });
+  let tree = await ready(view);
+  assert.match(all(tree), /Late cancel.*Haircut with Ali.*800.*03001234567.*Busy/);
+  assert.equal(button(tree, 'Newer').props.disabled, true);
+  button(tree, 'Older').props.onPress();
+  tree = await ready(view);
+  assert.match(all(tree), /No reason given/);
+  assert.equal(button(tree, 'Older').props.disabled, true);
+  assert.equal(o.calls[1][2].params.page, 2);
+});
+
+test('owner can page through dated discounts and see the backend whole-day window', async () => {
+  const o = owner({ get: async (_, { params }) => listOf([dated({ startTime: '00:00', endTime: '24:00' })],
+    { total: 21, totalPages: 2, page: params.page }) });
+  const { DiscountList } = o.load('screens/Owner/Hub/OwnerDiscountSuggestionsScreen');
+  const view = o.mount(DiscountList, { branchId: S1, account: 'owner', token: 'tok', version: 0 });
+  const tree = await ready(view);
+  assert.match(all(tree), /Whole day/);
+  button(tree, 'Next').props.onPress();
+  const second = await ready(view);
+  assert.equal(o.calls[1][2].params.page, 2);
+  assert.equal(button(second, 'Next').props.disabled, true);
+  button(second, 'All').props.onPress();
+  await ready(view);
+  assert.equal(o.calls[2][2].params.page, 1);
+});
+
+test('discount selection includes active services past page twenty', async () => {
+  const o = owner({ get: async (_, { params }) =>
+    page([service(String(params.page).padStart(24, '0'))], params.page, 21) });
+  const { allServices } = o.load('screens/Owner/Hub/OwnerDiscountSuggestionsScreen');
+  const rows = await allServices('token', S1);
+  assert.equal(rows.length, 21);
 });

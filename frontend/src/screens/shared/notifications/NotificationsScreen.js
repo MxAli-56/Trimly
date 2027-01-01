@@ -1,3 +1,4 @@
+import { useTheme } from '../../../theme/useTheme';
 import { ui } from '../../../theme/luxury';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, View, Text, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, StatusBar } from 'react-native';
@@ -19,6 +20,7 @@ import { statusOf } from '../../../utils/responseUtils';
 import staff from '../../../services/ownerStaffService';
 import useOwnerSalonStore, { activeSalonId } from '../../../store/useOwnerSalonStore';
 import { toast } from '../../../utils/toast';
+import { clock12 } from '../../../utils/bookingUtils';
 
 // Push destinations already started. A remounted inbox must not replay one.
 const startedTargets = new WeakSet();
@@ -40,7 +42,7 @@ function AppointmentActions({ booking, account, navigation, refresh }) {
   const respond = action => {
     const accept = action === 'ACCEPT';
     Alert.alert(accept ? 'Accept this new time?' : 'Reject and cancel this booking?',
-      accept ? proposal.date + ' at ' + proposal.start + ' PKT. Your deposit carries over.'
+      accept ? proposal.date + ' at ' + clock12(proposal.start) + ' PKT. Your deposit carries over.'
         : 'Rejecting cancels the appointment and requests a full deposit refund. No response keeps the original time.', [
         { text: 'Back', style: 'cancel' },
         { text: accept ? 'Accept' : 'Reject and cancel', onPress: async () => {
@@ -83,7 +85,7 @@ function AppointmentActions({ booking, account, navigation, refresh }) {
   </TouchableOpacity>;
   return (
     <View>
-      <Text style={styles.message}>New time: {proposal.date} {proposal.start} - {proposal.end} PKT</Text>
+      <Text style={styles.message}>New time: {proposal.date} {clock12(proposal.start)} - {clock12(proposal.end)} PKT</Text>
       <Text style={styles.message}>Reason: {proposal.reason}</Text>
       <Text style={styles.message}>Respond by {new Date(proposal.expires).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })} PKT. No response keeps your original time.</Text>
       <TouchableOpacity disabled={busy} style={styles.action} onPress={() => respond('ACCEPT')}>
@@ -102,12 +104,14 @@ const INITIAL_VISIBLE_COUNT = 5;
 const formatWhen = (value) => {
   const date = new Date(value);
   if (date.toDateString() === new Date().toDateString()) {
-    return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return date.toLocaleTimeString('en-US', { timeZone: 'Asia/Karachi', hour: 'numeric', minute: '2-digit' });
   }
   return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
 };
 
 const iconOf = (item) => {
+  if (item.type === 'SUBSTITUTE_NEEDED') return 'people-outline';
+  if (String(item.type).startsWith('SCHEDULE_')) return 'calendar-outline';
   if (item.type === 'BOOKING_CONFIRMED') return 'checkmark-circle-outline';
   if (isLoyaltyNotice(item)) return 'gift-outline';
   if (isReviewRequest(item)) return 'star-outline';
@@ -138,6 +142,7 @@ const dayGroup = (item) => {
 };
 
 const NotificationsScreen = ({ navigation, route }) => {
+  const { owner: c } = useTheme();
   const [showAll, setShowAll] = useState(false);
   const {
     notifications, unreadCount, notificationsLoading, notificationsRefreshing, loadingMore,
@@ -269,7 +274,7 @@ const NotificationsScreen = ({ navigation, route }) => {
       }
       if (!current()) return;
       const lines = [row.branchName, row.barberName || row.barberId?.name,
-        String(row.bookingDate || '').slice(0, 10), row.startTime, status.replace(/_/g, ' ')];
+        String(row.bookingDate || '').slice(0, 10), clock12(row.startTime), status.replace(/_/g, ' ')];
       if (code && ['string', 'number'].includes(typeof code)) lines.push('Appointment code ' + code);
       setBooking({ row, target });
       setDetail(lines.filter(value => typeof value === 'string' && value).join(' | '));
@@ -332,30 +337,41 @@ const NotificationsScreen = ({ navigation, route }) => {
     if (!item.isRead && !isLoyaltyNotice(item) && !isReviewRequest(item) && !isFeedbackAlert(item)) markAsRead(item._id);
   };
 
-  const renderRow = (item) => {
+  const visible = showAll ? notifications : notifications.slice(0, INITIAL_VISIBLE_COUNT);
+  const renderRow = (item, index) => {
+    const first = !index || dayGroup(visible[index - 1]) !== dayGroup(item);
+    const last = index == null || !visible[index + 1] || dayGroup(visible[index + 1]) !== dayGroup(item);
     const tone = toneOf(item.type);
+    const unread = !item.isRead;
+    const primary = unread ? c.onGlass : c.text;
+    const secondary = unread ? c.glassMuted : c.muted;
     return (
       <TouchableOpacity
-        style={[styles.row, !item.isRead && styles.unreadRow]}
+        accessibilityRole="button"
+        accessibilityLabel={[unread && 'Unread', item.title, item.message, formatWhen(item.sentAt || item.createdAt)].filter(Boolean).join(', ')}
+        style={[styles.row, { backgroundColor: c.paper, borderColor: c.soft, borderTopWidth: first ? 1 : 0,
+          borderTopLeftRadius: first ? 16 : 0, borderTopRightRadius: first ? 16 : 0,
+          borderBottomLeftRadius: last ? 16 : 0, borderBottomRightRadius: last ? 16 : 0 },
+          unread && { backgroundColor: c.ink, backgroundImage: c.action, borderLeftWidth: 4, borderLeftColor: c.gold, borderColor: c.glassRule, paddingLeft: 11 }]}
         activeOpacity={0.8}
         onPress={() => openItem(item)}
       >
-        <View style={[styles.icon, tone === 'good' && styles.iconGood, tone === 'bad' && styles.iconBad]}>
+        <View style={[styles.icon, { backgroundColor: unread ? c.ink : c.paper, boxShadow: c.shadow }, tone === 'good' && styles.iconGood, tone === 'bad' && styles.iconBad]}>
           <Ionicons
             name={iconOf(item)}
             size={20}
-            color={tone === 'good' ? ui.c.onSuccess : tone === 'bad' ? ui.c.onError : Colors.accent}
+            color={tone === 'good' ? ui.c.onSuccess : tone === 'bad' ? ui.c.onError : unread ? c.gold : c.bronze}
           />
         </View>
 
         <View style={styles.flex}>
           <View style={styles.titleRow}>
-            <Text style={[styles.title, !item.isRead && styles.unreadTitle]}>{item.title}</Text>
-            <Text style={styles.when}>{formatWhen(item.sentAt || item.createdAt)}</Text>
+            <Text style={[styles.title, { color: primary }, unread && styles.unreadTitle]}>{item.title}</Text>
+            <Text style={[styles.when, { color: secondary }]}>{formatWhen(item.sentAt || item.createdAt)}</Text>
           </View>
           <View style={styles.titleRow}>
-            <Text style={[styles.message, styles.flex]}>{item.message}</Text>
-            {!item.isRead && <View style={styles.dot} accessible accessibilityLabel="Unread" />}
+            <Text style={[styles.message, styles.flex, { color: secondary }]}>{item.message}</Text>
+            {unread && <View style={[styles.dot, { backgroundColor: c.gold }]} />}
           </View>
         </View>
       </TouchableOpacity>
@@ -364,22 +380,22 @@ const NotificationsScreen = ({ navigation, route }) => {
 
   const renderNotification = ({ item, index }) => {
     const group = index === undefined ? null : dayGroup(item);
-    if (!group || (index > 0 && dayGroup(notifications[index - 1]) === group)) return renderRow(item);
+    if (!group || (index > 0 && dayGroup(notifications[index - 1]) === group)) return renderRow(item, index);
     return (
       <View>
-        <Text style={styles.group} accessibilityRole="header">{group}</Text>
-        {renderRow(item)}
+        <Text style={[styles.group, { color: c.text }]} accessibilityRole="header">{group}</Text>
+        {renderRow(item, index)}
       </View>
     );
   };
 
   const renderFooter = () => (
     <View>
-      {loadingMore && <ActivityIndicator color={Colors.secondary} style={styles.footerLoader} />}
+      {loadingMore && <ActivityIndicator color={c.bronze} style={styles.footerLoader} />}
       {notifications.length > INITIAL_VISIBLE_COUNT && (
         <TouchableOpacity style={styles.more} onPress={() => setShowAll((prev) => !prev)}>
-          <Text style={styles.link}>{showAll ? 'See less' : 'See more'}</Text>
-          <Ionicons name={showAll ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.textGold} />
+          <Text style={[styles.link, { color: c.bronze }]}>{showAll ? 'See less' : 'See more'}</Text>
+          <Ionicons name={showAll ? 'chevron-up' : 'chevron-down'} size={16} color={c.bronze} />
         </TouchableOpacity>
       )}
     </View>
@@ -387,15 +403,15 @@ const NotificationsScreen = ({ navigation, route }) => {
 
   const renderBody = () => {
     if (notificationsLoading && notifications.length === 0) {
-      return <ActivityIndicator size="large" color={Colors.secondary} style={styles.flex} />;
+      return <ActivityIndicator size="large" color={c.bronze} style={styles.flex} />;
     }
 
     if (notificationError && notifications.length === 0) {
       return (
         <View style={styles.center}>
-          <Text style={styles.error}>{notificationError}</Text>
+          <Text style={[styles.error, { color: c.danger }]}>{notificationError}</Text>
           <TouchableOpacity onPress={() => fetchNotifications(1, false)}>
-            <Text style={styles.link}>Try again</Text>
+            <Text style={[styles.link, { color: c.bronze }]}>Try again</Text>
           </TouchableOpacity>
         </View>
       );
@@ -403,7 +419,7 @@ const NotificationsScreen = ({ navigation, route }) => {
 
     return (
       <FlatList
-        data={showAll ? notifications : notifications.slice(0, INITIAL_VISIBLE_COUNT)}
+        data={visible}
         keyExtractor={(item) => item._id}
         renderItem={renderNotification}
         contentContainerStyle={styles.list}
@@ -412,8 +428,8 @@ const NotificationsScreen = ({ navigation, route }) => {
           <RefreshControl
             refreshing={notificationsRefreshing}
             onRefresh={refreshNotifications}
-            tintColor={Colors.secondary}
-            colors={[Colors.secondary]}
+            tintColor={c.bronze}
+            colors={[c.bronze]}
           />
         }
         onEndReached={showAll ? loadMoreNotifications : undefined}
@@ -421,7 +437,7 @@ const NotificationsScreen = ({ navigation, route }) => {
         ListEmptyComponent={
           <View style={styles.center}>
             <Ionicons name="notifications-off-outline" size={40} color={Colors.textMuted} />
-            <Text style={styles.emptyTitle}>No notifications yet</Text>
+            <Text style={[styles.emptyTitle, { color: c.text }]}>No notifications yet</Text>
           </View>
         }
         ListFooterComponent={renderFooter}
@@ -430,37 +446,35 @@ const NotificationsScreen = ({ navigation, route }) => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: c.ink }]} edges={['top']}>
+      <StatusBar barStyle="light-content" backgroundColor={c.ink} />
 
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()} hitSlop={10}>
-          <Ionicons name="arrow-back" size={23} color={Colors.white} />
+      <View style={[styles.header, { backgroundImage: c.action }]}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.back} onPress={() => navigation.goBack()} hitSlop={10}>
+          <Ionicons name="chevron-back" size={26} color={c.onGlass} />
         </TouchableOpacity>
-        <View style={styles.flex}>
-          <Text style={styles.headerTitle}>Notifications</Text>
-          {unreadCount > 0 && <Text style={styles.headerNote}>{unreadCount} unread</Text>}
-        </View>
-        {unreadCount > 0 && (
-          <TouchableOpacity onPress={() => markAllAsRead()} hitSlop={10}>
-            <Text style={styles.readAll}>Read all</Text>
-          </TouchableOpacity>
-        )}
+        <Text accessibilityRole="header" style={[styles.headerTitle, { color: c.onGlass }]}>Notifications</Text>
       </View>
-
-      <View style={styles.body}>
+      <View style={[styles.body, { backgroundColor: c.canvas, backgroundImage: c.wash }]}>
+        <View style={styles.summary}>
+          <Text accessibilityLiveRegion="polite" style={[styles.headerNote, { color: c.text }]}>{unreadCount || 0} unread</Text>
+          {unreadCount > 0 && <TouchableOpacity accessibilityRole="button" onPress={() => markAllAsRead()}
+            style={[ui.center, { minHeight: 44, borderRadius: 23, paddingHorizontal: 19, backgroundColor: c.ink, backgroundImage: c.action }]}>
+            <Text style={[styles.readAll, { color: c.onGlass }]}>Read all</Text>
+          </TouchableOpacity>}
+        </View>
         {!!ownerNote && (
-          <View style={[styles.card, styles.unreadCard]}>
+          <View style={[styles.card, { backgroundImage: c.action, backgroundColor: c.ink, alignItems: 'center', gap: 10 }]}>
             <View style={styles.flex}>
-              <Text style={styles.message}>{ownerNote.text}</Text>
+              <Text style={[styles.message, { color: c.onGlass }]}>{ownerNote.text}</Text>
               {!!ownerNote.retry && (
                 <TouchableOpacity onPress={() => openOwnerBooking(ownerNote.retry)} style={{ paddingVertical: 10 }}>
-                  <Text style={styles.link}>Try again</Text>
+                  <Text style={[styles.link, { color: c.gold }]}>Try again</Text>
                 </TouchableOpacity>
               )}
             </View>
             <TouchableOpacity onPress={stopOwnerSearch} hitSlop={10}>
-              <Text style={styles.link}>Close</Text>
+              <Text style={[styles.link, { color: c.onGlass }]}>Close</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -492,24 +506,23 @@ const styles = StyleSheet.create({
   body: { flex: 1, ...ui.canvas },
   flex: { flex: 1 },
 
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, ...ui.hero },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, ...ui.hero },
   back: { marginRight: 8, ...ui.iconButton },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: ui.c.onChrome },
-  headerNote: { fontSize: 12, color: ui.c.onChromeMuted },
-  readAll: { color: Colors.accent, fontSize: 13, fontWeight: '700' },
+  headerTitle: { fontSize: 22, fontWeight: '800', flexShrink: 1 },
+  summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12 },
+  headerNote: { fontSize: 18, fontWeight: '800' },
+  readAll: { fontSize: 15, fontWeight: '700' },
 
   list: { flexGrow: 1, paddingBottom: 24 },
-  group: { fontSize: 13, fontWeight: '800', color: Colors.textSecondary, paddingHorizontal: 16, paddingTop: 16,
-    paddingBottom: 2 },
-  // Each notice is its own card; an unread one carries a gold edge as well as the tint.
-  row: { flexDirection: 'row', gap: 12, marginHorizontal: 12, marginTop: 8, padding: 14, borderRadius: 16,
-    backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.goldLine },
-  unreadRow: { backgroundColor: Colors.goldTint, borderLeftWidth: 4, borderLeftColor: ui.c.goldOnCard },
-  icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.hero, alignItems: 'center',
+  group: { fontSize: 20, fontWeight: '800', paddingHorizontal: 16, paddingTop: 16,
+    paddingBottom: 12 },
+  row: { flexDirection: 'row', gap: 12, marginHorizontal: 14, padding: 14,
+    borderWidth: 1 },
+  icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center',
     justifyContent: 'center' },
   iconGood: { backgroundColor: ui.c.success },
   iconBad: { backgroundColor: ui.c.error },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: ui.c.goldOnCard, alignSelf: 'center' },
+  dot: { width: 8, height: 8, borderRadius: 4, alignSelf: 'center' },
 
   action: { padding: 12, marginTop: 8, ...ui.action },
   actionText: ui.actionText,
@@ -518,10 +531,10 @@ const styles = StyleSheet.create({
     marginTop: 12, ...ui.card },
   unreadCard: ui.ticket,
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
-  title: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '600' },
+  title: { flex: 1, color: Colors.text, fontSize: 16, fontWeight: '600' },
   unreadTitle: { fontWeight: '800' },
-  when: { fontSize: 11, color: Colors.textSecondary },
-  message: { fontSize: 13, lineHeight: 18, marginTop: 3, color: ui.c.onCardMuted },
+  when: { fontSize: 12 },
+  message: { fontSize: 14, lineHeight: 20, marginTop: 3, color: ui.c.onCardMuted },
 
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 14 },
   link: { fontSize: 13, fontWeight: '700', color: ui.c.goldOnCard },
@@ -529,7 +542,7 @@ const styles = StyleSheet.create({
 
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   emptyTitle: { color: Colors.text, fontSize: 16, fontWeight: '700', marginTop: 12 },
-  error: { color: '#B33A3A', fontSize: 13, textAlign: 'center', marginBottom: 12 },
+  error: { fontSize: 13, textAlign: 'center', marginBottom: 12 },
 });
 
 export default NotificationsScreen;

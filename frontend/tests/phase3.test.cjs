@@ -15,7 +15,7 @@ function screen(name, mocks, props = {}) {
   const { react, mount } = hookRuntime();
   const alerts = [];
   const load = loader({
-    ...base, react,
+    ...base, react, zustand, 'assets/owner/clock.png': 1,
     'react-native': { ...native, Alert: { alert: (...args) => alerts.push(args) }, BackHandler: {}, Linking: {},
       useWindowDimensions: () => ({ width: 360, height: 720, fontScale: 1 }) },
     '@react-navigation/native': { useNavigation: () => props.navigation, useIsFocused: () => true },
@@ -194,6 +194,7 @@ const hubState = over => ({
   ...over,
 });
 const hubScreen = over => screen('screens/Owner/OwnerHubScreen', {
+  'assets/owner/stats.png': 1, 'assets/owner/discount.png': 2, 'assets/owner/cover.jpg': 3,
   'store/useAuthStore': { __esModule: true, default: select => select({ user: { name: 'Hamza' } }) },
   'screens/Owner/Hub/useOwnerHub': { __esModule: true, default: () => hubState(over) },
   'components/Owner/SalonSwitcher': { __esModule: true, default: function SalonSwitcher() { return null; } },
@@ -241,8 +242,29 @@ test('today\'s bookings are not tappable while they cannot open anything', async
     customer: { name: 'Sara' }, services: [{ name: 'Haircut' }] }] });
   const tree = await h.tree();
   const card = all(tree, 'Pressable').find(n => /Sara/.test(text(n)));
-  assert.equal(card, undefined);
+  assert.equal(card.props.disabled, true);
   assert.match(text(tree), /Sara/);
+  h.close();
+});
+
+test('a proposed new time keeps the visit visible without enabling cancellation', async () => {
+  const h = hubScreen({ time: '10:00', schedule: [{ _id: id(3), barberProfileId: id(4),
+    startTime: '11:00', status: 'PENDING_CUSTOMER_RESCHEDULE', customerName: 'Sara' }] });
+  const tree = await h.tree();
+  assert.match(text(tree), /Awaiting customer response/);
+  assert.equal(all(tree, 'Pressable').find(n => /Sara/.test(text(n))).props.disabled, true);
+  h.close();
+});
+
+test('Hub previews the next three visits and expands the complete day with other tools intact', async () => {
+  const h = hubScreen({ time: '10:00', earnings: 1200, schedule: ['09:00', '11:00', '12:00', '13:00', '14:00']
+    .map((startTime, i) => ({ startTime, _id: id(i), status: 'CONFIRMED', customerName: 'Guest' + i })) });
+  const first = await h.tree();
+  assert.match(text(first), /Guest1.*Guest2.*Guest3/);
+  assert.doesNotMatch(text(first), /Guest0|Guest4/);
+  assert.match(text(first), /Salon stats.*Discounts.*Schedule requests.*Cancelled bookings.*Recent reviews/);
+  pressText(first, 'View all').props.onPress();
+  assert.match(text(await h.tree()), /Guest0.*Guest4/);
   h.close();
 });
 
@@ -254,16 +276,20 @@ test('the hub hook ignores a schedule answer for another account', async () => {
     'store/useAuthStore': { __esModule: true, default: auth },
     'hooks/useReviewPage': { __esModule: true, default: () => ({ reviews: [], reload: async () => {} }),
       useReviewSalon: () => ({ salons, branchId: id(1), loading: false, error: '', select() {}, load() {} }) },
-    'services/ownerService': { __esModule: true, default: { getTodaySchedule: () => { const read = deferred(); reads.push(read); return read.promise; } } } });
+    '@react-navigation/native': { useIsFocused: () => true },
+    'react-native': native,
+    'services/salonService': { __esModule: true, default: { getSalonDetails: async () => ({}) } },
+    'services/ownerHubService': { dailyEarnings: async () => 0,
+      teamDay: () => { const read = deferred(); reads.push(read); return read.promise; } } });
   const useOwnerHub = load('screens/Owner/Hub/useOwnerHub').default;
   let result;
   const view = mount(() => { result = useOwnerHub(); return null; });
   await settle(view, 2);
   sign({ user: { _id: 'B' } });
-  reads[0].resolve({ configured: true, data: [{ _id: 'secret' }] });
+  reads[0].resolve({ schedule: [{ _id: 'secret' }] });
   await settle(view, 3);
   assert.deepEqual(result.schedule, []);
-  reads[1].resolve({ configured: true, data: [{ _id: 'mine' }] });
+  reads[1].resolve({ schedule: [{ _id: 'mine' }] });
   await settle(view, 3);
   assert.deepEqual(result.schedule.map(row => row._id), ['mine']);
   view.unmount();
@@ -284,7 +310,7 @@ test('store hours show what the salon really has, and offer nothing that cannot 
   const h = hoursScreen({ hours: [monday, { dayOfWeek: 'TUESDAY', isClosed: true }] });
   const tree = await h.tree();
   const words = text(tree);
-  assert.match(words, /Monday.*10:00 to 20:00/);
+  assert.match(words, /Monday.*10 AM – 8 PM/);
   assert.match(words, /Tuesday.*Closed/);
   assert.match(words, /Wednesday.*Not set/);
   assert.equal(all(tree, 'Switch').length + all(tree, 'TextInput').length, 0);
@@ -366,6 +392,12 @@ test('another account never sees the previous salon information', async () => {
 const profileScreen = (over = {}) => {
   const calls = [];
   const h = screen('screens/Owner/OwnerProfileScreen', {
+    'assets/owner/clock.png': 1, 'assets/owner/tools.png': 2, 'assets/owner/cover.jpg': 3,
+    'screens/Owner/Profile/BrandImages': { __esModule: true, default: noop },
+    'hooks/useSalonPhotos': { rememberPhotos: noop },
+    'screens/Owner/Profile/useProfileSummary': {
+      __esModule: true, default: () => ({ total: 2, services: [] }), hoursLabel: () => 'View hours',
+    },
     'store/useAuthStore': { __esModule: true, default: () => ({ user: { _id: 'A', name: 'Hamza', phone: '03111111111' }, token: 'tok',
       logout: () => calls.push('logout') }) },
     'hooks/useOwnerSalonInfo': { __esModule: true, default: () => info(over.info) },
@@ -374,8 +406,9 @@ const profileScreen = (over = {}) => {
     'components/Owner/SalonSwitcher': { __esModule: true, default: function SalonSwitcher() { return null; } },
     'components/Owner/BarberModeCard': { __esModule: true, default: function BarberModeCard() { return null; } },
     'utils/featureFlags': { supports: () => false },
-  }, { navigation: { navigate() {} } });
-  return { ...h, calls };
+  }, { navigation: { navigate: name => calls.push(name) } });
+  const tree = async () => expand(await h.tree(), ['Pill', 'ActionRow', 'ManagementTile', 'ProfilePanels', 'Panel', 'Button', 'Note']);
+  return { ...h, calls, tree };
 };
 
 test('the owner profile shows the selected salon\'s own details', async () => {
@@ -398,16 +431,55 @@ test('the owner profile has no editing controls that only say "not available yet
   h.close();
 });
 
+test('profile expands amenities and opens the selected salon controls', async () => {
+  const h = profileScreen({ info: { detail: { amenities: ['Wi-Fi', 'Parking', 'AC', 'Waiting area', 'Tea'] } } });
+  const first = await h.tree();
+  assert.doesNotMatch(text(first), /\bTea\b/);
+  pressText(first, 'Show all 5').props.onPress();
+  const expanded = await h.tree();
+  assert.match(text(expanded), /\bTea\b/);
+  pressText(expanded, 'Show less').props.onPress();
+  pressText(expanded, 'Edit salon').props.onPress();
+  const edit = await h.tree();
+  assert.match(text(edit), /Approved registration details and verification photos are locked/);
+  assert.ok(pressText(edit, 'Cover photo and salon logo'));
+  pressText(edit, 'Services and prices').props.onPress();
+  pressText(await h.tree(), 'Edit profile').props.onPress();
+  assert.deepEqual(h.calls, ['OwnerServices', 'EditCustomerProfile']);
+  h.close();
+});
+
+test('the customer preview lists public details and the gallery opens the selected photo first', async () => {
+  const gallery = [1, 2, 3, 4].map(i => 'https://example.com/' + i + '.jpg');
+  const h = profileScreen({ info: { detail: { gallery, businessPhone: '03001234567' } } });
+  const first = await h.tree();
+  pressText(first, 'View as customer').props.onPress();
+  const preview = await h.tree();
+  assert.match(text(preview), /Customer preview.*03001234567/);
+  labelled(preview, /^Close$/).props.onPress();
+  labelled(await h.tree(), /Photo 2 of 4/).props.onPress();
+  const photos = all(await h.tree(), 'Image').filter(n => n.props.source?.uri);
+  assert.deepEqual(photos.map(n => n.props.source.uri), [gallery[1], gallery[2], gallery[3], gallery[0]]);
+  h.close();
+});
+
 test('signing out asks first and only signs out after the owner agrees', async () => {
   const h = profileScreen();
   const tree = await h.tree();
-  const logout = all(tree, 'Pressable').find(n => /Logout/.test(text(n)));
+  const logout = all(tree, 'Pressable').find(n => /Log out/.test(text(n)));
   logout.props.onPress();
   assert.deepEqual(h.calls, []);
-  const [title, , buttons] = h.alerts.at(-1);
-  assert.match(title, /Sign out/);
-  assert.deepEqual(buttons.map(b => b.text), ['Cancel', 'Sign out']);
-  buttons[1].onPress();
+  const dialog = async () => all(await h.tree(), 'Modal')[0];
+  assert.match(text(await dialog()), /Log out of Trimly/);
+  pressText(await dialog(), 'Cancel').props.onPress();
+  assert.equal(await dialog(), undefined);
+  logout.props.onPress();
+  (await dialog()).props.onRequestClose();
+  assert.equal(await dialog(), undefined);
+  assert.deepEqual(h.calls, []);
+  logout.props.onPress();
+  const submit = pressText(await dialog(), 'Log out').props.onPress;
+  await Promise.all([submit(), submit()]);
   assert.deepEqual(h.calls, ['logout']);
   h.close();
 });

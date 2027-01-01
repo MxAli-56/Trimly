@@ -81,6 +81,7 @@ function app({ flag = true, user = OWNER, home = 'Owner', signedIn = true, last 
   };
   const cache = { value: last };
   const load = loader({ ...base, react, zustand,
+    'assets/owner/tools.png': 1,
     'react-native': { ...native, Alert: { alert: (...args) => alertsShown.push(args) } },
     'expo-notifications': { getLastNotificationResponse: () => cache.value, clearLastNotificationResponse: () => { cache.value = null; } },
     '@react-navigation/native': {
@@ -157,12 +158,13 @@ function app({ flag = true, user = OWNER, home = 'Owner', signedIn = true, last 
     press: async (label, times) => {
       const screen = await h.screen(1);
       const pager = all(screen, 'FlatList')[0]?.props.ListFooterComponent;
-      const tree = [screen, pager && pager.type(pager.props)];
+      const tree = [screen, pager && deepView(pager.type, pager.props, mount).render()];
       (typeof label === 'string' ? pressText(tree, label) : labelled(tree, label)).props.onPress();
       return h.screen(times);
     },
     salon: async (name, times) => {
-      radios(await h.screen(1)).find(n => text(n).startsWith(name)).props.onPress();
+      labelled(await h.screen(1), /^Change salon,/).props.onPress();
+      radios(await h.screen(1)).find(n => n.props.accessibilityLabel.startsWith(name)).props.onPress();
       return h.screen(times);
     },
   };
@@ -170,7 +172,8 @@ function app({ flag = true, user = OWNER, home = 'Owner', signedIn = true, last 
 }
 
 const radios = tree => nodes(tree).filter(n => n.props?.accessibilityRole === 'radio');
-const chosen = tree => radios(tree).filter(n => n.props.accessibilityState.checked).map(n => text(n).split(' · ')[0]);
+const chosen = tree => nodes(tree).filter(n => /^Change salon, /.test(n.props?.accessibilityLabel))
+  .map(n => text(n)).filter(name => name !== 'Choose a salon');
 const cards = tree => all(tree, 'FlatList').flatMap(list => list.props.data.map(item => ({ id: item._id, node: list.props.renderItem({ item }) })));
 const marked = tree => cards(tree).filter(card => text(card.node).includes(TAG)).map(card => card.id);
 const banner = tree => text(tree).includes(TITLE);

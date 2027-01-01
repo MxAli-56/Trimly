@@ -1,4 +1,6 @@
 import express from "express";
+import { GetCancelledBookings } from "../controller/ownerController.js";
+import { cancelledBookingsQuerySchema } from "../validation/owner/barberManagementValidation.js";
 import {
   ReviewScheduleRequest,
   EnableBarberMode,
@@ -32,6 +34,7 @@ import authenticate from "../middleware/Auth.js";
 import { requiredRoles } from "../middleware/Access.js";
 import requireOperatingBranch from "../middleware/requireOperatingBranch.js";
 import uploadSalonPhoto from "../middleware/uploadSalonPhoto.js";
+import { changeSalonImage } from "../controller/salonImageController.js";
 import {
   StartApplication,
   ListApplications,
@@ -182,6 +185,9 @@ router.get("/barbers", validateQuery(listBarbersQuerySchema), GetBarbersList);
 router.get("/statistics", validateQuery(ownerStatisticsQuerySchema), GetSalonStatistics);
 router.get("/barbers/:barberProfileId/statistics", validateParams(barberProfileIdParamSchema), validateQuery(ownerStatisticsQuerySchema), GetBarberStatistics);
 
+// Cancelled bookings of one salon
+router.get("/cancelled-bookings", validateQuery(cancelledBookingsQuerySchema), GetCancelledBookings);
+
 // Get Barber Details
 router.get("/barbers/:barberProfileId", validateParams(barberProfileIdParamSchema), GetBarberDetail);
 
@@ -255,6 +261,12 @@ router.patch(
 // ==========================================
 // Salon Management
 // ==========================================
+for (const kind of ["cover", "logo"]) {
+  router.put(`/salon/:branchId/${kind}`, validateParams(branchIdParamSchema),
+    uploadSalonPhoto, changeSalonImage(kind));
+  router.delete(`/salon/:branchId/${kind}`, validateParams(branchIdParamSchema),
+    changeSalonImage(kind));
+}
 router.put("/salon/:branchId/policy", validateParams(branchIdParamSchema), validateBody(updatePolicySchema), UpdateSalonPolicy);
 
 // Off-peak discount suggestions (P4-39)

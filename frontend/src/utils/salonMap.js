@@ -156,3 +156,29 @@ export function boundsOf(positions) {
 export const isOnePlace = bounds => !!bounds && bounds[2] - bounds[0] < 0.002 && bounds[3] - bounds[1] < 0.002;
 
 export const clampZoom = zoom => Math.max(3, Math.min(19, zoom));
+
+// ---------- area names ----------
+// One label per area, just under its southernmost salon so it does not cover the nameplates.
+// Where two labels would collide, the area with more salons keeps its label.
+export function areaLabels(salons, zoom) {
+  if (!(zoom >= 9.5)) return [];
+  const areas = new Map();
+  for (const salon of salons || []) {
+    const name = typeof salon?.area === 'string' ? salon.area.trim() : '';
+    const at = salonCoordinates(salon);
+    if (!name || !at) continue;
+    const key = name.toLowerCase();
+    if (!areas.has(key)) areas.set(key, { key, name, points: [] });
+    areas.get(key).points.push(at);
+  }
+  const kept = [];
+  for (const { key, name, points } of [...areas.values()].sort((a, b) => b.points.length - a.points.length)) {
+    const bounds = boundsOf(points);
+    const lng = points.reduce((sum, point) => sum + point[0], 0) / points.length;
+    const at = [lng, bounds[1]];
+    const pixel = toPixels(at, zoom);
+    if (kept.some(other => Math.abs(other.pixel[0] - pixel[0]) < 130 && Math.abs(other.pixel[1] - pixel[1]) < 30)) continue;
+    kept.push({ key, name, count: points.length, at, bounds, pixel });
+  }
+  return kept;
+}

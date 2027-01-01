@@ -52,7 +52,7 @@ Layered monolith: **route → (middleware) → controller → service → reposi
 ### Conventions
 
 - Response envelope — success: `{ success: true, message, data }`; error: `{ success: false, error: { code: "UPPER_SNAKE", message } }`. Match this in new controllers/middleware.
-- Booking domain (see `Trimly.md` for full rules): 30% deposit, 2-min barber-accept hold then 3-min payment hold, off-peak next-day flow with refund records on rejection, end time = start + sum of service durations. Booking statuses come from a `statusModel` dictionary seeded by `scripts/seedStatuses.js`/`statusSeeder.js` — seed it before booking flows work on a fresh DB.
+- Booking domain (see `Trimly.md` for full rules): 30% deposit, 2-min barber-accept hold then 5-min payment hold, off-peak next-day flow with refund records on rejection, end time = start + sum of service durations. Booking statuses come from a `statusModel` dictionary seeded by `scripts/seedStatuses.js`/`statusSeeder.js` — seed it before booking flows work on a fresh DB.
 - Notifications: in-app (cron job above), Expo push (`expo-server-sdk`), and WhatsApp reminders (`jobs/whatsappReminderJob.js`).
 - Git workflow (from `ParallelGithubWork.md`): branch off an up-to-date `main` (e.g. `p4-23-slot`), PR with `Closes #N`, reviewer approves, merge on GitHub, then pull `main` locally and delete the branch.
 

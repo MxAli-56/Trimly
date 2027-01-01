@@ -80,18 +80,22 @@ function harness(api, mocks = {}) {
   const branch = { selectedId: B, loaded: true };
   const store = state => Object.assign(selector => selector ? selector(state) : state, { getState: () => state });
   const load = loader({
+    zustand: require('./support/ui.cjs').zustand,
     react,
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    'assets/owner/cover.jpg': 1, 'assets/owner/calendar.png': 2,
     'services/api': api,
     'store/useAuthStore': store(auth),
     'store/useOwnerSalonStore': { __esModule: true, default: store(branch), activeSalonId: state => state.selectedId },
     'react-native': {
+      BackHandler: { addEventListener: () => ({ remove() {} }) },
       Alert: { alert: (...args) => alerts.push(args) }, Platform: { OS: 'android' },
       StyleSheet: { create: s => s },
       ...Object.fromEntries('View ScrollView Text Modal TextInput KeyboardAvoidingView Pressable ActivityIndicator TouchableOpacity RefreshControl'.split(' ').map(k => [k, k])),
     },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@react-navigation/native': {
-      useFocusEffect: fn => react.useEffect(fn, [fn]), useNavigation: () => ({}),
+      useFocusEffect: fn => react.useEffect(fn, [fn]), useNavigation: () => ({}), usePreventRemove() {},
     },
     ...mocks,
   });
@@ -448,9 +452,12 @@ test('a removal conflict opens the filtered bookings flow and never replays remo
   show().find(n => n.type === 'TextInput').props.onChangeText('Leaving');
   press('Confirm removal');
   assert.equal(h.calls.length, 1);
-  await h.alerts[0][2][1].onPress();
-  assert.match(h.alerts[1][1], /2 upcoming/);
-  h.alerts[1][2][1].onPress();
+  const dialog = show().find(n => n.props.dialog).props.dialog;
+  assert.equal(dialog.danger, true);
+  assert.equal(dialog.cancel, 'Keep barber');
+  await dialog.send();
+  assert.match(h.alerts[0][1], /2 upcoming/);
+  h.alerts[0][2][1].onPress();
   assert.equal(routes[0][0], 'OwnerBarberBookings');
   assert.equal(routes[0][1].barberProfileId, profile);
   assert.equal(routes[0][1].barberUserId, user);
@@ -469,11 +476,13 @@ test('a pending cancellation requires a reason and confirmation, and a lost resp
   show().find(n => n.type === 'TextInput').props.onChangeText('No cover');
   cancel().props.onPress();
   assert.equal(h.calls.length, 1);
-  assert.match(h.alerts[0][1], /Rs 300/);
-  await h.alerts[0][2][1].onPress();
+  const dialog = show().find(n => n.props.dialog).props.dialog;
+  assert.match(dialog.message, /Rs 300/);
+  assert.equal(dialog.danger, true);
+  await dialog.send();
   assert.equal(cancel(), undefined);
   assert.equal(h.calls.filter(call => call[0] === 'patch').length, 1);
-  assert.equal(h.alerts.length, 1);
+  assert.equal(h.alerts.length, 0);
   h.unmount();
 });
 test('a multi-salon owner must select an approved salon before the team mounts', () => {
@@ -510,13 +519,16 @@ test('the schedule editor keeps saved times and never switches a day on by itsel
   show();
   await next();
   const result = show();
-  const inputs = result.filter(n => n.type === 'TextInput');
-  assert.equal(inputs.length, 4);
-  assert.equal(inputs[0].props.value, '10:00');
-  assert.ok(inputs.every(n => n.props.editable === true));
+  assert.ok(result.some(n => n.props.children === '10:00 AM'));
+  assert.ok(result.some(n => n.props.children === '5:00 PM'));
   assert.ok(result.some(n => n.props.children === 'Save Schedule'));
-  // The other six days start as days off; the one saved working day stays on.
-  assert.equal(result.filter(n => n.props.children === 'Day off').length, 6);
+  const tabs = result.filter(n => n.props.accessibilityRole === 'tab');
+  assert.equal(tabs.length, 7);
+  for (const tab of tabs) {
+    tab.props.onPress();
+    const day = show().find(n => n.props.accessibilityRole === 'switch');
+    assert.equal(day.props.accessibilityState.checked, tab.props.accessibilityLabel === 'FRIDAY');
+  }
   h.unmount();
 });
 test('saving a first schedule posts it and says it is in use', async () => {
@@ -611,5 +623,224 @@ test('a booking with a different barber is never rendered for the selected profi
   const list = show();
   assert.equal(list.data.length, 0);
   assert.ok(nodes(list.ListEmptyComponent).some(n => String(n.props.children).includes('assignment changed')));
+  h.unmount();
+});
+
+test('Staff reads every page and counts a barber on leave as unavailable through the last day', async () => {
+  const h = fixture((method, url, config) => team(config.page, {
+    barbers: config.page === 1 ? [info] : [{ ...info, _id: other, isAvailable: true,
+      unavailableFrom: '2027-01-01', unavailableTo: '2027-01-03' }],
+  }));
+  const { roster } = h.load('screens/Owner/OwnerStaffScreen');
+  const { availableToday } = h.load('screens/Owner/Staff/StaffUI');
+  const rows = await roster(scope);
+  assert.deepEqual(rows.map(row => row._id), [profile, other]);
+  assert.equal(availableToday(rows[1], '2027-01-01'), false);
+  assert.equal(availableToday(rows[1], '2027-01-03'), false);
+  assert.equal(availableToday(rows[1], '2027-01-04'), true);
+  assert.equal(availableToday({ ...rows[1], isAvailable: false }, '2027-01-04'), false);
+  h.unmount();
+});
+
+test('assignment dialog names the chosen barber, checks again on confirm and sends only once', async () => {
+  const h = fixture(method => method === 'patch' ? assigned() : options());
+  const Modal = h.load('screens/Owner/Staff/SubstituteModal').default;
+  let refreshed = 0;
+  const show = () => nodes(h.render(() => Modal({ scope, booking, close() {}, refresh() { refreshed++; } })));
+  show();
+  await next();
+  show().find(n => n.props.accessibilityRole === 'radio').props.onPress();
+  show().find(n => n.type === 'TextInput').props.onChangeText('Away today');
+  show().find(n => n.type === 'Pressable' && nodes(n).some(t => t.props.children === 'Assign to Second')).props.onPress();
+  const dialog = show().find(n => n.props.dialog).props.dialog;
+  assert.equal(dialog.title, 'Assign to Second?');
+  assert.equal(h.calls.length, 1);
+  await Promise.all([dialog.send(), dialog.send()]);
+  assert.deepEqual(h.calls.map(c => c[0]), ['get', 'get', 'patch']);
+  assert.equal(refreshed, 1);
+  h.unmount();
+});
+
+function hubVisit(server) {
+  const messages = [];
+  const h = fixture(server, {
+    'services/statisticsService': {}, 'components/shared/ToastHost': () => null,
+    'utils/toast': { toast: { success: value => messages.push(value) } },
+  });
+  const { VisitDetails } = h.load('screens/Owner/Hub/OwnerAppointmentsDetailsScreen');
+  const visit = { bookingId, barberProfileId: profile, bookingDate: booking.bookingDate, startTime: booking.startTime };
+  const navigation = { goBack: () => messages.push('back') };
+  const render = () => nodes(h.render(() => VisitDetails({ scope, visit, navigation })));
+  const cancel = () => render().find(n => n.props.title === 'Cancel booking');
+  const prompt = () => render().find(n => n.type.name === 'Confirmation')?.props.prompt;
+  return { ...h, render, cancel, prompt, messages };
+}
+
+const upcomingResponse = (fields = {}) => ok({ count: 1, bookings: [{
+  ...booking, barber: { _id: user, name: 'Test barber' }, customer: { name: 'Customer' }, ...fields,
+}] });
+
+test('Hub details require a reason, confirmation and a live assignment before cancelling once', async () => {
+  const h = hubVisit((method, url) => method === 'patch' ? cancelled() :
+    url.endsWith('/needs-substitute') ? upcomingResponse() : options());
+  h.render();
+  await next();
+  assert.equal(h.cancel().props.disabled, true);
+  h.render().find(n => n.type === 'TextInput').props.onChangeText(' Salon closing ');
+  assert.equal(h.cancel().props.disabled, false);
+  h.cancel().props.onPress();
+  assert.equal(h.calls.length, 1);
+  const prompt = h.prompt();
+  assert.match(prompt.message, /Rs. 300/);
+  await Promise.all([prompt.confirm(), prompt.confirm()]);
+  assert.deepEqual(h.calls.map(row => row[0]), ['get', 'get', 'patch']);
+  assert.deepEqual(h.calls[2], ['patch', '/api/owner/bookings/' + bookingId + '/cancel',
+    { branchId: B, reason: 'Salon closing' }]);
+  assert.equal(h.messages[0], 'back');
+  assert.match(h.messages[1], /Refund pending: Rs. 300/);
+  h.unmount();
+});
+
+test('a changed slot or a booking missing from the eligible list has no cancellation button', async () => {
+  for (const response of [upcomingResponse({ startTime: '12:00' }), ok({ count: 0, bookings: [] })]) {
+    const h = hubVisit(() => response);
+    h.render();
+    await next();
+    assert.equal(h.cancel(), undefined);
+    assert.ok(h.render().some(n => n.props.title === 'Try again'));
+    assert.equal(h.calls.length, 1);
+    h.unmount();
+  }
+});
+
+test('a stale Hub cancellation confirmation cannot write to another salon', async () => {
+  const h = hubVisit(() => upcomingResponse());
+  h.render();
+  await next();
+  h.render().find(n => n.type === 'TextInput').props.onChangeText('Salon closing');
+  h.cancel().props.onPress();
+  const prompt = h.prompt();
+  h.branch.selectedId = A;
+  await prompt.confirm();
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(h.messages, []);
+  h.unmount();
+});
+
+test('an unconfirmed Hub cancellation never indicates a successful refund or offers another write', async () => {
+  const h = hubVisit((method, url) => method === 'patch' ? cancelled({ refundedAmount: 1 }) :
+    url.endsWith('/needs-substitute') ? upcomingResponse() : options());
+  h.render();
+  await next();
+  h.render().find(n => n.type === 'TextInput').props.onChangeText('Salon closing');
+  h.cancel().props.onPress();
+  await h.prompt().confirm();
+  assert.equal(h.cancel(), undefined);
+  assert.ok(h.render().some(n => n.props.title === 'Return to Hub'));
+  assert.deepEqual(h.messages, []);
+  h.unmount();
+});
+
+test('leave reassignment uses Karachi dates, both endpoints and only the affected barber', () => {
+  const { affectedByLeave } = fixture().load('screens/Owner/Staff/OwnerBarberBookingsScreen');
+  const last = { ...booking, bookingDate: '2027-01-03T00:00:00Z' };
+  const rows = [booking, last, { ...booking, barberId: replacement }, { ...booking, bookingDate: '2027-01-04' }];
+  assert.deepEqual(affectedByLeave(rows, { leaveBarberId: user, leaveFrom: '2027-01-01', leaveTo: '2027-01-03' }), [booking, last]);
+  assert.equal(affectedByLeave(rows, {}), rows);
+});
+
+test('profile can retry a failed count and refresh active services together', async () => {
+  let reads = 0;
+  const h = fixture(null, {
+    'services/ownerStaffService': { getBarbers: async () => {
+      if (++reads === 1) throw new Error('offline');
+      return { total: 3 };
+    } },
+    'services/salonService': { getSalonServices: async () => [{ isActive: reads === 2 }] },
+  });
+  const useSummary = h.load('screens/Owner/Profile/useProfileSummary').default;
+  const show = () => h.render(() => useSummary(A, B, 'token'));
+  try {
+    show();
+    await next();
+    assert.match(show().error, /team size/);
+    assert.equal(show().services.length, 0);
+    show().reload();
+    show();
+    await next();
+    assert.equal(show().total, 3);
+    assert.equal(show().error, '');
+    assert.equal(show().services.length, 1);
+  } finally { h.unmount(); }
+});
+
+test('Staff cards, input text and muted accents follow the active owner theme', () => {
+  const h = fixture();
+  const { useStaffStyle } = h.load('screens/Owner/Staff/StaffUI');
+  const light = h.render(useStaffStyle);
+  h.load('theme/useTheme').setTheme('graphite');
+  const night = h.render(useStaffStyle);
+  assert.notEqual(light.s.card.backgroundColor, night.s.card.backgroundColor);
+  assert.notEqual(light.s.input.color, night.s.input.color);
+  assert.equal(light.s.glass.borderColor, night.gold);
+  assert.equal(night.s.glass.borderColor, night.gold);
+  h.unmount();
+});
+
+test('saving leave opens affected bookings only when the server reports conflicts', async () => {
+  for (const count of [0, 2]) {
+    const routes = [];
+    const navigation = { navigate: (...args) => routes.push(args) };
+    const day = '2099-12-22';
+    const h = fixture(method => method === 'patch' ? awayReply(day, day, count) : ok(info),
+      { '@react-navigation/native': { useNavigation: () => navigation,
+        useRoute: () => ({ params: { scope, barberProfileId: profile } }),
+        useFocusEffect: fn => h.react.useEffect(fn, [fn]) } });
+    const Details = h.load('screens/Owner/Staff/OwnerBarberDetailsScreen').default;
+    const show = () => nodes(h.render(Details));
+    const press = label => show().find(n => n.type === 'Pressable' && nodes(n).some(t => t.props.children === label)).props.onPress();
+    show();
+    await next();
+    press('Set leave');
+    show().find(n => n.props.label === 'First day').props.change(day);
+    show().find(n => n.type === 'TextInput').props.onChangeText('Family event');
+    await press('Save leave');
+    assert.equal(h.calls.length, 2);
+    assert.deepEqual(routes, count ? [['OwnerBarberBookings', {
+      scope, barberName: info.name, leaveBarberId: user, leaveFrom: day, leaveTo: day,
+    }]] : []);
+    h.unmount();
+  }
+});
+
+test('Back stays guarded while leave conflicts are loading or unresolved and releases after refresh', () => {
+  let guarded, back, reads = 0;
+  const state = { loading: true, reload: () => reads++ };
+  const h = fixture(null, {
+    '@react-navigation/native': { usePreventRemove: (active, callback) => { guarded = active; back = callback; } },
+    'screens/Owner/Staff/useOwnerStaff': { useStaffScope: () => scope, useStaffRead: () => state },
+    'react-native': { FlatList: 'FlatList', View: 'View', Text: 'Text', Pressable: 'Pressable',
+      Alert: { alert: (...args) => h.alerts.push(args) }, RefreshControl: 'RefreshControl',
+      ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: s => s } },
+  });
+  const Screen = h.load('screens/Owner/Staff/OwnerBarberBookingsScreen').default;
+  const route = { params: { scope, leaveBarberId: user } };
+  const show = () => h.render(() => Screen({ navigation: {}, route }));
+  show();
+  assert.equal(guarded, true);
+  state.loading = false;
+  state.data = [booking];
+  show();
+  assert.equal(guarded, true);
+  back();
+  h.alerts[0][2][0].onPress();
+  assert.equal(reads, 1);
+  state.data = [];
+  show();
+  assert.equal(guarded, false);
+  state.data = [booking];
+  route.params = { scope };
+  show();
+  assert.equal(guarded, false);
   h.unmount();
 });

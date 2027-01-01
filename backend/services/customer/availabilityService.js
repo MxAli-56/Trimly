@@ -24,6 +24,7 @@ import {
   HOLD_STATUSES,
   isBlockingStatus,
 } from "../../config/bookingRules.js";
+import { clock12 } from "../../utils/karachiTime.js";
 
 const MINUTES_PER_DAY = 24 * 60;
 
@@ -182,7 +183,8 @@ export const loadAvailabilityContext = async (barberId, serviceIds) => {
 };
 
 // Calculates the slots of one day from a context loaded by loadAvailabilityContext.
-export const computeDayAvailability = async (context, date) => {
+// customStart: a time the customer typed, listed (and judged) like any other.
+export const computeDayAvailability = async (context, date, customStart) => {
   const {
     barberId,
     barber,
@@ -374,44 +376,23 @@ export const computeDayAvailability = async (context, date) => {
     addGapStart(leave.end);
   }
 
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(customStart ?? "")) {
+    const minutes = toMinutes(customStart);
+    if (minutes >= workStart && minutes < workEnd) candidateStarts.add(minutes);
+  }
+
   const sortedStarts = Array.from(candidateStarts).sort((a, b) => a - b);
   const availableSlots = [];
 
+  const notEnoughTime = `Unavailable times do not have enough free time for your ${serviceDurationMinutes} min service.`;
+
+  // Every start time of the working day is listed. One that cannot be booked says why.
   for (const start of sortedStarts) {
     const blockedEnd = start + totalBlockedDuration;
     const serviceEnd = start + serviceDurationMinutes;
 
+    // Times that have already passed are of no use to anyone.
     if (date === now.date && start <= now.minutes) {
-      continue;
-    }
-
-    if (overlapsLeave(leaveWindows, start, serviceEnd)) {
-      continue;
-    }
-
-    if (salonRefusal(salon, date, start, serviceEnd)) {
-      continue;
-    }
-
-    // Off-peak: the barber needs time to answer before the appointment.
-    if (
-      isOffPeak &&
-      new Date(`${date}T${toTime(start)}:00+05:00`).getTime() - Date.now() <=
-        60 * 60 * 1000
-    ) {
-      continue;
-    }
-
-    // A slot may run past closing time, but only up to the allowed overshoot,
-    // and never past midnight (a booking cannot span two days).
-    if (
-      serviceEnd - workEnd > MAX_CLOSING_OVERSHOOT_MINUTES ||
-      blockedEnd > MINUTES_PER_DAY
-    ) {
-      continue;
-    }
-
-    if (hasBreak && start < breakEnd && blockedEnd > breakStart) {
       continue;
     }
 
@@ -428,7 +409,52 @@ export const computeDayAvailability = async (context, date) => {
       !isOffPeak &&
       conflicting.every((b) => HOLD_STATUSES.includes(b.statusId?.name));
 
-    if (conflicting.length > 0 && !inProgress) {
+    // "Booked", "Break" or "On leave" means the barber is taken at that very time;
+    // a free time that the whole service does not fit into is "not enough time".
+    let closedReason = null;
+    if (
+      !inProgress &&
+      conflicting.some(
+        (b) => start >= toMinutes(b.startTime) && start < toMinutes(b.endTime),
+      )
+    ) {
+      closedReason = "BOOKED";
+    } else if (leaveWindows.some((l) => start >= l.start && start < l.end)) {
+      closedReason = "BARBER_ON_LEAVE";
+    } else if (hasBreak && start >= breakStart && start < breakEnd) {
+      closedReason = "BARBER_ON_BREAK";
+    } else if (salonRefusal(salon, date, start, serviceEnd)) {
+      // Outside the salon's opening hours.
+      closedReason = salonRefusal(salon, date, start, serviceEnd);
+    } else if (
+      (conflicting.length > 0 && !inProgress) ||
+      overlapsLeave(leaveWindows, start, serviceEnd) ||
+      (hasBreak && start < breakEnd && blockedEnd > breakStart) ||
+      // A slot may run past closing time, but only up to the allowed overshoot,
+      // and never past midnight (a booking cannot span two days).
+      serviceEnd - workEnd > MAX_CLOSING_OVERSHOOT_MINUTES ||
+      blockedEnd > MINUTES_PER_DAY
+    ) {
+      closedReason = "NOT_ENOUGH_TIME";
+    } else if (
+      // Off-peak: the barber needs time to answer before the appointment.
+      isOffPeak &&
+      new Date(`${date}T${toTime(start)}:00+05:00`).getTime() - Date.now() <=
+        60 * 60 * 1000
+    ) {
+      closedReason = "TOO_SOON";
+    }
+
+    if (closedReason) {
+      availableSlots.push({
+        startTime: toTime(start),
+        endTime: toTime(Math.min(serviceEnd, MINUTES_PER_DAY)),
+        blockedUntil: toTime(Math.min(blockedEnd, MINUTES_PER_DAY)),
+        endsAfterClosing: serviceEnd > workEnd,
+        isAvailable: false,
+        unavailableReason: closedReason,
+        ...(closedReason === "NOT_ENOUGH_TIME" && { message: notEnoughTime }),
+      });
       continue;
     }
 
@@ -438,15 +464,13 @@ export const computeDayAvailability = async (context, date) => {
       (b) => start < toMinutes(b.endTime) && serviceEnd > toMinutes(b.startTime),
     );
 
-    if (inProgress && brk) continue;
-
     availableSlots.push({
       startTime: toTime(start),
       endTime: toTime(serviceEnd),
       blockedUntil: toTime(blockedEnd),
       endsAfterClosing: serviceEnd > workEnd,
       isAvailable: !brk && !inProgress,
-      ...(inProgress && {
+      ...(inProgress && !brk && {
         unavailableReason: "SLOT_IN_PROGRESS",
         canJoinQueue: true,
         message: "This slot is already in progress. You can join the queue.",
@@ -455,8 +479,8 @@ export const computeDayAvailability = async (context, date) => {
         unavailableReason: "BARBER_ON_BREAK",
         message:
           start >= toMinutes(brk.startTime)
-            ? `Barber is on break (${brk.reason}) until ${brk.endTime}.`
-            : `Your service takes ${serviceDurationMinutes} min and the barber's break starts at ${brk.startTime}. Reduce services or pick another slot.`,
+            ? `Barber is on break (${brk.reason}) until ${clock12(brk.endTime)}.`
+            : `Your service takes ${serviceDurationMinutes} min and the barber's break starts at ${clock12(brk.startTime)}. Reduce services or pick another slot.`,
         break: {
           startTime: brk.startTime,
           endTime: brk.endTime,

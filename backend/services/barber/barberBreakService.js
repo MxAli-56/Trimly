@@ -8,6 +8,7 @@ import * as barberScheduleRepository from "../../repository/barberScheduleReposi
 import * as barberLeaveRepository from "../../repository/barberLeaveRepository.js";
 import { getIO } from "../../config/socket.js";
 import { isBlockingStatus } from "../../config/bookingRules.js";
+import { clock12 } from "../../utils/karachiTime.js";
 
 const MAX_BREAK_MINUTES = 60;
 const DEFAULT_MIN_BREAK_MINUTES = 15;
@@ -264,8 +265,8 @@ export const takeBreak = async (barberUserId, payload) => {
     durationMinutes: newBreak.durationMinutes,
     reason: newBreak.reason,
     message: startsNow
-      ? `Break started. You are on break until ${endTime}.`
-      : `Break booked from ${toTime(start)} to ${endTime}.`,
+      ? `Break started. You are on break until ${clock12(endTime)}.`
+      : `Break booked from ${clock12(toTime(start))} to ${clock12(endTime)}.`,
   };
 };
 

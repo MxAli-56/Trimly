@@ -5,13 +5,15 @@ import {
   Text,
   ScrollView,
   Pressable,
-  StyleSheet,
+  Image,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import Colors from '../../../constants/Colors';
+import { useOwnerStyle } from '../Profile/profileStyles';
+import { hoursLabel } from '../../../utils/ownerHours';
+import { karachiDate, clock12 } from '../../../utils/bookingUtils';
 import SalonSwitcher from '../../../components/Owner/SalonSwitcher';
 import useOwnerSalonInfo from '../../../hooks/useOwnerSalonInfo';
 import { useReviewSalon } from '../../../hooks/useReviewPage';
@@ -30,7 +32,7 @@ const DAYS = [
 const dayLabel = (entry) => {
   if (!entry) return { text: 'Not set', open: false };
   if (entry.isClosed) return { text: 'Closed', open: false };
-  if (entry.openTime && entry.closeTime) return { text: `${entry.openTime} to ${entry.closeTime}`, open: true };
+  if (entry.openTime && entry.closeTime) return { text: [entry.openTime, entry.closeTime].map(t => clock12(t).replace(':00 ', ' ')).join(' – '), open: true };
   return { text: 'Not set', open: false };
 };
 
@@ -42,185 +44,57 @@ const OwnerStoreHoursScreen = ({ navigation }) => {
   const active = salon.salons.find((row) => row._id === salon.branchId);
   const several = salon.salons.length > 1;
 
-  let body;
-  if (!salon.branchId) {
-    body = (
-      <Text style={styles.stateText}>
-        {salon.loading ? 'Loading your salons…' : several ? 'Choose a salon to see its hours.' : 'No approved salon is registered to this account.'}
-      </Text>
-    );
-  } else if (loading) {
-    body = <ActivityIndicator color={Colors.secondary} style={styles.loader} />;
-  } else if (error) {
-    body = (
-      <View style={styles.state}>
-        <Text style={styles.stateText}>{error}</Text>
-        <Pressable style={touch(styles.retry)} onPress={reload} accessibilityRole="button">
-          <Text style={styles.retryText}>Try again</Text>
-        </Pressable>
-      </View>
-    );
-  } else if (notSet || !hours) {
-    body = (
-      <Text style={styles.stateText}>
-        {notSet ? 'Opening hours have not been set for this salon.' : 'This salon\'s opening hours cannot be shown.'}
-      </Text>
-    );
-  } else {
-    body = DAYS.map(([key, name]) => {
-      const day = dayLabel(hours.find((entry) => entry?.dayOfWeek === key));
-      return (
-        <View key={key} style={styles.dayCard} accessible accessibilityLabel={`${name}: ${day.text}`}>
-          <Text style={styles.dayName}>{name}</Text>
-          <Text style={[styles.dayTime, !day.open && styles.dayTimeOff]}>{day.text}</Text>
-        </View>
-      );
-    });
-  }
-
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Pressable
-          style={touch(styles.backButton)}
-          onPress={() => navigation.goBack()}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="arrow-back" size={22} color={Colors.text} />
-        </Pressable>
-
-        <View style={styles.headerText}>
-          <Text style={styles.headerTitle} accessibilityRole="header">Store hours</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>{active?.name || 'Your salon'}</Text>
-        </View>
-        {several && (
-          <Pressable style={touch(styles.change)} onPress={() => setSwitching(true)} accessibilityRole="button"
-            accessibilityLabel="Change salon">
-            <Text style={styles.changeText}>Change salon</Text>
-          </Pressable>
-        )}
-      </View>
-
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {body}
-
-        <View style={styles.notice}>
-          <Ionicons name="information-circle-outline" size={20} color={Colors.secondary} />
-          <Text style={styles.noticeText}>
-            These are the hours customers see. They cannot be changed from the app yet.
-          </Text>
-        </View>
-      </ScrollView>
-
-      <SalonSwitcher visible={switching} salons={salon.salons} activeId={salon.branchId} onSelect={salon.select}
-        onClose={() => setSwitching(false)} />
-    </SafeAreaView>
-  );
+  const { s, c, bronze } = useOwnerStyle();
+  const [now, tick] = useState(Date.now());
+  React.useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const today = (new Date(karachiDate(now)).getUTCDay() + 6) % 7;
+  const status = hoursLabel(hours, now);
+  return <SafeAreaView style={s.root} edges={['top']}>
+    <View style={s.header}>
+      <Pressable style={touch(ui.iconButton)} onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+        <Ionicons name="chevron-back" size={24} color={c.onGlass} /></Pressable>
+      <Text style={[s.title, s.flex]}>Opening hours</Text>
+    </View>
+    <ScrollView style={s.page} contentContainerStyle={s.body}>
+      <Pressable style={touch([s.row, s.paper, { padding: 14 }])} disabled={!several}
+        onPress={() => setSwitching(true)} accessibilityLabel={several ? 'Change salon' : undefined}>
+        <Ionicons name="location-outline" size={25} color={bronze} />
+        <View style={s.flex}><Text style={s.text}>{active?.name || 'Choose a salon'}</Text>
+          {!!active && <Text style={s.sub}>{[active.area, active.city].filter(Boolean).join(', ') || active.address}</Text>}</View>
+        {several && <Ionicons name="chevron-down" size={21} color={c.text} />}
+      </Pressable>
+      {loading || salon.loading ? <ActivityIndicator color={bronze} /> : error || salon.error ?
+        <><Text style={s.error}>{error || salon.error}</Text>
+          <Pressable style={touch(s.button)} onPress={salon.error ? salon.load : reload}><Text style={s.buttonText}>Try again</Text></Pressable></>
+        : !active ? <Text style={s.sub}>{several ? 'Choose a salon to see its hours.' : 'No approved salon is registered to this account.'}</Text>
+        : notSet || !hours ? <Text style={s.sub}>{notSet ? 'Opening hours have not been set for this salon.' : 'Hours unavailable.'}</Text>
+        : <>
+          <View style={s.banner}>
+            <Text style={[s.title, s.flex]}>{status === 'View hours' ? 'Hours not set today' : status}</Text>
+            <Image source={require('../../../assets/owner/clock.png')} style={s.illustration} resizeMode="contain" />
+          </View>
+          <View style={[s.paper, { padding: 12 }]}>
+            {DAYS.map(([key, name], i) => {
+              const day = dayLabel(hours.find(entry => entry?.dayOfWeek === key));
+              return <View key={key} style={[s.row, { padding: 12, minHeight: 53 }, i > 0 && s.line,
+                today === i && { backgroundColor: c.soft, borderRadius: 10 }]}>
+                <Text style={[s.text, s.flex]}>{name}</Text>
+                <Text style={[day.open ? s.text : s.sub, { flexShrink: 1 }]}>{day.text}</Text>
+              </View>;
+            })}
+            <View style={[s.row, s.line]}>
+              <Ionicons name="information-circle-outline" size={24} color={bronze} />
+              <Text style={s.sub}>These are the hours customers see. Opening hours are view-only.</Text>
+            </View>
+          </View>
+        </>}
+    </ScrollView>
+    <SalonSwitcher visible={switching} salons={salon.salons} activeId={salon.branchId} onSelect={salon.select}
+      onClose={() => setSwitching(false)} />
+  </SafeAreaView>;
 };
-
-const styles = StyleSheet.create({
-  container: { flex: 1, ...ui.canvas },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    gap: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerText: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginTop: 3,
-  },
-  change: {
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  changeText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.secondary,
-  },
-  content: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  loader: {
-    marginVertical: 40,
-  },
-  state: {
-    alignItems: 'center',
-  },
-  stateText: {
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-    color: Colors.text,
-    marginVertical: 24,
-  },
-  retry: { paddingHorizontal: 22, ...ui.action },
-  retryText: {
-    color: Colors.accent,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  dayCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    minHeight: 56,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginBottom: 10,
-    ...ui.card,
-  },
-  dayName: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  dayTime: {
-    fontSize: 15,
-    color: Colors.text,
-  },
-  dayTimeOff: {
-    color: Colors.textSecondary,
-  },
-  notice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surfaceSecondary,
-    padding: 14,
-    borderRadius: 12,
-    gap: 10,
-    marginTop: 12,
-  },
-  noticeText: {
-    flex: 1,
-    color: Colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-});
 
 export default OwnerStoreHoursScreen;

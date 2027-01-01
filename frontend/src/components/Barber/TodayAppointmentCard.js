@@ -10,6 +10,7 @@ import {
 import formatDuration from '../../utils/formatDuration';
 import RiskBadge from './RiskBadge';
 import { t } from '../../utils/barberText';
+import { time12 } from '../../utils/bookingUtils';
 
 const TodayAppointmentCard = ({ appointment, onPress }) => {
   if (!appointment) return null;
@@ -28,6 +29,9 @@ const TodayAppointmentCard = ({ appointment, onPress }) => {
 
   const getTime = (value) => {
     if (!value) return 'Time not available';
+
+    // The server sends a plain 24-hour time such as "14:30".
+    if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(value)) return time12(value);
 
     // Already formatted time, e.g. 10:30 AM
     if (typeof value === 'string' && /AM|PM/i.test(value)) {

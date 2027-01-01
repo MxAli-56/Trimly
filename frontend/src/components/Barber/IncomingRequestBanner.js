@@ -11,6 +11,7 @@ import useRequestAlert from '../../hooks/useRequestAlert';
 import useRespondToRequest from '../../hooks/useRespondToRequest';
 import IncomingRequestSheet from './IncomingRequestSheet';
 import { t } from '../../utils/barberText';
+import { time12 } from '../../utils/bookingUtils';
 
 // Where the request is already on screen with its own buttons, nothing is added on top.
 const DETAILS = 'BookingRequestDetails';
@@ -96,7 +97,7 @@ export default function IncomingRequestBanner() {
           </Text>
 
           <Text style={styles.meta} numberOfLines={1}>
-            {request.date}, {request.startTime} - {request.endTime}
+            {request.date}, {time12(request.startTime) || request.startTime} - {time12(request.endTime) || request.endTime}
           </Text>
         </View>
 

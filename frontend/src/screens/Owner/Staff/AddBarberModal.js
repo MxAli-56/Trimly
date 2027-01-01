@@ -1,12 +1,10 @@
+import { Sheet, useStaffStyle } from './StaffUI';
 import { ui, touch } from '../../../theme/luxury';
 
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -14,13 +12,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
-import Colors from '../../../constants/Colors';
 import useSalonForm from '../../../hooks/useSalonForm';
 import staff from '../../../services/ownerStaffService';
 import { useStaffScope, useStaffWrite } from './useOwnerStaff';
 import { toast } from '../../../utils/toast';
 
 const AddBarberModal = ({ route }) => {
+  const { p, s, c, bronze } = useStaffStyle();
   const navigation = useNavigation();
   const scope = useStaffScope(route?.params?.scope || {});
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -38,191 +36,25 @@ const AddBarberModal = ({ route }) => {
     }
   )();
 
-  return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => navigation.goBack()}
-          style={touch(styles.closeButton)}
-        >
-          <Ionicons name="close" size={22} color={Colors.text} />
-        </Pressable>
-
-        <Text style={styles.headerTitle}>Add Barber</Text>
-
-        <View style={styles.closeButton} />
-      </View>
-
-      <View style={styles.content}>
-        <View style={styles.iconContainer}>
-          <Ionicons
-            name="person-add-outline"
-            size={30}
-            color={Colors.secondary}
-          />
-        </View>
-
-        <Text style={styles.title}>Grow your team</Text>
-
-        <Text style={styles.description}>
-          Enter the phone number linked to the barber's Trimly account.
-          They must already be registered as a barber.
-        </Text>
-
-        <Text style={styles.label}>Barber's phone number</Text>
-
-        <View style={[styles.inputContainer, error && styles.inputError]}>
-          <Ionicons
-            name="call-outline"
-            size={19}
-            color={Colors.textMuted}
-          />
-
-          <TextInput
-            style={styles.input}
-            value={scope ? phoneNumber : ''}
-            onChangeText={(value) => {
-              setPhoneNumber(value);
-              if (error) clearError();
-            }}
-            placeholder="+923001234567"
-            placeholderTextColor={Colors.textMuted}
-            keyboardType="phone-pad"
-            autoCapitalize="none"
-            editable={!actionLoading}
-          />
-        </View>
-
-        {(!scope || error) && <Text style={styles.errorText}>{scope ? error : 'Return to Staff and choose your salon again.'}</Text>}
-
-        <View style={styles.infoRow}>
-          <Ionicons
-            name="information-circle-outline"
-            size={17}
-            color={Colors.textSecondary}
-          />
-          <Text style={styles.infoText}>
-            Make sure the number belongs to the barber's registered account.
-          </Text>
-        </View>
-
-        <Pressable
-          style={touch([
-            styles.submitButton,
-            actionLoading && styles.submitDisabled,
-          ])}
-          onPress={handleAddBarber}
-          disabled={actionLoading}
-        >
-          {busy ? (
-            <ActivityIndicator color={Colors.white} />
-          ) : (
-            <>
-              <Text style={styles.submitText}>Add to Team</Text>
-              <Ionicons
-                name="arrow-forward"
-                size={18}
-                color={Colors.white}
-              />
-            </>
-          )}
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
-  );
+  return <Sheet title="Add barber" icon="person-add-outline" close={() => navigation.goBack()} busy={busy}>
+    <Text style={s.muted}>Enter the phone number the barber uses on Trimly.</Text>
+    <Text style={p.text}>Phone number</Text>
+    <View style={[s.input, p.row, { paddingVertical: 0 }]}>
+      <Ionicons name="call-outline" size={21} color={bronze} />
+      <TextInput style={{ flex: 1, fontSize: 17, minHeight: 50, color: c.text }} accessibilityLabel="Phone number"
+        value={scope ? phoneNumber : ''} onChangeText={value => { setPhoneNumber(value); clearError(); }}
+        placeholderTextColor={c.muted} placeholder="+92 300 1234567" keyboardType="phone-pad" editable={!actionLoading} />
+    </View>
+    {(!scope || error) && <Text style={s.error}>{scope ? error : 'Return to Staff and choose your salon again.'}</Text>}
+    <View style={p.row}>
+      <Ionicons name="information-circle-outline" size={21} color={bronze} />
+      <Text style={s.muted}>They need a Trimly barber account.</Text>
+    </View>
+    <Pressable style={touch([s.button, p.row, actionLoading && { opacity: 0.6 }])} onPress={handleAddBarber} disabled={actionLoading}>
+      {busy ? <ActivityIndicator color={c.onGlass} /> : <><Text style={ui.actionText}>Add to team</Text>
+        <Ionicons name="arrow-forward" size={19} color={c.onGlass} /></>}
+    </Pressable>
+  </Sheet>;
 };
-
-const styles = StyleSheet.create({
-  container: { flex: 1, ...ui.canvas },
-  header: {
-    height: 58,
-    paddingHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  closeButton: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  content: {
-    padding: 24,
-    paddingTop: 35,
-  },
-  iconContainer: {
-    width: 62,
-    height: 62,
-    borderRadius: 18,
-    backgroundColor: Colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 22,
-  },
-  title: {
-    fontSize: 25,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  description: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    lineHeight: 21,
-    marginTop: 9,
-    marginBottom: 30,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.text,
-    marginBottom: 9,
-  },
-  inputContainer: { height: 52, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 14, ...ui.field },
-  inputError: {
-    borderColor: Colors.error,
-  },
-  input: {
-    flex: 1,
-    fontSize: 14,
-    color: Colors.text,
-  },
-  errorText: {
-    color: Colors.error,
-    fontSize: 12,
-    marginTop: 8,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    marginTop: 17,
-  },
-  infoText: {
-    flex: 1,
-    color: Colors.textSecondary,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  submitButton: { height: 52, marginTop: 30, flexDirection: 'row', gap: 10, ...ui.action },
-  submitDisabled: {
-    opacity: 0.65,
-  },
-  submitText: {
-    color: Colors.white,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-});
 
 export default AddBarberModal;

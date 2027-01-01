@@ -653,12 +653,13 @@ export const getAvailableDates = async (req, res) => {
 export const getAvailableSlots = async (req, res) => {
   try {
     const { barberId } = req.params;
-    const { date, serviceIds } = req.query;
+    const { date, serviceIds, time } = req.query;
 
     const data = await fetchAvailableSlots(
       barberId,
       date,
       serviceIds,
+      time,
     );
 
     return res.status(200).json({

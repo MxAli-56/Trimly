@@ -25,6 +25,7 @@ import useNotificationStore from '../../../store/useNotificationStore';
 import { useThemedStyles } from '../../../theme/useTheme';
 import useMotionEnabled from '../../../hooks/useMotionEnabled';
 import { toast } from '../../../utils/toast';
+import DeleteAccountModal from '../../../components/shared/DeleteAccountModal';
 
 // Loyalty notices already opened. A remounted profile must not open one again.
 const openedNotices = new WeakSet();
@@ -158,12 +159,6 @@ const CustomerProfileScreen = ({ route } = {}) => {
         'Our privacy policy and booking terms will be available here.',
       icon: 'document-text-outline',
     },
-    delete: {
-      title: 'Delete Account',
-      message:
-        'Account deletion is not currently available. Your account and personal data have not been changed.',
-      icon: 'trash-outline',
-    },
   };
 
   const openModal = (modal) => {
@@ -271,6 +266,7 @@ const CustomerProfileScreen = ({ route } = {}) => {
         </View>
       </ScrollView>
 
+      {activeModal === 'delete' && <DeleteAccountModal onClose={closeModal} />}
       {activeModal === rewardsKey && !!account && !!token && (
         <Rewards key={account} account={account} summary={summary} close={closeModal} noticeOrder={noticeOrder} />
       )}

@@ -24,6 +24,10 @@ import { serverNow } from '../../utils/serverClock';
 import { t } from '../../utils/barberText';
 import { toast } from '../../utils/toast';
 
+// Match EARLY_START_MINUTES and NO_SHOW_GRACE_MINUTES on the server.
+const EARLY_START_MS = 10 * 60 * 1000;
+const NO_SHOW_GRACE_MS = 10 * 60 * 1000;
+
 export default function ServiceInProgressScreen({ route, navigation }) {
     const { booking } = route.params;
     const id = booking._id || booking.bookingId;
@@ -34,10 +38,29 @@ export default function ServiceInProgressScreen({ route, navigation }) {
     const [now, setNow] = useState(serverNow());
     const [customerPresent, setCustomerPresent] = useState(false);
     const serviceStarted = detail?.status === 'IN_PROGRESS';
-    const tooEarly = !(atSalon(detail?.date, detail?.startTime) <= now);
+    const tooEarly = !(atSalon(detail?.date, detail?.startTime) - EARLY_START_MS <= now);
     const locked = isBusy || (serviceStarted
         ? !(Number.isFinite(detail.remainingAmount) && detail.remainingAmount >= 0)
         : detail?.status !== 'CONFIRMED' || tooEarly || !customerPresent);
+
+    // A no-show can be marked once the start time has passed by the server's 10-minute grace.
+    const startsAt = atSalon(detail?.date, detail?.startTime);
+    const noShowShown = detail?.status === 'CONFIRMED' && startsAt <= now;
+    const graceLeft = Math.max(0, Math.ceil((startsAt + NO_SHOW_GRACE_MS - now) / 1000));
+
+    const handleNoShow = () => {
+        if (isBusy || graceLeft > 0) return;
+        Alert.alert(t('Mark as no-show?'), t('The customer forfeits the deposit.'), [
+            { text: t('Back'), style: 'cancel' },
+            { text: t('Mark no-show'), style: 'destructive', onPress: () => {
+                if (!current()) return;
+                run('NO_SHOW', null, () => {
+                    toast.success(t('Marked as no-show'));
+                    navigation.goBack();
+                });
+            } },
+        ]);
+    };
 
     useEffect(() => {
         let active = true;
@@ -198,8 +221,8 @@ export default function ServiceInProgressScreen({ route, navigation }) {
                     <DetailRow label="Service" value={services} />
 
                     <DetailRow
-                        label="Booking reference"
-                        value={String(id).slice(-8)}
+                        label={booking.appointmentCode ? 'Appointment code' : 'Booking reference'}
+                        value={booking.appointmentCode || String(id).slice(-8)}
                     />
 
                     <DetailRow
@@ -278,11 +301,8 @@ export default function ServiceInProgressScreen({ route, navigation }) {
                     ) : (
                         <>
                             <Ionicons
-                                name={
-                                    serviceStarted
-                                        ? 'checkmark-done'
-                                        : 'play'
-                                }
+                                // A lock says the button cannot be pressed yet.
+                                name={locked ? 'lock-closed' : serviceStarted ? 'checkmark-done' : 'play'}
                                 size={19}
                                 color={Colors.primary}
                             />
@@ -290,11 +310,32 @@ export default function ServiceInProgressScreen({ route, navigation }) {
                             <Text style={styles.completeButtonText}>
                                 {serviceStarted
                                     ? t('Complete Booking')
-                                    : t('Start Service')}
+                                        : t('Start Service')}
                             </Text>
                         </>
                     )}
                 </TouchableOpacity>
+
+                {noShowShown && (
+                    <>
+                        {graceLeft > 0 && (
+                            <Text style={styles.graceText}>
+                                {t('No-show available in {time}', {
+                                    time: `${Math.floor(graceLeft / 60)}:${String(graceLeft % 60).padStart(2, '0')}`,
+                                })}
+                            </Text>
+                        )}
+                        <TouchableOpacity
+                            style={[styles.noShowButton, (isBusy || graceLeft > 0) && styles.disabled]}
+                            onPress={handleNoShow}
+                            disabled={isBusy || graceLeft > 0}
+                            accessibilityRole="button"
+                        >
+                            <Ionicons name={graceLeft > 0 ? 'lock-closed' : 'person-remove'} size={17} color={Colors.error} />
+                            <Text style={styles.noShowText}>{t("Customer didn't show")}</Text>
+                        </TouchableOpacity>
+                    </>
+                )}
             </ScrollView>
         </SafeAreaView>
     );
@@ -310,6 +351,11 @@ function DetailRow({ label, value }) {
 }
 
 const styles = StyleSheet.create({
+    graceText: { textAlign: 'center', marginTop: 14, fontSize: 13, fontWeight: '700', color: Colors.textSecondary,
+        fontVariant: ['tabular-nums'] },
+    noShowButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48,
+        marginTop: 10, borderRadius: 999, borderWidth: 1.5, borderColor: Colors.error },
+    noShowText: { color: Colors.error, fontSize: 14, fontWeight: '800' },
     safeArea: { flex: 1, ...ui.canvas },
     header: {
       height: 56,

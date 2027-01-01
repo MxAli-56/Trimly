@@ -11,6 +11,7 @@ import {
 } from "../booking/depositPaymentService.js";
 import {
   AUTO_NO_SHOW_AFTER_MINUTES,
+  EARLY_START_MINUTES,
   NO_SHOW_GRACE_MINUTES,
 } from "../../config/bookingRules.js";
 import { karachiDateString, karachiMinutes } from "../../utils/karachiTime.js";
@@ -63,9 +64,9 @@ const beginService = async (barberUserId, bookingId, customerPresent) => {
     throw new Error("CUSTOMER_NOT_PRESENT");
   }
 
-  // A service can only begin once its appointment time has arrived.
+  // A service can begin shortly before its appointment time, not earlier.
   const startsAt = appointmentStartOf(booking);
-  if (Date.now() < startsAt.getTime()) {
+  if (Date.now() < startsAt.getTime() - EARLY_START_MINUTES * 60 * 1000) {
     const error = new Error("TOO_EARLY_TO_START");
     error.details = { startsAt: startsAt.toISOString() };
     throw error;

@@ -11,7 +11,7 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import useBarberStore from '../../store/useBarberStore';
 import useAuthStore from '../../store/useAuthStore';
 import BarberHeader from '../../components/Barber/BarberHeader';
@@ -22,6 +22,7 @@ import { initialsOf } from '../../utils/salonMap';
 import { switchMode } from '../../services/roleMode';
 import { accountOf } from '../../utils/bookingUtils';
 import { toast } from '../../utils/toast';
+import DeleteAccountModal from '../../components/shared/DeleteAccountModal';
 
 // ---------------------------------------------------------------------------
 // Screen
@@ -73,6 +74,8 @@ export default function BarberProfileScreen({ navigation }) {
   const handleChangePassword = () => {
     navigation.navigate('UpdatePassword');
   };
+
+  const [deleting, setDeleting] = useState(false);
 
   const handleLogout = () => {
     Alert.alert('Log Out', 'Are you sure you want to log out?', [
@@ -184,9 +187,11 @@ export default function BarberProfileScreen({ navigation }) {
             )}
             <MenuRow icon="lock-closed-outline" title="Change password" onPress={handleChangePassword} />
             <MenuRow icon="log-out-outline" title="Log out" danger onPress={handleLogout} />
+            <MenuRow icon="trash-outline" title="Delete account" danger onPress={() => setDeleting(true)} />
           </RowGroup>
         </View>
       </ScrollView>
+      {deleting && <DeleteAccountModal onClose={() => setDeleting(false)} />}
     </SafeAreaView>
   );
 }
@@ -201,8 +206,8 @@ function makeStyles({ colors: c, typography: t, spacing: p, radius: r, minTouchS
     page: { flex: 1, backgroundColor: l.canvas },
     scroll: { paddingBottom: p.xxl },
 
-    // A clean charcoal, a step lighter than the black header above it.
-    hero: { backgroundColor: Colors.hero, borderBottomLeftRadius: 30, borderBottomRightRadius: 30,
+    // The header's own glass and its sheen, so the two read as one.
+    hero: { ...l.glass, borderWidth: 0, borderBottomLeftRadius: 30, borderBottomRightRadius: 30,
       paddingHorizontal: p.xl, paddingTop: p.lg, paddingBottom: p.xl, gap: p.lg },
     identity: { flexDirection: 'row', alignItems: 'center', gap: p.lg },
     portrait: { width: 92, height: 92, borderRadius: 46 },

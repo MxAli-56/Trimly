@@ -1,3 +1,4 @@
+import { MAX_ADVANCE_BOOKING_DAYS } from "../../config/bookingRules.js";
 import mongoose from "mongoose";
 import { assertBranchIsPublic } from "./publicBranchGate.js";
 
@@ -113,7 +114,8 @@ export const fetchSalonBarbers = async (branchId) => {
 
 // API 2: dates that have at least one free slot.
 // Slot rules live in availabilityService; this only loops over the days.
-export const fetchAvailableDates = async (barberId, serviceIds, days = 30) => {
+// Today and the days a customer may book ahead.
+export const fetchAvailableDates = async (barberId, serviceIds, days = MAX_ADVANCE_BOOKING_DAYS + 1) => {
   const count = Number(days);
 
   if (!Number.isInteger(count) || count < 1 || count > 90) {
@@ -162,12 +164,12 @@ export const fetchAvailableDates = async (barberId, serviceIds, days = 30) => {
 };
 
 // API 3: free slots of one date.
-export const fetchAvailableSlots = async (barberId, date, serviceIds) => {
+export const fetchAvailableSlots = async (barberId, date, serviceIds, time) => {
   validateAvailabilityDate(date);
 
   const ids = parseServiceIds(serviceIds);
   const context = await loadAvailabilityContext(barberId, ids);
-  const day = await computeDayAvailability(context, date);
+  const day = await computeDayAvailability(context, date, time);
 
   return {
     barberId,

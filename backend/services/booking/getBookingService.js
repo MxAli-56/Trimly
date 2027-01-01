@@ -2,11 +2,14 @@ import mongoose from "mongoose";
 import { presentBookings } from "./customerBookingView.js";
 import { checkCancellationEligibility } from "./cancellationEligibilityService.js";
 import { getRefundStatus } from "./refundStatusService.js";
+import { getRebookInfo } from "./rebookService.js";
 import { findBookingsByCustomer } from "../../repository/bookingRepository.js";
 import { findBookingByIdAndCustomer } from "../../repository/bookingRepository.js";
 import { findReviewByBookingId } from "../../repository/reviewRepository.js";
 import { reviewFieldsFor } from "../review/reviewService.js";
 
+
+const REBOOKABLE = ["REJECTED", "EXPIRED", "CANCELLED"];
 
 export const getMyBookings = async (userId, query = {}) => {
   if (!mongoose.isValidObjectId(userId)) {
@@ -37,7 +40,26 @@ export const getMyBookings = async (userId, query = {}) => {
     limit,
   });
 
-  return { ...result, bookings: await presentBookings(result.bookings) };
+  const views = await presentBookings(result.bookings);
+
+  // A visit that ended without an appointment can be rebooked with the same choices.
+  const bookings = await Promise.all(
+    views.map(async (view, index) => {
+      const source = result.bookings[index];
+      if (!REBOOKABLE.includes(source.statusId?.name)) return view;
+      return {
+        ...view,
+        rebook: await getRebookInfo({
+          barberId: source.barberId?._id || source.barberId,
+          branchId: source.branchId?._id || source.branchId,
+          bookingDate: source.bookingDate,
+          serviceIds: (source.services || []).map((s) => s.serviceId),
+        }),
+      };
+    }),
+  );
+
+  return { ...result, bookings };
 };
 
 export const getBookingById = async (userId, bookingId) => {

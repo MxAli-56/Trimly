@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { bk, press } from '../../constants/bookingTheme';
+import { clock12 } from '../../utils/bookingUtils';
 
 const TONES = {
   low: { color: bk.c.onSuccess, background: bk.c.success },
@@ -41,12 +42,12 @@ export default function SuggestedTimes({ view, loading, error, onRetry, selected
               key={item.key}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={`${item.startTime} to ${item.endTime}${item.level ? ', ' + item.level : ''}. ${item.why}`}
+              accessibilityLabel={`${clock12(item.startTime)} to ${clock12(item.endTime)}${item.level ? ', ' + item.level : ''}. ${item.why}`}
               onPress={() => onSelect(item.slot)}
               style={press([styles.card, active && styles.cardActive])}
             >
-              <Text style={[styles.time, active && styles.timeActive]}>{item.startTime}</Text>
-              <Text style={[styles.until, active && styles.untilActive]}>until {item.endTime}</Text>
+              <Text style={[styles.time, active && styles.timeActive]}>{clock12(item.startTime)}</Text>
+              <Text style={[styles.until, active && styles.untilActive]}>until {clock12(item.endTime)}</Text>
               {tone && (
                 <View style={[styles.badge, { backgroundColor: tone.background }]}>
                   <Text style={[styles.badgeText, { color: tone.color }]}>{item.level}</Text>

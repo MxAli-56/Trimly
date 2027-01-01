@@ -5,6 +5,7 @@ import { accountOf } from '../utils/bookingUtils';
 import bookingService, { slotOptions } from '../services/bookingService';
 import { findExisting } from '../services/bookingRecovery';
 import useAuthStore from '../store/useAuthStore';
+import { getBarberSocket } from '../services/barberSocket';
 import { clearUnconfirmed, hasUnconfirmed, markUnconfirmed } from '../utils/submissionLock';
 import { supports } from '../utils/featureFlags';
 import useRedemption from './useRedemption';
@@ -24,6 +25,8 @@ const REFUSALS = {
   BARBER_ON_LEAVE: 'Barber on leave',
   BARBER_ON_BREAK_NOW: 'Barber on a break',
 };
+
+const ENDED = ['BOOKING_REJECTED', 'OFF_PEAK_REJECTED', 'BOOKING_TIMEOUT', 'BOOKING_EXPIRED'];
 
 export default function useBookingReview({ navigation, route }) {
   const {
@@ -133,6 +136,9 @@ export default function useBookingReview({ navigation, route }) {
     if (!sameAccount()) return;
     setSuccessModalVisible(false);
 
+    // The request is sent: coming back to Explore starts at home, not at this form.
+    navigation.popToTop?.();
+
     // Find the parent navigator containing the Bookings tab.
     let navigator = navigation;
 
@@ -150,6 +156,41 @@ export default function useBookingReview({ navigation, route }) {
     // Fallback if the tab navigator cannot be found.
     navigation.goBack();
   };
+
+  // Refused or unanswered: leave the waiting screen for the slot screen, which still
+  // has the salon, barber and services, so another time is one tap away.
+  const sentId = bookingConfirmation?.bookingId;
+  React.useEffect(() => {
+    const socket = sentId && getBarberSocket?.();
+    if (!socket) return undefined;
+    const onNotice = response => {
+      const notice = response?.success === true && response.data;
+      const about = notice && (notice.bookingId || notice.data?.bookingId);
+      if (String(about) !== sentId || !ENDED.includes(notice.type) || navigation.isFocused?.() === false) return;
+      setSuccessModalVisible(false);
+      setBookingConfirmation(null);
+      setSubmitted(false);
+      setLeaving(true);
+    };
+    socket.on('new_notification', onNotice);
+    return () => socket.off('new_notification', onNotice);
+  }, [sentId, navigation]);
+
+  // Leaves once the guard on the back button has been removed.
+  const [leaving, setLeaving] = useState(false);
+  React.useEffect(() => {
+    if (leaving && !submitted) navigation.goBack();
+  }, [leaving, submitted, navigation]);
+
+  // Going back after sending would offer the same booking again, so back goes home.
+  React.useEffect(() => {
+    if (!submitted) return undefined;
+    return navigation.addListener?.('beforeRemove', event => {
+      if (!['GO_BACK', 'POP'].includes(event.data?.action?.type)) return;
+      event.preventDefault();
+      navigation.popToTop();
+    });
+  }, [navigation, submitted]);
 
   const refreshTimes = (message, title = 'Check available times') => Alert.alert(title, message,
     [{ text: 'Refresh available times', onPress: () => navigation.goBack() }]);
@@ -245,7 +286,8 @@ export default function useBookingReview({ navigation, route }) {
       }
 
       // The server chooses the flow. Check again before a request can record a deposit.
-      const latest = await bookingService.getAvailableSlots(barberProfileId, selectedDate, serviceIds, token);
+      const latest = await bookingService.getAvailableSlots(barberProfileId, selectedDate, serviceIds, token,
+        selectedSlot.custom ? selectedSlot.startTime : undefined);
       if (!sameAccount() || navigation.isFocused?.() === false) return;
       const current = slotOptions(latest, barberProfileId, selectedDate, branchId, serviceIds)
         .find(slot => slot.startTime === selectedSlot.startTime);
@@ -307,6 +349,7 @@ export default function useBookingReview({ navigation, route }) {
       stopSubmission();
       clearUnconfirmed(accountId);
       setBookingConfirmation({
+        bookingId: id,
         depositAmount: booking.depositAmount,
         points: spending?.points || 0,
         message: typeof booking.message === 'string' ? booking.message : '',

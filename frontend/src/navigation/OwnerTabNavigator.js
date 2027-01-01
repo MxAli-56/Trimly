@@ -22,16 +22,17 @@ import OwnerAppointmentsDetailsScreen from '../screens/Owner/Hub/OwnerAppointmen
 import OwnerAnalyticsContainer from '../screens/Owner/Hub/OwnerAnalyticsContainer';
 import StatisticsScreen from '../screens/shared/statistics/StatisticsScreen';
 import OwnerReviewsScreen from '../screens/Owner/Hub/OwnerReviewsScreen';
-import OwnerWalkInScreen from '../screens/Owner/Hub/OwnerWalkInScreen';
 import OwnerStoreHoursScreen from '../screens/Owner/Hub/OwnerStoreHoursScreen';
 import OwnerDiscountSuggestionsScreen from '../screens/Owner/Hub/OwnerDiscountSuggestionsScreen';
 import OwnerScheduleRequestsScreen from '../screens/Owner/Hub/OwnerScheduleRequestsScreen';
+import OwnerCancelledBookingsScreen from '../screens/Owner/Hub/OwnerCancelledBookingsScreen';
 
 // Profile screens
 import OwnerServicesScreen from '../screens/Owner/Profile/OwnerServicesScreen';
 import EditCustomerProfileScreen from '../screens/Customer/Profile/EditCustomerProfileScreen';
 import UpdatePasswordScreen from '../screens/Auth/UpdatePasswordScreen';
 import ChangeContactScreen from '../screens/Auth/ChangeContactScreen';
+import { EditOwner, OwnerContact, OwnerPassword } from '../screens/Owner/Profile/AccountForms';
 
 // Staff screens
 import OwnerBarberDetailsScreen from '../screens/Owner/Staff/OwnerBarberDetailsScreen';
@@ -59,6 +60,10 @@ const OwnerTabs = () => {
   );
 };
 
+const staffSheet = {
+  presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' },
+};
+
 const OwnerStack = () => (
   <Stack.Navigator initialRouteName="OwnerTabs" screenOptions={{ headerShown: false }}>
     <Stack.Screen name="Notifications" component={NotificationsScreen} />
@@ -70,23 +75,29 @@ const OwnerStack = () => (
     <Stack.Screen name="OwnerAppointmentDetails" component={OwnerAppointmentsDetailsScreen} />
     <Stack.Screen name="OwnerAnalytics" component={OwnerAnalyticsContainer} />
     <Stack.Screen name="OwnerReviews" component={OwnerReviewsScreen} />
-    <Stack.Screen name="OwnerWalkIn" component={OwnerWalkInScreen} />
     <Stack.Screen name="OwnerStoreHours" component={OwnerStoreHoursScreen} />
     <Stack.Screen name="OwnerDiscountSuggestions" component={OwnerDiscountSuggestionsScreen} />
     <Stack.Screen name="OwnerScheduleRequests" component={OwnerScheduleRequestsScreen} />
+    <Stack.Screen name="OwnerCancelledBookings" component={OwnerCancelledBookingsScreen} />
 
     {/* Profile navigation */}
     <Stack.Screen name="OwnerServices" component={OwnerServicesScreen} />
-    <Stack.Screen name="EditCustomerProfile" component={EditCustomerProfileScreen} />
-    <Stack.Screen name="UpdatePassword" component={UpdatePasswordScreen} />
-    <Stack.Screen name="ChangeContact" component={ChangeContactScreen} />
+    <Stack.Screen name="EditCustomerProfile">
+      {props => <EditCustomerProfileScreen {...props} Form={EditOwner} />}
+    </Stack.Screen>
+    <Stack.Screen name="UpdatePassword">
+      {props => <UpdatePasswordScreen {...props} Form={OwnerPassword} />}
+    </Stack.Screen>
+    <Stack.Screen name="ChangeContact">
+      {props => <ChangeContactScreen {...props} Form={OwnerContact} />}
+    </Stack.Screen>
 
     {/* Staff management navigation */}
-    <Stack.Screen name="OwnerBarberDetails" component={OwnerBarberDetailsScreen} />
+    <Stack.Screen name="OwnerBarberDetails" component={OwnerBarberDetailsScreen} options={staffSheet} />
     <Stack.Screen name="OwnerBarberStatistics" component={StatisticsScreen} />
-    <Stack.Screen name="OwnerBarberBookings" component={OwnerBarberBookingsScreen} />
-    <Stack.Screen name="OwnerAddBarber" component={AddBarberModal} options={{ presentation: 'modal' }} />
-    <Stack.Screen name="OwnerBarberSchedule" component={BarberScheduleModal} options={{ presentation: 'modal' }} />
+    <Stack.Screen name="OwnerBarberBookings" component={OwnerBarberBookingsScreen} options={staffSheet} />
+    <Stack.Screen name="OwnerAddBarber" component={AddBarberModal} options={staffSheet} />
+    <Stack.Screen name="OwnerBarberSchedule" component={BarberScheduleModal} options={staffSheet} />
 
     {/* Salon applications: reached from Profile > My salons */}
     {supports('salonOnboarding') && <>

@@ -19,7 +19,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import useAuthStore from '../../store/useAuthStore';
 import { toast } from '../../utils/toast';
 
-const UpdatePasswordScreen = ({ navigation }) => {
+const UpdatePasswordScreen = ({ navigation, Form }) => {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -74,6 +74,13 @@ const UpdatePasswordScreen = ({ navigation }) => {
       logout();
     }, 1500);
   };
+
+  if (Form) return <Form navigation={navigation} busy={isLoading || !!success} error={error} success={success}
+    save={handleUpdatePassword} values={[
+      ['Current password', currentPassword, setCurrentPassword],
+      ['New password', newPassword, setNewPassword],
+      ['Confirm new password', confirmPassword, setConfirmPassword],
+    ]} />;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>

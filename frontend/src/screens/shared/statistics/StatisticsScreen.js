@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -58,8 +58,10 @@ export default function StatisticsScreen({ navigation, route }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
+  const latest = useRef(0);
   const load = useCallback(
     async (isRefresh = false) => {
+      const request = ++latest.current;
       try {
         setError('');
         isRefresh ? setRefreshing(true) : setLoading(true);
@@ -68,12 +70,14 @@ export default function StatisticsScreen({ navigation, route }) {
           ? await statisticsService.getOwnerBarberStatistics(token, barberProfileId, branchId, period)
           : await statisticsService.getBarberStatistics(token, period);
 
-        setData(result);
+        if (request === latest.current) setData(result);
       } catch (err) {
-        setError(getErrorMessage(err, 'Unable to load statistics.'));
+        if (request === latest.current) setError(getErrorMessage(err, 'Unable to load statistics.'));
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (request === latest.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [token, period, isOwnerView, barberProfileId, branchId]
@@ -81,6 +85,7 @@ export default function StatisticsScreen({ navigation, route }) {
 
   useEffect(() => {
     load();
+    return () => { latest.current++; };
   }, [load]);
 
   // A new period's figures fade in, unless the phone asks for less motion.

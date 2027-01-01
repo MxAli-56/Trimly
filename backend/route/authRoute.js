@@ -1,3 +1,5 @@
+import { DeleteAccount } from '../controller/authController.js';
+import { deleteAccountSchema } from '../validation/auth/deleteAccountValidation.js';
 import express from 'express';
 import {Register, Login, getProfile, ForgotPassword, ResetPassword, updatePassword, VerifyOtp, Logout, RefreshToken,} from '../controller/authController.js';
 import authenticate from '../middleware/Auth.js';
@@ -31,6 +33,9 @@ router.post('/reset-password', strictAuthLimiter, validateBody(resetPasswordSche
 router.patch('/update-password', authenticate, validateBody(updatePasswordSchema), updatePassword);
 router.post("/verify-otp", strictAuthLimiter, validateBody(verifyOtpSchema), VerifyOtp); 
 router.post("/logout", authenticate, Logout);
+
+// Soft delete of the signed-in account; the password is asked again.
+router.delete("/account", strictAuthLimiter, authenticate, validateBody(deleteAccountSchema), DeleteAccount);
 
 // Changing the signed-in user's email or phone: verified first, once every 15 days.
 router.post('/change-email/request', strictAuthLimiter, authenticate, validateBody(emailChangeRequestSchema), RequestEmailChange);

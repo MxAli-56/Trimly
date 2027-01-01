@@ -48,7 +48,7 @@ function app({ flag = true, user = OWNER, salons = SALONS, branchId = ids.branch
   const calls = [];
   const salon = { salons, branchId, loading: false, error: '', reloads: 0,
     select(id) { salon.branchId = id; }, load: async () => { salon.reloads++; } };
-  const load = loader({ ...base, react,
+  const load = loader({ ...base, react, zustand: ui.zustand,
     'react-native': { ...native, useWindowDimensions: () => ({ width, height: 720, fontScale }) },
     'utils/featureFlags': { supports: name => flag && name === 'm7Charts' },
     'store/useAuthStore': { __esModule: true, default: store },
@@ -113,8 +113,8 @@ test('rc3 acceptance: 5 appointments, 3 completed visits, PKR 3,200, and nothing
   const { h, tree, words } = await loaded(stats({ period: 'week', tomorrowPending: true }));
   assert.match(words, /Completed booking value \(PKR\)/);
   assert.match(words, /PKR 3,200/);
-  assert.match(words, /Total appointments.*? 5\b/);
-  assert.match(words, /Completed visits 3\b/);
+  assert.match(words, /\b5 Total appointments/);
+  assert.match(words, /\b3 Completed visits/);
   assert.doesNotMatch(words, /revenue|earning|cash collected/i);
   assert.match(words, /not cash received/i);
   assert.match(words, /1 PM 1 appointment\b/);
@@ -183,7 +183,7 @@ test('stepping or tapping a bar reads its exact value in both charts', async () 
 test('a real zero period shows zeros and says there were no completed visits', async () => {
   const { h, tree, words } = await loaded(stats({ empty: true }));
   assert.match(words, /PKR 0\b/);
-  assert.match(words, /Completed visits 0\b/);
+  assert.match(words, /\b0 Completed visits/);
   assert.match(words, /No completed visits in the last 7 days/);
   assert.equal(charts(tree).length, 0);
   assert.match(words, /No ratings yet/);
@@ -195,7 +195,7 @@ test('visits that were fully discounted still chart the visits', async () => {
     d.revenueTrend.forEach(row => { row.revenue = 0; }); d.summary.totalRevenue = 0;
   }));
   assert.equal(charts(tree).length, 2);
-  assert.match(words, /Completed visits 3\b/);
+  assert.match(words, /\b3 Completed visits/);
   h.close();
 });
 
@@ -271,7 +271,7 @@ test('an unreadable list or rating is named as such, and the charts stay', async
   assert.equal(charts(tree).length, 2);
   assert.match(words, /Peak hours could not be read/);
   assert.match(words, /Barber performance could not be read/);
-  assert.match(words, /Average rating .*Unavailable/);
+  assert.match(words, /Unavailable Average rating/);
   h.close();
 });
 
@@ -285,7 +285,7 @@ test('the 365-day against 12-month server fault hides the contradictory figures 
   assert.equal(charts(tree).length, 0);
   assert.match(words, /do not match/);
   assert.doesNotMatch(words, /4,400|PKR 3,200 /);
-  assert.match(words, /Total appointments.*? 5\b/);
+  assert.match(words, /\b5 Total appointments/);
   assert.match(words, /4 PM/);
   assert.ok(pressText(tree, 'Try again'));
   h.close();

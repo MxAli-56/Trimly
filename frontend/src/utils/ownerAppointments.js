@@ -37,7 +37,8 @@ export const formatTime = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
 
-  return date.toLocaleTimeString([], {
+  return date.toLocaleTimeString('en-US', {
+    hour12: true,
     hour: '2-digit',
     minute: '2-digit',
   });

@@ -200,6 +200,18 @@ const ownerService = {
     return data;
   },
 
+  async getCancelledBookings(token, branchId, page = 1) {
+    const response = await api.get('/api/owner/cancelled-bookings', {
+      ...pricingConfig(token, branchId),
+      params: { branchId, page },
+    });
+    const data = response.data?.data;
+    if (response.data?.success !== true || data?.branchId !== branchId || !Array.isArray(data.bookings)) {
+      throw new Error('Could not load cancelled bookings.');
+    }
+    return data;
+  },
+
   // Schedule change requests that barbers sent to this salon's owner.
   async getScheduleRequests(token, branchId) {
     const response = await api.get('/api/owner/schedule/requests', {
@@ -320,7 +332,7 @@ const validDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Dat
 const validClock = value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 // Both times or neither; the end must be later than the start.
 const validWindow = (start, end) => (start === undefined || start === null || start === '') && (end === undefined || end === null || end === '')
-  ? true : validClock(start) && validClock(end) && start < end;
+  ? true : validClock(start) && (validClock(end) || end === '24:00') && start < end;
 const DISCOUNT_STATUS = ['UPCOMING', 'ACTIVE', 'EXPIRED', 'CANCELLED'];
 const validDiscountRow = (row, branchId) => isId(row?.discountId) && row.branchId === branchId && validDay(row.date) &&
   DISCOUNT_STATUS.includes(row.status) && Number.isFinite(row.discountPercentage) && Array.isArray(row.services) &&

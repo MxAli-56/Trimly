@@ -13,6 +13,7 @@ import UpdatePasswordScreen from '../screens/Auth/UpdatePasswordScreen';
 import ChangeContactScreen from '../screens/Auth/ChangeContactScreen';
 import NotificationsScreen from '../screens/shared/notifications/NotificationsScreen';
 
+import BookingNoticeToast from '../components/Customer/BookingNoticeToast';
 import useUnreadChats, { inboxOptions } from '../hooks/useUnreadChats';
 
 const Tab = createBottomTabNavigator();
@@ -43,18 +44,21 @@ const CustomerTabs = () => {
   const unread = useUnreadChats();
 
   return (
-    <Tab.Navigator
-      screenOptions={options}
-    >
-      <Tab.Screen name="Explore" component={ExploreTabNavigator} />
-      <Tab.Screen name="Bookings" component={BookingScreen} />
-      <Tab.Screen
-        name="Inbox"
-        component={ChatStackNavigator}
-        options={inboxOptions(unread)}
-      />
-      <Tab.Screen name="Profile" component={ProfileStackNavigator} />
-    </Tab.Navigator>
+    <>
+      <Tab.Navigator
+        screenOptions={options}
+      >
+        <Tab.Screen name="Explore" component={ExploreTabNavigator} />
+        <Tab.Screen name="Bookings" component={BookingScreen} />
+        <Tab.Screen
+          name="Inbox"
+          component={ChatStackNavigator}
+          options={inboxOptions(unread)}
+        />
+        <Tab.Screen name="Profile" component={ProfileStackNavigator} />
+      </Tab.Navigator>
+      <BookingNoticeToast />
+    </>
   );
 };
 

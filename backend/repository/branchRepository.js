@@ -58,7 +58,7 @@ export const findBranchById = async (branchId) => {
 export const findApprovedBranchById = async (branchId) => {
   if (!mongoose.Types.ObjectId.isValid(branchId)) return null;
   return await Branch.findOne(publicBranchQuery({ _id: branchId })).select(
-    `${PUBLIC_LIST_FIELDS} businessPhone salonType description amenities photos`,
+      `${PUBLIC_LIST_FIELDS} businessPhone salonType description amenities photos profileCover.url profileLogo.url`,
   );
 };
 
@@ -89,40 +89,31 @@ export const findApprovedBranchIds = async (branchIds) => {
   return rows.map((row) => String(row._id));
 };
 
-export const searchBranches = async (searchText) => {
-  return await Branch.find(publicBranchQuery({
-    $or: [
-      {
-        name: {
-          $regex: escapeRegex(searchText),
-          $options: "i",
-        },
-      },
-      {
-        area: {
-          $regex: escapeRegex(searchText),
-          $options: "i",
-        },
-      },
-      {
-        city: {
-          $regex: escapeRegex(searchText),
-          $options: "i",
-        },
-      },
-      {
-        address: {
-          $regex: escapeRegex(searchText),
-          $options: "i",
-        },
-      },
-    ],
-  }))
+const findPublicBranches = (filter) =>
+  Branch.find(publicBranchQuery(filter))
     .select(PUBLIC_LIST_FIELDS)
     .sort({
       avgRating: -1,
       createdAt: -1,
     });
+
+export const searchBranches = async (searchText) => {
+  // Every typed word must appear somewhere, in any order.
+  const exact = await findPublicBranches({
+    $and: searchText.split(/\s+/).map((word) => ({
+      $or: ["name", "area", "city", "address"].map((field) => ({
+        [field]: { $regex: escapeRegex(word), $options: "i" },
+      })),
+    })),
+  });
+  const letters = searchText.replace(/\s+/g, "");
+  if (exact.length || letters.length < 3) return exact;
+
+  // Nothing matched: offer similar names, where the letters appear in this order.
+  const loose = [...letters].map(escapeRegex).join(".{0,2}");
+  return findPublicBranches({
+    $or: ["name", "area"].map((field) => ({ [field]: { $regex: loose, $options: "i" } })),
+  });
 };
 
 export const findBranchesByArea = async (area) => {

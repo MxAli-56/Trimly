@@ -31,7 +31,7 @@ export const countOpenApplications = async (ownerId) =>
 // Approved salons an owner can operate (staff, services, statistics...).
 export const listApprovedOwned = async (ownerId) =>
   Branch.find({ $and: [{ ownerId, deletedAt: null }, approvedBranchFilter()] })
-    .select("name address area city approvalStatus isOpen createdAt")
+    .select("name address area city approvalStatus isOpen createdAt policy.maxBreakMinutesPerDay")
     .sort({ createdAt: 1 })
     .lean();
 

@@ -300,6 +300,311 @@ The following work has been established in the development history:
 -   Inspected the customer and booking API contracts and identified
     integration dependencies.
 
+## 4.1 Update --- 18 December 2026
+
+Work completed today (excluding visual redesigns). Backend changes below
+were made at the project owner's request.
+
+### Authentication
+
+-   Reviewed all `/auth` APIs and documented the findings
+    (`AUTH_API_REVIEW.md`, `AUTH_REMAINING_CHANGES.md`).
+-   Fixed token refresh: the missing `tokenService` and `userRepository`
+    imports made `POST /auth/refresh-token` always return 500, which
+    would have logged users out every hour.
+-   Reset tokens are now stored hashed; reset email expiry has a default.
+-   Added in-memory rate limiting to login, register, OTP, forgot-password,
+    reset-password and refresh-token routes (429 when exceeded).
+-   Password change and reset now revoke all refresh tokens; logout only
+    revokes a token that belongs to the logged-in user.
+-   Mapped duplicate-key, validation and Firebase token errors to proper
+    4xx responses; email validation and the user model now agree;
+    deleted accounts no longer block email reuse.
+-   `authenticate` now accepts only `Bearer` tokens; `getProfile` no
+    longer imports the User model directly.
+-   Frontend: logout now sends the refresh token to the backend, and the
+    app logs out after a successful password update.
+-   Added the Forgot Password screen (it was linked from Login but did
+    not exist) and registered it in navigation.
+
+### Barber without a salon
+
+-   Backend: barber profile routes now return the standard error format
+    (`PROFILE_NOT_FOUND`) instead of a bare message or 500.
+-   Frontend: a barber with no salon keeps Profile, Inbox, Reviews and
+    Notifications; Home, Bookings and Schedule show a "Waiting for a
+    salon" message with the barber's phone number and a "Check again"
+    button.
+
+### Chat: Upcoming and Completed conversations
+
+-   Backend: conversation list returns booking status, `canRead` and
+    `canSend`; chat access returns `bookingStatus`, `canRead`, `canSend`
+    (with `canChat` kept for compatibility).
+-   Completed bookings are read-only: history, mark-as-read and booking
+    details work; sending is rejected on REST and socket
+    (`CHAT_READ_ONLY`); no new conversation is created for them.
+-   New `booking_chat_status_updated` socket event is sent to both users
+    when a barber completes a service.
+-   Frontend: shared inbox has Upcoming and Completed tabs with unread
+    badges, search per tab, automatic refresh, and a read-only chat view.
+    "View Chat" added to completed bookings for customer and barber.
+-   Chat flow documented in `CHAT_FLOW.md`.
+
+### Verification status
+
+-   Backend changes were checked with stubbed runs (refresh flow, rate
+    limiter, chat permission rules); frontend files were compile-checked.
+-   Not yet tested on a device or against the live database and socket.
+
+### Open items from today
+
+-   Add Mailtrap credentials and `FRONTEND_URL` to `.env`; decide how the
+    reset link opens in the mobile app.
+-   Backend owner to decide: require current password on update-password,
+    future of `/auth/register`, refresh-token rotation, and chat during
+    IN_PROGRESS bookings.
+
+## 4.2 Update --- 19 December 2026
+
+Frontend work follows the backend handoff after commit `bcc7468`.
+Backend changes below were made at the project owner's request.
+
+### Authentication
+
+-   Backend: password update now requires the current password;
+    refresh tokens rotate on use; deleted users are rejected on every
+    request. `POST /auth/register` is unchanged on purpose (the OTP is
+    still the fixed test value).
+-   Frontend: Reset Password screen with the `trimly://reset-password`
+    link and a "I have a reset code" path; Current password field on
+    Update Password; Edit Profile redesigned.
+
+### Booking, pricing and discounts (P4-39)
+
+-   Customer review always asks `POST /api/bookings/quote` and shows
+    original price, salon discount, points discount, total, deposit and
+    balance. Bookings are sent with `expectedTotalAmount`; on
+    `PRICE_CHANGED` nothing is booked, the new price is shown and the
+    customer confirms again. Queue requests show no price.
+-   Owner: dated discounts can be listed, filtered, created and
+    cancelled; accepting a suggestion can carry a time window. Applying
+    stays behind `discountApplication`, which is still off by default.
+-   Backend fix: `available-slots` now returns `branchId` and `services`.
+    The app checks both, so customers saw no times before this fix.
+
+### Barber
+
+-   Suggested times are used only when `serviceIds` match the selection
+    (P4-37); the timeline shows the no-show badge (P4-38); one
+    reschedule rule: 60 minutes, 65 for off-peak (P4-26).
+-   Owner substitution notices carry `branchId`, and the lookup asks that
+    salon first (P4-34/35).
+-   New screen to edit bio and specialties (`PUT /api/barber/profile`).
+-   Reschedule form no longer hides behind the keyboard.
+-   Confirmed visits past their start time now stay in Upcoming with an
+    "Overdue" label. The server closes visits never started 180 minutes
+    after their start time as no-shows (deposit kept; constant
+    `AUTO_NO_SHOW_AFTER_MINUTES`).
+-   Hold countdowns now read the server's clock (from the `Date`
+    header), so a phone clock that is off no longer shortens a hold.
+
+### Salon owner
+
+-   Staff schedule editor is on (POST first schedule, PUT change with
+    delayed start date); owner can set and clear leave for a barber.
+-   Adding a service no longer needs a category: a salon with none gets
+    a default "General" category on first use.
+-   Fixed a crash on the Reviews screen for a salon with no reviews.
+
+### Verification status
+
+-   Frontend: 796 tests pass and the Android export succeeds.
+-   Backend: new tests were written (default category, slot reply,
+    overdue bookings) but not run, because they need a MongoDB test
+    download.
+-   Not yet tested on a device or against the live server: reschedule
+    (a 500 was seen once; cause not found), the full quote and
+    price-changed flow, owner discounts, the auto no-show job.
+
+### Open items from today
+
+-   Decide whether 180 minutes is right for the automatic no-show, or
+    whether a refund should be used instead of keeping the deposit.
+-   Turn on `redemption` and `discountApplication` only after a live
+    check; push token registration is still unverified.
+-   Database connection to Atlas failed from the development machine
+    (DNS `ENOTFOUND`); check the network before the next live test.
+
+## 4.3 Update --- 23 December 2026
+
+Frontend work, plus the small backend change the owner screen needs.
+
+### Salon owner: schedule requests
+
+-   New owner screen "Schedule requests" (Hub tab, below "Quiet days
+    ahead"): a barber's request is listed day by day with hours and
+    break; the owner approves or rejects each day (or all days), then
+    saves once. Saving is blocked until every day has a decision.
+-   Backend (needed by the screen): new
+    `GET /api/owner/schedule/requests?branchId=`; the review route now
+    needs `branchId`, checks that the request belongs to that owner's
+    salon, accepts only weekday names of the request, and no longer
+    returns 500 when only one of the two day lists is sent.
+-   Approved days still start 7 days after the request (cron applies
+    them). An "apply at once" change was tried and removed on request.
+
+### Barber
+
+-   Start Service: the screen now says why the button is off (tick "the
+    customer is present", or the time has not come) and checks the time
+    with the server clock, which is what the backend uses.
+-   Off-peak requests (barber not working): the request details screen
+    shows a fixed "Respond before <time>" (Karachi time, one hour before
+    the visit) instead of a countdown, which had read `255:00`. The
+    appointments list shows the same line on the card.
+-   Reviewed the booking documentation against the code: the off-peak
+    backend (flow choice, next duty day only, paid request, accept or
+    reject, automatic cancel with refund one hour before, owner
+    notices) is implemented; the customer path and the barber's accept
+    and reject are in the app.
+-   Hand-over note written for later work: `OFFPEAK_NON_WORKING_HOURS_FLOW.md`
+    (flow, the timer problem, decisions needed, test checklist).
+
+### Verification status
+
+-   Frontend: 803 tests pass.
+-   Backend: new validation was checked directly in Node; the Jest suites
+    were not run (they need a MongoDB test download).
+-   Not yet tested on a device or against the live server: owner schedule
+    review end to end, off-peak accept, reject and lapse, Start Service.
+
+### Open items
+
+-   Barber is not notified when the owner approves or rejects a schedule
+    request, and the owner is not notified when a barber sends one.
+-   Off-peak: no live alert for the barber (only the notification and the
+    list), no reminder before the deadline, owner notices
+    (`OWNER_OFF_PEAK_DECLINED`, `OWNER_BOOKING_CANCELLED`,
+    `OWNER_BOOKING_NO_SHOW`) do not open a screen yet; decisions listed
+    in the hand-over note.
+-   Barber dashboard timeline can show an extra "available" hour at
+    closing time after a booking that ends mid-hour; it also follows the
+    barber's schedule, not the salon's opening hours. Not changed.
+
+## 4.4 Update --- 24 December 2026
+
+### Salon owner who also works as a barber (implemented, not device tested)
+
+-   One account holds both roles (`SALON_OWNER` and `BARBER`).
+-   Backend: `POST /api/owner/barber-mode` with `branchId` adds the barber
+    role and creates or re-attaches the barber profile for one of the
+    owner's approved salons. Repeating it changes nothing; a barber
+    already in another salon gets `409 ALREADY_IN_SALON`.
+-   App: "I also work as a barber" on the owner profile, "Switch to
+    Barber" and "Switch to Owner" on the profiles; the last side is
+    remembered per account.
+-   The owner side shows the live booking request banner, and
+    notification taps open the barber or owner screen by notice type.
+-   An owner-barber's own schedule request is approved automatically; it
+    still applies after the usual 7 days.
+
+### Customer: off-peak payment step
+
+-   For an off-peak slot the customer pays the deposit first (card sheet),
+    then the request is sent. The payment is still simulated; the backend
+    is unchanged.
+
+### Barber dashboard
+
+-   Shows only today: status chip, break button, today's appointments and
+    hours; the other screens moved into a hamburger menu. Light
+    background; the bottom tabs are unchanged.
+
+### Verification status
+
+-   Frontend: 816 tests pass.
+-   Backend: barber-mode and own-request logic were checked with stubbed
+    data; Jest suites and a live server run are still to be done.
+
+### Open items
+
+-   Test on a device: becoming a barber, setting hours, a booking request
+    received on the owner side.
+-   An owner cannot yet drop the barber role (removing from Staff leaves
+    the role on the account).
+-   A real payment gateway will need the off-peak booking to be created
+    after the payment is confirmed.
+
+### Barber availability switch (owner controlled)
+
+-   As advised by the supervisor, the barber cannot change availability:
+    the barber dashboard shows the switch disabled, with "Only your salon
+    owner can change this."
+-   The owner switches it in Staff, on the barber's details. Existing
+    bookings are not changed.
+-   Backend: new `PATCH /api/owner/barbers/:barberProfileId/availability`
+    (`branchId`, `isAvailable`), limited to the owner's own salon. A
+    switched-off barber is now refused for on-duty bookings too; before,
+    only off-peak requests were refused.
+-   Verification: 817 frontend tests pass; the backend logic was checked
+    with stubbed data only. Not tested on a device or a live server.
+
+### Requirements check against the proposal (FYP-1)
+
+-   Code review, not a live test. The four M6 AI features (P4-36 to
+    P4-39) are built.
+-   Still missing: sentiment analysis with an owner alert, and the n8n
+    post-visit automation.
+-   Still partial: customer-salon chat has no app screen, only the barber
+    can reschedule, and there is no consent record for the salon data.
+-   The SRS and the code differ on refund tiers, deposit rate (20% vs
+    30%), active-booking limit, password rules and account lockout; these
+    need to be aligned before the defence.
+
+------------------------------------------------------------------------
+
+## 4.5 Update --- 29 December 2026
+
+### Offline and unstable internet handling (frontend)
+
+-   New global "You're Offline" screen with a "Try Again" button. It opens
+    above the app, so the previous screen, selections and typed
+    information stay in place and return when the connection is back.
+-   A small banner appears for a slow or weak connection, or when the
+    internet works but the Trimly server cannot be reached. It does not
+    block the screen.
+-   Reachability is checked with real requests (server health check, then
+    a public internet check), not only Wi-Fi or mobile data status. Two
+    failed checks in a row are needed before the offline screen appears,
+    and checking pauses in the background.
+-   No new library, so no new APK build is needed. No request, booking or
+    payment is sent again automatically.
+
+### Login kept when the app starts offline
+
+-   Before, a network error while restoring the session deleted the saved
+    login. Now the app stays on the loading screen, retries, and signs in
+    when the server is reachable.
+-   A token refresh that gets no answer no longer logs the user out. A
+    session rejected by the server is still removed.
+
+### Verification status
+
+-   Frontend: 1086 tests pass, including new tests for connection rules
+    and session restore.
+-   Not yet tested on a device.
+
+### Open items
+
+-   Test on a phone with airplane mode: browsing, slot selection, booking
+    request, payment, and app start while offline.
+-   On the booking screen, returning from the background still resets the
+    selected date and time (existing behaviour).
+-   Screens do not reload data by themselves after reconnecting.
+
+------------------------------------------------------------------------
+
 ## 5. Outstanding work and dependencies
 
 ### Frontend
@@ -792,6 +1097,20 @@ The new files are `slotSuggestions.test.js` (P4-37), `noShowRisk.test.js` (P4-38
 5. Take another `suggestionId` and call `.../ignore` with `{ "branchId": "<branchId>" }`: `status: "IGNORED"`, services unchanged.
 6. Checks: owner token of another salon gives `403 UNAUTHORIZED`; `days=30` gives `400`; `discountPercentage: 80` gives `400`.
 7. To undo an accepted discount, set the services' `discountPercentage` back with `PUT /api/owner/services/<serviceId>`.
+
+## Update --- 30 December 2026: deposit payment time is now 5 minutes
+
+-   After the barber accepts a request, the customer now has **5 minutes**
+    (was 3) to pay the 30% deposit. The barber's 2 minutes to accept is
+    unchanged, so the longest slot hold is now 7 minutes.
+-   Backend: the value is `PAYMENT_HOLD_MINUTES` in
+    `backend/config/bookingRules.js`; the accept response and the
+    "Booking accepted" notification use it.
+-   The app needed no change: its countdown follows `holdExpiresAt` from
+    the server.
+-   Updated the related backend tests and booking documentation, and the
+    SRS (`Trimly_SRS_updated_v4.docx`). The backend tests were **not run**
+    for this change.
 
 ------------------------------------------------------------------------
 

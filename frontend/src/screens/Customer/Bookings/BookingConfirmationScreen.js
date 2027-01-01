@@ -8,6 +8,7 @@ import { bk, press } from '../../../constants/bookingTheme';
 import SummaryRow from '../../../components/Customer/booking/SummaryRow';
 import { bookingCard } from '../../../utils/bookingCard';
 import { rupees } from '../../../utils/formatMoney';
+import { clock12 } from '../../../utils/bookingUtils';
 
 const formatDate = (date) => {
   const parsed = new Date(`${String(date || '').slice(0, 10)}T00:00:00`);
@@ -62,7 +63,7 @@ const BookingConfirmationScreen = () => {
               <SummaryRow icon="cut-outline" label="Service" value={card.services.map(item => item?.name).filter(Boolean).join(', ')} />
               <SummaryRow icon="person-outline" label="Barber" value={card.barberName} />
               <SummaryRow icon="calendar-outline" label="Date" value={formatDate(card.bookingDate)} />
-              <SummaryRow icon="time-outline" label="Time" value={booking.startTime} />
+              <SummaryRow icon="time-outline" label="Time" value={clock12(booking.startTime)} />
               <SummaryRow icon="card-outline" label="Paid" value={paid > 0 ? rupees(paid) + ' deposit' : ''} />
               <SummaryRow icon="cash-outline" label="At salon" value={paid > 0 && total >= paid ? rupees(total - paid) : ''} />
             </View>

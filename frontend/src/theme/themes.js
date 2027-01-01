@@ -63,8 +63,33 @@ const foundation = {
   },
 };
 
+// Owner surfaces share the same black glass in both modes. Accent pairs are
+// chosen separately for dark glass and the surrounding sheet.
+const owner = {
+  ink, white: '#FFFFFF', black: '#000000', gold: '#C4A16A',
+  onGlass: '#FDFCF9', glassMuted: '#D5D3D0', glassRule: '#FFFFFF69',
+  approved: shared.onSuccess, approvedFill: shared.success, artFilter: [{ saturate: 0.57 }, { brightness: 0.94 }],
+  destructiveFill: 'linear-gradient(175deg, #B31E23, #730E13)',
+  action: 'linear-gradient(175deg, #303033, #09090B)',
+  shade: 'linear-gradient(110deg, rgba(6,6,6,0.90), rgba(6,6,6,0.55) 45%, rgba(0,0,0,0.08) 80%)',
+  overlay: 'rgba(6,7,12,0.59)', tint: 'rgba(16,16,16,0.82)', shadow: '0px 4px 9px rgba(16,16,22,0.13)',
+};
+const pearl = {
+  ...owner, bronze: shared.goldOnCard, text: ink, muted: '#444650', line: '#858792', soft: '#D8DBE3',
+  paper: '#FAFAFB', danger: '#AB161B', warning: shared.error, neutral: '#E8E0D4',
+  canvas: '#E6E7EC', wash: 'linear-gradient(141deg, #B3BFD5, #DEE3EF 39%, #FCFBFA 95%)',
+  panel: 'linear-gradient(130deg, #ECEEF3, #FFFFFF 87%)',
+};
+const night = {
+  ...owner, bronze: owner.gold, text: '#FCFAF7', muted: '#D0D1D8', line: '#898B96', soft: '#42434A',
+  paper: '#292A30', danger: '#FFA6A8', warning: '#52272A', neutral: '#473C30',
+  canvas: '#19191D', wash: 'linear-gradient(141deg, #353944, #222329 40%, #121215)',
+  panel: 'linear-gradient(130deg, #383941, #24252A 87%)',
+};
+
 export const themes = {
   graphite: {
+    owner: night,
     map: { ground: '#19191B', blocks: '#242426', building: '#303032', road: '#515154',
       casing: '#222224', water: '#182A34', park: '#23322D' },
     ...foundation,
@@ -76,6 +101,7 @@ export const themes = {
     },
   },
   light: {
+    owner: pearl,
     map: null, // Use the tile provider's original daytime palette.
     ...foundation,
     colors: {

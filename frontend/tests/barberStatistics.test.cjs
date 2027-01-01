@@ -66,3 +66,13 @@ test('nothing earned and a failed read are both said plainly', async () => {
   const failed = screen(() => { throw new Error('Offline.'); });
   assert.match(words(await failed.tree()), /Offline\.[\s\S]*Try again/);
 });
+
+test('a slow weekly response cannot overwrite the selected year', async () => {
+  let finish;
+  const week = new Promise(resolve => { finish = resolve; });
+  const view = screen(period => period === 'week' ? week : report(period));
+  nodes(await view.tree()).find(n => n.type === 'SegmentedTabs').props.onChange('year');
+  assert.match(words(await view.tree()), /1,500/);
+  finish({ period: 'week', summary: { totalAppointments: 0 }, revenueTrend: [] });
+  assert.match(words(await view.tree()), /1,500/);
+});

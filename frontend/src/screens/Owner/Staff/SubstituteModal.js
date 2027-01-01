@@ -1,16 +1,20 @@
+import { Sheet, Avatar, Confirm, useStaffStyle } from './StaffUI';
+import { BackHandler } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { ui, touch } from '../../../theme/luxury';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable,
-  ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable,
+  Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Colors from '../../../constants/Colors';
 import staff, { staffDate } from '../../../services/ownerStaffService';
 import useSalonForm from '../../../hooks/useSalonForm';
 import { useStaffRead, useStaffWrite } from './useOwnerStaff';
 import { toast } from '../../../utils/toast';
-import ToastHost from '../../../components/shared/ToastHost';
+import { clock12 } from '../../../utils/bookingUtils';
 
-export default function SubstituteModal({ scope, booking, close, refresh }) {
+export default function SubstituteModal({ scope, booking, close, exit, refresh }) {
+  const { p, s, c, bronze } = useStaffStyle();
+  const [dialog, ask] = useState(null);
   const load = useCallback(() => staff.options(scope, booking), [scope, booking]);
   const { data, error, loading } = useStaffRead(scope, load);
   const [selectedId, setSelectedId] = useState('');
@@ -23,6 +27,10 @@ export default function SubstituteModal({ scope, booking, close, refresh }) {
     if (!action.busy) (action.uncertain || error ? refresh : close)();
   };
   useSalonForm({ dirty: !!(selectedId || reason), busy: action.busy, close: dismiss });
+  useFocusEffect(useCallback(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { dismiss(); return true; });
+    return () => subscription.remove();
+  }, [action.busy, action.uncertain, error, close, refresh]));
   const confirm = choice => {
     if (!ready || choice === undefined) return;
     const label = choice ? 'Assign to ' + choice.name : 'Cancel booking';
@@ -33,88 +41,62 @@ export default function SubstituteModal({ scope, booking, close, refresh }) {
       if (choice) toast.success(choice.name + ' will take this booking.');
       else toast.success('Booking cancelled. Refund recorded: Rs ' + result.refundedAmount, 4000);
     });
-    Alert.alert(label + '?', (booking.customerName || 'Customer') + ' · ' + staffDate(booking.bookingDate) +
-      ' at ' + booking.startTime + '\n' + terms, [
-      { text: 'Go back', style: 'cancel' },
-      { text: label, style: choice ? 'default' : 'destructive', onPress: send },
-    ]);
+    ask({ title: label + '?', icon: choice ? 'person-outline' : 'calendar-outline',
+      danger: !choice, cancel: 'Go back', label: choice ? 'Confirm' : label, send,
+      message: (booking.customerName || 'Customer') + ' · ' + staffDate(booking.bookingDate) +
+        ' at ' + clock12(booking.startTime) + '\n' + terms });
   };
   return (
-    <Modal transparent visible onRequestClose={dismiss} animationType="slide">
-      <KeyboardAvoidingView style={styles.shade} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <View style={styles.sheet}>
-          <View style={styles.row}>
-            <Text style={[styles.title, styles.grow]}>Manage booking</Text>
-            <Pressable accessibilityLabel="Close" hitSlop={10} disabled={action.busy} onPress={dismiss}>
-              <Ionicons name="close" size={24} color={Colors.text} />
+    <Sheet title="Choose a barber" back={dismiss} close={exit || dismiss} busy={action.busy}>
+      <View style={s.glass}>
+        <Text style={[p.heading, p.light]}>{booking.customerName || 'Customer'}</Text>
+        <Text style={p.light}>{booking.services} · {staffDate(booking.bookingDate)} · {clock12(booking.startTime)} – {clock12(booking.endTime)}</Text>
+        {Number.isFinite(booking.depositAmount) && <Text style={[p.text, p.light]}>Deposit Rs {booking.depositAmount}</Text>}
+      </View>
+      {loading && <ActivityIndicator color={bronze} />}
+      {!!error && <Text style={s.error}>{error}</Text>}
+      {!!data && <>
+        <Text style={p.text}>Barbers for this booking</Text>
+        {!data.some(row => row.available === true) && <Text style={s.muted}>No other barber is free at this time.</Text>}
+        {data.map(row => {
+          const selected = row === option;
+          const disabled = row.available !== true || locked;
+          return (
+            <Pressable key={row.barberProfileId} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }}
+              disabled={disabled} style={touch([p.row, s.card, selected && { borderColor: bronze, borderWidth: 2 }])}
+              onPress={() => { setSelectedId(row.barberProfileId); action.clearError(); }}>
+              <Avatar name={row.name} />
+              <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20}
+                color={disabled ? c.muted : c.bronze} />
+              <View style={p.flex}>
+                <Text style={p.text}>{row.name || 'Barber'}</Text>
+                <Text style={s.muted}>{row.available === true
+                  ? (Array.isArray(row.why) && row.why.join(' · ')) || 'Available'
+                  : row.reason || 'Unavailable'}</Text>
+              </View>
             </Pressable>
-          </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-            <Text style={styles.muted}>{booking.customerName || 'Customer'} · {staffDate(booking.bookingDate)} · {booking.startTime} – {booking.endTime}</Text>
-            {loading && <ActivityIndicator color={Colors.secondary} />}
-            {!!error && <Text style={styles.danger}>{error}</Text>}
-            {!!data && <>
-              <Text style={styles.label}>Choose another barber</Text>
-              {!data.some(row => row.available === true) && <Text style={styles.muted}>No other barber is free at this time.</Text>}
-              {data.map(row => {
-                const selected = row === option;
-                const disabled = row.available !== true || locked;
-                return (
-                  <Pressable key={row.barberProfileId} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }}
-                    disabled={disabled} style={touch([styles.row, styles.person, selected && styles.selected])}
-                    onPress={() => { setSelectedId(row.barberProfileId); action.clearError(); }}>
-                    <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20}
-                      color={disabled ? Colors.textMuted : Colors.primary} />
-                    <View style={styles.grow}>
-                      <Text style={styles.label}>{row.name || 'Barber'}</Text>
-                      <Text style={styles.muted}>{row.available === true
-                        ? (Array.isArray(row.why) && row.why.join(' · ')) || 'Available'
-                        : row.reason || 'Unavailable'}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-              <Text style={styles.label}>Reason for the customer</Text>
-              <TextInput style={styles.input} multiline maxLength={500} editable={!locked} value={reason}
-                placeholder="At least 3 characters" onChangeText={value => { setReason(value); action.clearError(); }} />
-              {!Number.isFinite(booking.depositAmount) && <Text style={styles.danger}>Deposit unavailable. Refresh this booking.</Text>}
-              {!!action.error && <Text style={styles.danger}>{action.error}</Text>}
-              {!action.uncertain && <>
-                <Pressable disabled={!ready || !option} style={touch([styles.primary, (!ready || !option) && styles.dim])}
-                  onPress={() => confirm(option)}>
-                  <Text style={styles.white}>{action.busy ? 'Checking…' : 'Assign substitute'}</Text>
-                </Pressable>
-                <Pressable disabled={!ready} style={touch([styles.cancel, !ready && styles.dim])} onPress={() => confirm(null)}>
-                  <Text style={styles.danger}>Cancel booking and refund deposit</Text>
-                </Pressable>
-              </>}
-            </>}
-            {!action.busy && (!!error || !!action.error) && <Pressable style={touch(styles.primary)} onPress={refresh}>
-              <Text style={styles.white}>Refresh bookings</Text>
-            </Pressable>}
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
-      <ToastHost />
-    </Modal>
+          );
+        })}
+        <Text style={p.text}>Reason for the customer</Text>
+        <TextInput style={s.input} multiline maxLength={500} editable={!locked} value={reason}
+          accessibilityLabel="Reason for the customer" placeholderTextColor={c.muted} placeholder="At least 3 characters" onChangeText={value => { setReason(value); action.clearError(); }} />
+        <Text style={s.muted}>Reassigning keeps the time and deposit the same.</Text>
+        {!Number.isFinite(booking.depositAmount) && <Text style={s.error}>Deposit unavailable. Refresh this booking.</Text>}
+        {!!action.error && <Text style={s.error}>{action.error}</Text>}
+        {!action.uncertain && <>
+          <Pressable disabled={!ready || !option} style={touch([s.button, (!ready || !option) && { opacity: 0.5 }])}
+            onPress={() => confirm(option)}>
+            <Text style={ui.actionText}>{action.busy ? 'Checking.' : option ? 'Assign to ' + option.name : 'Assign barber'}</Text>
+          </Pressable>
+          <Pressable disabled={!ready} style={touch([ui.iconButton, !ready && { opacity: 0.5 }])} onPress={() => confirm(null)}>
+            <Text style={s.error}>Cancel booking and refund deposit</Text>
+          </Pressable>
+        </>}
+      </>}
+      {!action.busy && (!!error || !!action.error) && <Pressable style={touch(s.button)} onPress={refresh}>
+        <Text style={ui.actionText}>Refresh bookings</Text>
+      </Pressable>}
+      <Confirm dialog={dialog} dismiss={() => ask(null)} />
+    </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  shade: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheet: { maxHeight: '90%', padding: 20, ...ui.sheet },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
-  grow: { flex: 1 },
-  title: { fontSize: 20, color: Colors.text, fontWeight: '700' },
-  body: { gap: 12, paddingBottom: 28 },
-  label: { color: Colors.text, fontWeight: '600', fontSize: 15 },
-  muted: { color: Colors.textSecondary, lineHeight: 19, fontSize: 13 },
-  person: { borderWidth: 1, borderColor: Colors.border, borderRadius: 12, padding: 12 },
-  selected: { ...ui.ticket },
-  input: { padding: 12, color: Colors.text, ...ui.field },
-  primary: { padding: 15, ...ui.action },
-  cancel: { alignItems: 'center', paddingVertical: 13 },
-  danger: { color: Colors.error, fontWeight: '600' },
-  white: { color: Colors.white, fontWeight: '700' },
-  dim: { opacity: 0.5 },
-});

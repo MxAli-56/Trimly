@@ -1,3 +1,4 @@
+import { freeCompletedTime } from "../utils/completedBooking.js";
 import Booking from "../model/bookingModel.js";
 import Status from "../model/statusModel.js";
 import Payment from "../model/paymentModel.js";
@@ -90,7 +91,8 @@ export const findOverlappingBookings = async ({
     (h) => h.startTime < endTime && h.endTime > startTime,
   );
 
-  return [...own, ...heldHere];
+  // A completed visit no longer holds the time after it actually finished.
+  return [...freeCompletedTime(own).filter((b) => b.endTime > startTime), ...heldHere];
 };
 
 // Pending reschedules whose proposed time falls in the range, shaped like the
@@ -485,9 +487,10 @@ export const findBookingsForDate = async (barberUserId, dateStart, dateEnd) => {
     },
     deletedAt: null,
   })
-    .select("startTime endTime statusId holdExpiresAt services")
+    .select("startTime endTime statusId holdExpiresAt services bookingDate actualEndTime")
     .populate("statusId", "name type")
-    .lean();
+    .lean()
+    .then(freeCompletedTime);
 };
 
 // Create pending booking with optional MongoDB session
@@ -1112,3 +1115,23 @@ export const findBookingForAutomation = async (bookingId) =>
     .select("customerId statusId remainingPaid totalAmount deletedAt")
     .populate("statusId", "name")
     .lean();
+
+// A salon's cancelled bookings, the most recently cancelled first.
+export const findCancelledBookingsByBranch = async (branchId, { page, limit }) => {
+  const status = await Status.findOne({ name: "CANCELLED", type: "BOOKING" });
+  if (!status) return { bookings: [], total: 0 };
+
+  const filter = { branchId, statusId: status._id, deletedAt: null };
+  const [bookings, total] = await Promise.all([
+    Booking.find(filter)
+      .populate("customerId", "name phone")
+      .populate("barberId", "name")
+      .sort({ updatedAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    Booking.countDocuments(filter),
+  ]);
+
+  return { bookings, total };
+};

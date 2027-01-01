@@ -1,11 +1,11 @@
+import { Sheet, useStaffStyle } from './StaffUI';
+import { clock12 } from '../../../utils/bookingUtils';
 import { ui, touch } from '../../../theme/luxury';
 
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -13,7 +13,6 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useRoute } from '@react-navigation/native';
 
-import Colors from '../../../constants/Colors';
 import useSalonForm from '../../../hooks/useSalonForm';
 import { useStaffScope, useStaffRead, useStaffWrite } from './useOwnerStaff';
 import staff, { scheduleEditing, staffDate } from '../../../services/ownerStaffService';
@@ -40,6 +39,7 @@ const createEmptySchedule = () =>
   }));
 
 const BarberScheduleModal = ({ navigation }) => {
+  const { p, s, c, bronze } = useStaffStyle();
   const route = useRoute();
   const { barberProfileId, barberName } = route.params || {};
 
@@ -48,7 +48,8 @@ const BarberScheduleModal = ({ navigation }) => {
   const { data, loading, error: loadError, reload: loadSchedule } = useStaffRead(scope, load);
   const [draft, setSchedule] = useState(null);
   const action = useStaffWrite(scope);
-  const actionLoading = action.busy;
+  const [selected, select] = useState(null);
+  const [field, edit] = useState(null);
   useSalonForm({ open: !!draft, dirty: true, busy: action.busy, close: () => navigation.goBack() });
   const schedule = draft || (scheduleEditing ? createEmptySchedule().map(day => ({
     ...day, ...data?.find(row => row.dayOfWeek === day.dayOfWeek),
@@ -110,6 +111,8 @@ const BarberScheduleModal = ({ navigation }) => {
     const validationError = validateSchedule();
 
     if (validationError) {
+      select(validationError.split(':')[0]);
+      edit(null);
       toast.warning(validationError);
       return;
     }
@@ -126,281 +129,75 @@ const BarberScheduleModal = ({ navigation }) => {
     })();
   };
 
-  const renderTimeInput = (day, field, placeholder) => (
-    <View style={styles.timeField}>
-      <Text style={styles.inputLabel}>{placeholder}</Text>
-      <TextInput
-        editable={scheduleEditing && !action.busy}
-        value={day[field] || (scheduleEditing ? '' : '—')}
-        onChangeText={(value) => updateDay(day.dayOfWeek, field, value)}
-        placeholder="HH:mm"
-        placeholderTextColor={Colors.textMuted}
-        keyboardType="numbers-and-punctuation"
-        maxLength={5}
-        style={styles.timeInput}
-      />
+  const day = schedule.find(d => d.dayOfWeek === selected) || schedule.find(d => d.isWorkingDay) || schedule[0];
+  const locked = action.busy || action.uncertain || !scheduleEditing;
+  const time = (key, label) => (
+    <View style={[p.flex, { gap: 5 }]}>
+      <Text style={s.muted}>{label}</Text>
+      <Pressable style={touch([s.input, p.row, { gap: 5 }])} disabled={locked} onPress={() => edit(key)}>
+        <Ionicons name="time-outline" size={18} color={bronze} />
+        <Text style={[p.text, { flexShrink: 1, fontSize: 15 }]}>{(day[key] && clock12(day[key])) || 'Set time'}</Text>
+      </Pressable>
     </View>
   );
-
-  if (loading) {
-    return (
-      <View style={styles.centerState}>
-        <ActivityIndicator size="large" color={Colors.secondary} />
-        <Text style={styles.loadingText}>Loading schedule...</Text>
+  const setPart = (index, delta) => {
+    const [hours, minutes] = (day[field] || '13:00').split(':').map(Number);
+    const total = (hours * 60 + minutes + (index === 0 ? delta * 60 : delta) + 1440) % 1440;
+    const next = [Math.floor(total / 60), total % 60].map(n => String(n).padStart(2, '0')).join(':');
+    updateDay(day.dayOfWeek, field, next);
+  };
+  return <Sheet title="Working hours" close={() => navigation.goBack()} busy={action.busy}>
+    <Text style={s.muted}>{scope && barberName || 'Barber'}</Text>
+    {loading ? <ActivityIndicator /> : loadError ? <>
+      <Text style={s.error}>{loadError}</Text>
+      <Pressable style={touch(s.button)} onPress={loadSchedule}><Text style={ui.actionText}>Retry</Text></Pressable>
+    </> : day ? <>
+      <View style={[p.row, { gap: 4 }]}>
+        {schedule.map(d => <Pressable key={d.dayOfWeek} accessibilityRole="tab" accessibilityLabel={d.dayOfWeek}
+          accessibilityState={{ selected: day === d }} onPress={() => { select(d.dayOfWeek); edit(null); }}
+          style={touch([p.flex, ui.center, { borderRadius: 21, minHeight: 44, backgroundColor: d === day ? c.ink : c.paper }])}>
+          <Text style={[p.text, d === day && p.light]}>{d.dayOfWeek[0] + d.dayOfWeek[1].toLowerCase()}</Text>
+        </Pressable>)}
       </View>
-    );
-  }
-
-  return (
-    <View style={styles.container}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.header}>
-          <Text style={styles.heading}>Working Schedule</Text>
-          <Text style={styles.subheading}>
-            {scope && barberName || 'Barber'} · {scheduleEditing ? 'Set weekly hours' : 'View only'}
-          </Text>
+      <View style={s.card}>
+        <View style={p.row}>
+          <Text style={[p.text, p.flex, { fontSize: 20 }]}>{day.dayOfWeek[0] + day.dayOfWeek.slice(1).toLowerCase()}</Text>
+          <Pressable accessibilityRole="switch" accessibilityLabel={day.dayOfWeek} disabled={locked}
+            accessibilityState={{ checked: day.isWorkingDay }} hitSlop={9}
+            style={touch({ width: 50, borderRadius: 16, padding: 3, backgroundColor: day.isWorkingDay ? c.approved : c.line,
+              alignItems: day.isWorkingDay ? 'flex-end' : 'flex-start' })}
+            onPress={() => { select(day.dayOfWeek); edit(null); updateDay(day.dayOfWeek, 'isWorkingDay', !day.isWorkingDay); }}>
+            <View style={{ width: 23, height: 23, borderRadius: 12, backgroundColor: c.onGlass }} />
+          </Pressable>
         </View>
-
-        {!!loadError && (
-          <View style={styles.errorBanner}>
-            <Ionicons
-              name="alert-circle-outline"
-              size={19}
-              color={Colors.error}
-            />
-            <Text style={styles.errorText}>{loadError}</Text>
-            <Pressable onPress={loadSchedule}>
-              <Text style={styles.retryText}>Retry</Text>
-            </Pressable>
-          </View>
-        )}
-
-        {scheduleEditing && !!data?.length && (
-          <Text style={styles.subheading}>A change to a saved schedule starts later. The start date is shown when you save.</Text>
-        )}
-        {!!action.error && <Text style={styles.errorText}>{action.error}</Text>}
-        {!loadError && !schedule.length && <Text style={styles.subheading}>No schedule saved.</Text>}
-        {schedule.map((day) => (
-          <View key={day.dayOfWeek} style={styles.dayCard}>
-            <View style={styles.dayHeader}>
-              <Text style={styles.dayName}>
-                {day.dayOfWeek.charAt(0) +
-                  day.dayOfWeek.slice(1).toLowerCase()}
-              </Text>
-
-              {scheduleEditing && <Pressable
-                accessibilityRole="switch"
-                accessibilityLabel={day.dayOfWeek}
-                accessibilityState={{ checked: day.isWorkingDay }}
-                hitSlop={10}
-                style={touch([
-                  styles.toggle,
-                  day.isWorkingDay && styles.toggleActive,
-                ])}
-                onPress={() =>
-                  updateDay(
-                    day.dayOfWeek,
-                    'isWorkingDay',
-                    !day.isWorkingDay
-                  )
-                }
-              >
-                <View
-                  style={[
-                    styles.toggleThumb,
-                    day.isWorkingDay && styles.toggleThumbActive,
-                  ]}
-                />
-              </Pressable>}
-            </View>
-
-            {day.isWorkingDay ? (
-              <>
-                <View style={styles.timeRow}>
-                  {renderTimeInput(day, 'startTime', 'Start')}
-                  {renderTimeInput(day, 'endTime', 'End')}
-                </View>
-
-                <View style={styles.breakHeader}>
-                  <Text style={styles.breakTitle}>{scheduleEditing ? 'Break (optional)' : 'Break'}</Text>
-                </View>
-
-                <View style={styles.timeRow}>
-                  {renderTimeInput(day, 'breakStart', 'Break start')}
-                  {renderTimeInput(day, 'breakEnd', 'Break end')}
-                </View>
-              </>
-            ) : (
-              <Text style={styles.dayOffText}>Day off</Text>
-            )}
-          </View>
-        ))}
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <Pressable
-          style={touch(styles.cancelButton)}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={styles.cancelText}>{scheduleEditing ? 'Cancel' : 'Close'}</Text>
-        </Pressable>
-
-        {scheduleEditing && <Pressable
-          style={touch([
-            styles.saveButton,
-            actionLoading && styles.disabledButton,
-          ])}
-          onPress={handleSave}
-          disabled={actionLoading || !!loadError || action.uncertain}
-        >
-          {actionLoading ? (
-            <ActivityIndicator color={Colors.white} />
-          ) : (
-            <Text style={styles.saveText}>Save Schedule</Text>
-          )}
-        </Pressable>}
+        {day.isWorkingDay ? <>
+          <View style={p.row}>{time('startTime', 'Start')}{time('endTime', 'End')}</View>
+          <Text style={p.text}>Break (optional)</Text>
+          <View style={p.row}>{time('breakStart', 'Break start')}{time('breakEnd', 'Break end')}</View>
+          {field && <View style={{ gap: 6 }}>
+            <Text style={p.text}>Set {field.replace(/([A-Z])/g, ' $1').toLowerCase()} · {clock12(day[field] || '13:00')}</Text>
+            {['Hour', 'Minute'].map((unit, i) => <View style={p.row} key={unit}>
+              <Text style={[p.text, p.flex]}>{unit}</Text>
+              {[-1, 1].map(n => <Pressable key={n} accessibilityLabel={(n < 0 ? 'Decrease ' : 'Increase ') + unit}
+                style={touch(s.circle)} onPress={() => setPart(i, n)}>
+                <Ionicons name={n < 0 ? 'remove' : 'add'} size={22} color={c.text} /></Pressable>)}
+              {i === 1 && <Pressable style={touch(s.circle)} onPress={() => setPart(1, 15)}><Text>+15</Text></Pressable>}
+            </View>)}
+            <Pressable style={touch(s.button)} onPress={() => { if (!day[field]) updateDay(day.dayOfWeek, field, '13:00'); edit(null); }}>
+              <Text style={ui.actionText}>Done</Text></Pressable>
+          </View>}
+          {!!(day.breakStart || day.breakEnd) && !locked && <Pressable style={touch(ui.iconButton)} onPress={() => {
+            edit(null);
+            setSchedule(schedule.map(d => d === day ? { ...d, breakStart: '', breakEnd: '' } : d));
+          }}><Text style={s.error}>Clear break</Text></Pressable>}
+        </> : <Text style={s.muted}>Day off</Text>}
       </View>
-    </View>
-  );
+      <Text style={s.muted}>{data?.length ? 'You’ll see the start date after saving.' : 'Your first schedule starts immediately.'}</Text>
+      {!!action.error && <Text style={s.error}>{action.error}</Text>}
+      {scheduleEditing && !field && <Pressable disabled={locked} style={touch([s.button, locked && { opacity: 0.5 }])} onPress={handleSave}>
+        <Text style={ui.actionText}>{action.busy ? 'Saving…' : 'Save Schedule'}</Text></Pressable>}
+    </> : <Text style={s.muted}>No schedule saved.</Text>}
+  </Sheet>;
 };
-
-const styles = StyleSheet.create({
-  container: { flex: 1, ...ui.canvas },
-  content: {
-    padding: 20,
-    paddingBottom: 25,
-  },
-  header: {
-    marginBottom: 22,
-  },
-  heading: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  subheading: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginTop: 5,
-  },
-  dayCard: { borderWidth: 1, borderColor: Colors.border, padding: 15, marginBottom: 12, ...ui.card },
-  dayHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 13,
-  },
-  dayName: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  toggle: {
-    width: 43,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Colors.border,
-    padding: 3,
-    justifyContent: 'center',
-  },
-  toggleActive: {
-    backgroundColor: Colors.secondary,
-    alignItems: 'flex-end',
-  },
-  toggleThumb: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.white,
-  },
-  toggleThumbActive: {
-    backgroundColor: Colors.white,
-  },
-  timeRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  timeField: {
-    flex: 1,
-  },
-  inputLabel: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginBottom: 6,
-  },
-  timeInput: { height: 43, paddingHorizontal: 11, fontSize: 13, color: Colors.text, ...ui.field },
-  breakHeader: {
-    marginTop: 14,
-    marginBottom: 9,
-  },
-  breakTitle: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  dayOffText: {
-    color: Colors.textMuted,
-    fontSize: 12,
-  },
-  footer: {
-    flexDirection: 'row',
-    gap: 12,
-    padding: 16,
-    backgroundColor: Colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  cancelButton: {
-    flex: 1,
-    height: 49,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelText: {
-    color: Colors.text,
-    fontWeight: '600',
-  },
-  saveButton: { flex: 1.5, height: 49, ...ui.action },
-  saveText: {
-    color: Colors.white,
-    fontWeight: '700',
-  },
-  disabledButton: {
-    opacity: 0.6,
-  },
-  centerState: { flex: 1, alignItems: 'center', justifyContent: 'center', ...ui.canvas },
-  loadingText: {
-    color: Colors.textSecondary,
-    marginTop: 12,
-    fontSize: 13,
-  },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.error,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 14,
-  },
-  errorText: {
-    flex: 1,
-    color: Colors.error,
-    fontSize: 12,
-  },
-  retryText: {
-    color: Colors.secondary,
-    fontWeight: '700',
-    fontSize: 12,
-  },
-});
 
 export default BarberScheduleModal;

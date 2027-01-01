@@ -38,7 +38,7 @@ const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function readWindow(start, end) {
   const from = String(start ?? '').trim(), to = String(end ?? '').trim();
   if (!from && !to) return { value: {} };
-  if (!CLOCK.test(from) || !CLOCK.test(to)) return { error: 'Enter both times as 24-hour HH:MM, or leave both empty for the whole day.' };
+  if (!CLOCK.test(from) || (!CLOCK.test(to) && to !== '24:00')) return { error: 'Enter both times as 24-hour HH:MM, or leave both empty for the whole day.' };
   if (from >= to) return { error: 'The end time must be after the start time.' };
   return { value: { startTime: from, endTime: to } };
 }
@@ -46,7 +46,7 @@ export function readWindow(start, end) {
 // A calendar day typed as YYYY-MM-DD. Today in Karachi is allowed; earlier days are not.
 export function readDay(text, today) {
   const value = String(text ?? '').trim();
-  const real = /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
+  const real = /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
   if (!real) return { error: 'Enter a real date as YYYY-MM-DD.' };
   if (value < today) return { error: 'The date cannot be in the past.' };
   return { value };

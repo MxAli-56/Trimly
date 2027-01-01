@@ -16,7 +16,7 @@ export const GAP_SNAP_THRESHOLD_MINUTES = 10;
 export const MAX_CLOSING_OVERSHOOT_MINUTES = 60;
 
 // How far ahead a day can be booked, counted from today (Asia/Karachi).
-export const MAX_ADVANCE_BOOKING_DAYS = 30;
+export const MAX_ADVANCE_BOOKING_DAYS = 15;
 
 // How long the customer has to pay the deposit once the barber accepts.
 export const PAYMENT_HOLD_MINUTES = 5;
@@ -70,6 +70,10 @@ export const DEPOSIT_RATE = 0.3;
 // Rounded to 2 decimals so 833 PKR gives 249.9, not 249.89999999999998.
 export const calculateDeposit = (totalAmount) =>
   Math.round(totalAmount * DEPOSIT_RATE * 100) / 100;
+
+// A service may be started this long before its appointment time, for a customer
+// who arrives early.
+export const EARLY_START_MINUTES = 10;
 
 // A barber may mark a customer as a no-show this long after the start time.
 export const NO_SHOW_GRACE_MINUTES = 10;

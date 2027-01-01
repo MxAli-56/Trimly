@@ -8,6 +8,7 @@ import { useThemedStyles } from '../../../theme/useTheme';
 import useChatStore from '../../../store/useChatStore';
 import useAuthStore from '../../../store/useAuthStore';
 import { TAB_COMPLETED, TAB_UPCOMING, chatTab, matchesSearch, otherParticipant } from '../../../utils/chatRules';
+import { clock12 } from '../../../utils/bookingUtils';
 
 // Tabs follow the backend chat rules in utils/chatRules.js.
 const getTab = chatTab;
@@ -94,7 +95,7 @@ export default function ChatListScreen({ navigation }) {
         const name = person?.name || 'User';
         const unread = item.unreadCount > 0;
         const booking = item.bookingId;
-        const visit = [dateLabel(booking?.bookingDate), booking?.startTime].filter(Boolean).join(' · ');
+        const visit = [dateLabel(booking?.bookingDate), clock12(booking?.startTime)].filter(Boolean).join(' · ');
         const message = item.lastMessage || (completed ? 'No messages' : 'Start a conversation');
         const time = dateLabel(item.lastMessageAt, true);
         return (
@@ -156,7 +157,7 @@ function dateLabel(value, clock = false) {
     if (!value) return '';
     const date = new Date(value);
     if (!Number.isFinite(date.getTime())) return '';
-    return clock ? date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    return clock ? date.toLocaleTimeString('en-US', { timeZone: 'Asia/Karachi', hour: 'numeric', minute: '2-digit' })
         : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });
 }
 

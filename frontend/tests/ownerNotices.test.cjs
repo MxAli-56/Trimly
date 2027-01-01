@@ -107,7 +107,11 @@ const enabled = (tree, title) => { const found = button(tree, title); return !!f
 const settle = async view => { let tree; for (let i = 0; i < 6; i++) { tree = view.render(); await tick(); } return tree; };
 
 const ID = 'a'.repeat(24), N = 'c'.repeat(24), S1 = '1'.repeat(24), S2 = '2'.repeat(24);
-const mocks = { 'navigation/navigationRef': { navigate() {} } };
+const mocks = {
+  '@react-navigation/native': { usePreventRemove() {} },
+  'navigation/navigationRef': { navigate() {} },
+  'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+};
 
 // ---------- routes ----------
 test('a substitute notice sends the owner to the inbox with the booking to find', () => {
@@ -254,6 +258,7 @@ function bookingsScreen(rows) {
   const load = loader({ ...mocks, react,
     'react-native': { ...native, FlatList: 'FlatList', RefreshControl: 'RefreshControl' },
     '@expo/vector-icons': { Ionicons: 'Icon' },
+    zustand: require('./support/ui.cjs').zustand,
     'screens/Owner/Staff/useOwnerStaff': { useStaffScope: () => ({ ownerId: 'me', branchId: S1 }),
       useStaffRead: () => ({ data: rows, reload() {} }) },
     'services/ownerStaffService': { __esModule: true, default: {}, staffDate: () => '5 Jan 2099' },
@@ -401,7 +406,7 @@ function inbox({ notifications = [notice(), second], params, roles = ['SALON_OWN
     leave: () => { props.navigation.focused = false; listeners.blur.forEach(fn => fn()); },
     addListener: (name, fn) => { listeners[name]?.push(fn); return () => { listeners[name] = (listeners[name] || []).filter(x => x !== fn); }; },
   } };
-  const load = loader({ ...mocks, react,
+  const load = loader({ ...mocks, react, zustand: require('./support/ui.cjs').zustand,
     'react-native': { ...native, FlatList: 'FlatList', RefreshControl: 'RefreshControl' },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' }, '@expo/vector-icons': { Ionicons: 'Icon' },
     'store/useAuthStore': { __esModule: true, default: auth },
@@ -723,6 +728,7 @@ function focusScreen(rows, params) {
   const blur = [];
   const load = loader({ ...mocks, react,
     'react-native': { ...native, FlatList: 'FlatList', RefreshControl: 'RefreshControl' }, '@expo/vector-icons': { Ionicons: 'Icon' },
+    zustand: require('./support/ui.cjs').zustand,
     'screens/Owner/Staff/useOwnerStaff': { useStaffScope: () => state.scope,
       useStaffRead: () => ({ data: state.data, reload() { state.reloads++; state.data = state.next || [...state.data]; } }) },
     'services/ownerStaffService': { __esModule: true, default: {}, staffDate: () => '5 Jan 2099' },
@@ -798,4 +804,22 @@ test('a reassigned booking stays in the previous barber inbox, a new one opens',
   const to = type => routeOrInbox({ ...notice(), type }, ['BARBER'], 'me')[1].screen;
   assert.equal(to('BOOKING_REASSIGNED'), 'Notifications');
   assert.equal(to('BOOKING_REQUEST'), 'BookingRequestDetails');
+});
+
+test('only a confirmed read clears the gradient and unread label from that row', async () => {
+  const h = inbox();
+  const row = async index => {
+    const list = nodes(await h.show()).find(node => node.type === 'FlatList');
+    const item = list.props.data[index];
+    const { style, accessibilityLabel } = list.props.renderItem({ item }).props;
+    return { ...Object.assign({}, ...style), accessibilityLabel };
+  };
+  await h.tap(notice());
+  assert.match((await row(0)).backgroundImage, /linear-gradient/);
+  h.lookups[0].resolve(null);
+  await h.show();
+  assert.equal((await row(0)).backgroundImage, undefined);
+  assert.doesNotMatch((await row(0)).accessibilityLabel, /^Unread/);
+  assert.match((await row(1)).backgroundImage, /linear-gradient/);
+  assert.match((await row(1)).accessibilityLabel, /^Unread/);
 });

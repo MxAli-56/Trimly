@@ -10,13 +10,13 @@ import PaymentFields from './PaymentFields';
 
 
 // Off-peak: the barber is not working, so the deposit is paid first and the barber answers later.
-// The card details stay in this form and are cleared as soon as the customer pays.
+// The card stays on the phone: kept only if the customer ticks Save card, otherwise cleared on Pay.
 export default function DepositSheet({ visible, amount, busy = false, onClose, onPay }) {
   const form = usePaymentForm();
 
   const pay = () => {
     if (busy || !form.validate()) return;
-    form.clear();
+    form.remember().then(form.clear);
     onPay();
   };
 

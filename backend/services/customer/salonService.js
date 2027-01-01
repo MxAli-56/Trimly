@@ -80,10 +80,12 @@ export const getSalonById = async (branchId) => {
   }
 
   // Storage ids and the private storefront photo are never sent to customers.
-  const { photos = [], ...salon } = found.toObject();
+  const { photos = [], profileCover, profileLogo, ...salon } = found.toObject();
   const publicPhotos = photos.filter((p) => !p.isPrivate && p.url);
   salon.coverPhoto =
-    publicPhotos.find((p) => p.purpose === "COVER")?.url ?? null;
+    profileCover?.url ?? publicPhotos.find((p) => p.purpose === "COVER")?.url ?? null;
+  salon.logo = profileLogo?.url ?? null;
+  salon.hasCustomCover = Boolean(profileCover?.url);
   salon.gallery = publicPhotos
     .filter((p) => p.purpose === "GALLERY")
     .map((p) => p.url);
