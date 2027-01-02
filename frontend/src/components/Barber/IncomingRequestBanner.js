@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,9 +6,11 @@ import { Ionicons } from '@expo/vector-icons';
 import Colors from '../../constants/Colors';
 import useBarberStore from '../../store/useBarberStore';
 import useActiveIncomingRequest from '../../hooks/useActiveIncomingRequest';
+import { serverNow } from '../../utils/serverClock';
 import navigationRef from '../../navigation/navigationRef';
 import useRequestAlert from '../../hooks/useRequestAlert';
 import useRespondToRequest from '../../hooks/useRespondToRequest';
+import { ringingNext } from '../../utils/incomingRequests';
 import { showDialog } from '../../utils/dialog';
 import IncomingRequestSheet from './IncomingRequestSheet';
 import { t } from '../../utils/barberText';
@@ -27,9 +29,11 @@ const formatTimer = (seconds) =>
 export default function IncomingRequestBanner() {
   const insets = useSafeAreaInsets();
   const { request, secondsLeft } = useActiveIncomingRequest();
-  const waiting = useBarberStore((state) => state.waitingRequests?.length || 0);
+  const waiting = useBarberStore((state) => state.waitingRequests);
   const { respond, working } = useRespondToRequest();
-  const [laterId, setLaterId] = useState(null);
+  // Requests the barber chose to answer later. A new one opens the sheet again.
+  const [later, setLater] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
 
   const [routeName, setRouteName] = useState(null);
   const [dismissedId, setDismissedId] = useState(null);
@@ -44,21 +48,37 @@ export default function IncomingRequestBanner() {
     return navigationRef.addListener('state', update);
   }, []);
 
-  const bookingId = request?.bookingId || request?._id;
+  const idOf = (row) => row?.bookingId || row?._id;
+  const requests = request ? [request, ...(waiting || [])] : [];
+  const fresh = requests.filter((row) => !later.includes(idOf(row)));
+  // The one the barber tapped, otherwise the soonest to run out.
+  const shown = requests.find((row) => idOf(row) === selectedId) || fresh[0] || request;
+  const bookingId = idOf(shown);
+  const left = shown === request ? secondsLeft
+    : Math.max(0, Math.ceil((Date.parse(shown?.holdExpiresAt) - serverNow()) / 1000));
 
-  const open = !!request && !!bookingId && laterId !== bookingId && routeName !== DETAILS;
-  useRequestAlert(open ? bookingId : null);
+  const open = !!request && !!bookingId && fresh.length > 0 && routeName !== DETAILS;
+  const answerLater = () => {
+    setLater(requests.map(idOf));
+    setSelectedId(null);
+  };
+  // Looking at another request does not change which one is ringing.
+  const ringing = useRef(null);
+  ringing.current = open ? ringingNext(ringing.current, fresh.map(idOf)) : null;
+  useRequestAlert(ringing.current);
 
   if (!request || !bookingId) return null;
 
-  const services = (request.services || [])
+  const services = (shown.services || [])
     .map((service) => service.name)
     .filter(Boolean)
     .join(', ');
 
   // The request stays in the queue until it is answered or runs out.
   const handleReview = () => {
-    setLaterId(bookingId);
+    // Only the one being read stops ringing; the others ring afterwards.
+    setLater((ids) => [...ids, bookingId]);
+    setSelectedId(null);
 
     navigationRef.navigate('Barber', {
       screen: 'BookingRequestDetails',
@@ -79,10 +99,10 @@ export default function IncomingRequestBanner() {
 
   if (open) {
     return (
-      <IncomingRequestSheet key={bookingId} request={request} waiting={waiting} working={working}
-        time={secondsLeft != null ? formatTimer(secondsLeft) : ''}
+      <IncomingRequestSheet request={shown} requests={requests} working={working} onSelect={setSelectedId}
+        time={Number.isFinite(left) ? formatTimer(left) : ''}
         onAccept={() => confirm('ACCEPT')} onReject={reason => confirm('REJECT', reason)}
-        onLater={() => setLaterId(bookingId)} onDetails={handleReview} />
+        onLater={answerLater} onDetails={handleReview} />
     );
   }
   if (dismissedId === bookingId || NO_BANNER.includes(routeName)) return null;
@@ -100,16 +120,17 @@ export default function IncomingRequestBanner() {
         <View style={styles.texts}>
           <Text style={styles.title} numberOfLines={1}>
             {t('New booking request')}
-            {secondsLeft != null ? ` · ${formatTimer(secondsLeft)}` : ''}
+            {Number.isFinite(left) ? ` · ${formatTimer(left)}` : ''}
+            {requests.length > 1 ? ` · ${requests.length} waiting` : ''}
           </Text>
 
           <Text style={styles.subtitle} numberOfLines={1}>
-            {request.customer?.name || t('Customer')}
+            {shown.customer?.name || t('Customer')}
             {services ? ` · ${services}` : ''}
           </Text>
 
           <Text style={styles.meta} numberOfLines={1}>
-            {request.date}, {time12(request.startTime) || request.startTime} - {time12(request.endTime) || request.endTime}
+            {shown.date}, {time12(shown.startTime) || shown.startTime} - {time12(shown.endTime) || shown.endTime}
           </Text>
         </View>
 

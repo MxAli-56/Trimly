@@ -54,11 +54,11 @@ test('rejecting from the sheet needs a reason and a second tap', async () => {
   const h = hookRuntime();
   const load = loader({
     react: h.react,
-    'react-native': { View: 'View', Text: 'Text', Pressable: 'Pressable', Image: 'Image', Modal: 'Modal',
+    'react-native': { View: 'View', Text: 'Text', Pressable: 'Pressable', Image: 'Image', Modal: 'Modal', Platform: { OS: 'android' },
       ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: v => v } },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
     '@expo/vector-icons': { Ionicons: 'Icon' },
-    'constants/bookingTheme': { bk: { c: {}, spacing: {}, radius: {} }, press: s => s },
+    'constants/bookingTheme': { bk: { c: {}, spacing: {}, radius: {}, muted: {} }, press: s => s },
     'utils/barberText': { t: v => v },
   });
   const Sheet = load('components/Barber/IncomingRequestSheet').default;
@@ -73,6 +73,39 @@ test('rejecting from the sheet needs a reason and a second tap', async () => {
   pressText(tree, 'My shift is ending').props.onPress();
   pressText(await settle(view), 'Reject request').props.onPress();
   assert.deepEqual(answers, ['My shift is ending']);
+});
+
+test('with several requests the sheet offers each time and switches to the tapped one', async () => {
+  const h = hookRuntime();
+  const load = loader({
+    react: h.react,
+    'react-native': { View: 'View', Text: 'Text', Pressable: 'Pressable', Image: 'Image', Modal: 'Modal', Platform: { OS: 'android' },
+      ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: v => v } },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+    '@expo/vector-icons': { Ionicons: 'Icon' },
+    'constants/bookingTheme': { bk: { c: {}, spacing: {}, radius: {}, muted: {} }, press: s => s },
+    'utils/barberText': { t: v => v },
+    'utils/bookingUtils': { time12: v => v },
+    'components/shared/ToastHost': { __esModule: true, default: 'ToastHost' },
+  });
+  const Sheet = load('components/Barber/IncomingRequestSheet').default;
+  const requests = [{ bookingId: 'a', startTime: '15:00' }, { bookingId: 'b', startTime: '17:00' }];
+  const picked = [];
+  const view = h.mount(Sheet, { request: requests[0], requests, time: '1:30', working: '',
+    onSelect: id => picked.push(id), onAccept() {}, onReject() {}, onLater() {}, onDetails() {} });
+  const tree = await settle(view);
+  pressText(tree, '17:00').props.onPress();
+  assert.deepEqual(picked, ['b']);
+});
+
+test('one request rings until it ends, then the next one rings', () => {
+  const { ringingNext } = loader({})('utils/incomingRequests');
+  assert.equal(ringingNext(null, ['a']), 'a');
+  // Another arrives, even one ending sooner: the first keeps ringing.
+  assert.equal(ringingNext('a', ['b', 'a']), 'a');
+  // The first is answered or runs out.
+  assert.equal(ringingNext('a', ['b']), 'b');
+  assert.equal(ringingNext('b', []), null);
 });
 
 test('a build without the sound module only vibrates and never loads it', async () => {

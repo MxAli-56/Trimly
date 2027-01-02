@@ -41,7 +41,7 @@ export default function BarberDashboardScreen({ navigation }) {
   const {
     user, sorted, dashboardLoading, dashboardError, unknown, fetchDashboard, refreshing,
     onRefresh, dailyTimeline, timelineLoading, timelineError, fetchDailyTimeline,
-    activeBreak, onBreak, canBreak, barberProfile, request, left, reviewRequest, openAppointment,
+    activeBreak, onBreak, canBreak, barberProfile, requests, reviewRequest, openAppointment,
   } = useBarberDashboard(navigation);
   const blocking = dashboardLoading && !refreshing;
   const state = readState({ loading: blocking, error: dashboardError, keepData: !unknown && !blocking });
@@ -59,13 +59,13 @@ export default function BarberDashboardScreen({ navigation }) {
     return { kind: 'working', text: t('Working {from} to {to}', { from: time12(hours?.start) || '--:--', to: time12(hours?.end) || '--:--' }) };
   })();
 
-  const renderRequest = () => {
-    if (!request) return null;
+  const renderRequest = request => {
+    const { left } = request;
     const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     const services = (request.services || []).map((s) => s.name).join(', ');
 
     return (
-      <View style={styles.request}>
+      <View key={request.bookingId || request._id} style={styles.request}>
         <View style={styles.requestTop}>
           <Text style={styles.requestName} numberOfLines={1}>{request.customer?.name || t('Customer')}</Text>
           <Text style={styles.requestTimer}>{left ? time : t('Expired')}</Text>
@@ -76,7 +76,7 @@ export default function BarberDashboardScreen({ navigation }) {
         </Text>
         <View style={styles.requestBottom}>
           <Text style={styles.requestAmount}>{formatMoney(request.totalAmount)}</Text>
-          <TouchableOpacity style={styles.requestButton} onPress={reviewRequest} accessibilityRole="button">
+          <TouchableOpacity style={styles.requestButton} onPress={() => reviewRequest(request)} accessibilityRole="button">
             <Text style={styles.requestButtonText}>{t('Review request')}</Text>
           </TouchableOpacity>
         </View>
@@ -211,7 +211,7 @@ export default function BarberDashboardScreen({ navigation }) {
           )}
         </View>
 
-        {renderRequest()}
+        {requests.map(renderRequest)}
 
         {state === 'loading' ? (
           <Feedback state="loading" color={Colors.secondary} styles={{ container: { marginVertical: 60 } }} />

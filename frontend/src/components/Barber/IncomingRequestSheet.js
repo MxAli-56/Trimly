@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -11,13 +11,17 @@ import ToastHost from '../shared/ToastHost';
 const REASONS = ['Busy with another customer', 'Not available at this time', 'My shift is ending'];
 
 // The large alert for a new request: it can be answered from any screen.
-export default function IncomingRequestSheet({ request, time, waiting, working, onAccept, onReject, onLater, onDetails }) {
+export default function IncomingRequestSheet({ request, requests = [], time, working, onSelect, onAccept, onReject, onLater, onDetails }) {
   const insets = useSafeAreaInsets();
   // Rejecting takes a second step, so a stray tap during a haircut cannot do it.
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const services = (request.services || []).map(service => service.name).filter(Boolean).join(', ');
   const name = request.customer?.name || t('Customer');
+  const idOf = row => row.bookingId || row._id;
+  const shownId = idOf(request);
+  // A reason written for one customer is never sent to another.
+  useEffect(() => { setRejecting(false); setReason(''); }, [shownId]);
   const button = (label, onPress, quiet, busy, disabled) => (
     <Pressable style={press([quiet ? styles.quiet : bk.primary, styles.button, disabled && bk.off])} onPress={onPress}
       disabled={!!working || disabled} accessibilityRole="button" accessibilityState={{ busy: !!busy, disabled: !!disabled }}>
@@ -33,7 +37,7 @@ export default function IncomingRequestSheet({ request, time, waiting, working, 
           <View style={styles.row}>
             <View style={styles.flex}>
               <Text style={styles.title} accessibilityRole="header">{t('New booking request')}</Text>
-              {waiting > 0 && <Text style={styles.muted}>{waiting} more waiting</Text>}
+              {requests.length > 1 && <Text style={styles.muted}>{requests.length} requests waiting. Tap a time to see it.</Text>}
             </View>
             {!!time && <Text style={styles.timer} accessibilityLabel={`${time} left to answer`}>{time}</Text>}
             <Pressable style={press(styles.later)} onPress={onLater} accessibilityRole="button"
@@ -41,6 +45,20 @@ export default function IncomingRequestSheet({ request, time, waiting, working, 
               <Ionicons name="chevron-down" size={20} color={bk.c.text} />
             </Pressable>
           </View>
+
+          {requests.length > 1 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+              {requests.map(row => {
+                const on = idOf(row) === shownId;
+                return (
+                  <Pressable key={idOf(row)} style={press([styles.chip, on && styles.chipOn])} disabled={!!working}
+                    onPress={() => onSelect(idOf(row))} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                    <Text style={styles.chipText}>{time12(row.startTime) || row.startTime}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
 
           <View style={[styles.card, styles.row]}>
             {request.customer?.profilePhoto
@@ -109,6 +127,7 @@ const styles = StyleSheet.create({
   price: { ...bk.price, fontSize: 14 },
   warning: { ...bk.muted, fontSize: 12, color: bk.c.danger },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: bk.spacing.sm },
+  tabs: { gap: bk.spacing.sm },
   chip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: bk.spacing.md, borderRadius: bk.radius.pill,
     backgroundColor: bk.c.surface, borderWidth: 1, borderColor: bk.c.border },
   chipOn: { ...bk.chosen },

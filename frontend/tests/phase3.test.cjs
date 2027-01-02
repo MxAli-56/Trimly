@@ -402,6 +402,7 @@ const profileScreen = (over = {}) => {
       logout: () => calls.push('logout') }) },
     'hooks/useOwnerSalonInfo': { __esModule: true, default: () => info(over.info) },
     'hooks/useReviewPage': { useReviewSalon: () => ({ salons, branchId: id(1), loading: false, error: '', select() {}, load() {} }) },
+    'components/shared/DeleteAccountModal': { __esModule: true, default: noop },
     'screens/Owner/BreakPolicyPanel': { __esModule: true, default: noop },
     'components/Owner/SalonSwitcher': { __esModule: true, default: function SalonSwitcher() { return null; } },
     'components/Owner/BarberModeCard': { __esModule: true, default: function BarberModeCard() { return null; } },

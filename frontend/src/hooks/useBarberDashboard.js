@@ -10,7 +10,7 @@ export default function useBarberDashboard(navigation) {
   const {
     appointments, dashboardLoading, dashboardError, dashboardLoaded, fetchDashboard, setAvailable,
     dailyTimeline, timelineLoading, timelineError, fetchDailyTimeline, activeBreak, fetchActiveBreak,
-    incomingBookingRequest: request, clearIncomingBookingRequest, barberProfile, fetchMyProfile,
+    incomingBookingRequest: request, waitingRequests, barberProfile, fetchMyProfile,
   } = useBarberStore();
 
   const [refreshing, setRefreshing] = useState(false);
@@ -51,13 +51,14 @@ export default function useBarberDashboard(navigation) {
   // A failed first load is not an empty day: the counts are unknown.
   const unknown = !!dashboardError && !dashboardLoaded;
   const { onBreak, canBreak } = breakState(activeBreak, dailyTimeline, karachiTime());
-  const left = request ? secondsLeft(request.holdExpiresAt, now) : 0;
+  // Every unanswered request, the soonest to run out first, each with its own countdown.
+  const requests = (request ? [request, ...(waitingRequests || [])] : [])
+    .map(row => ({ ...row, left: secondsLeft(row.holdExpiresAt, now) }));
 
-  const reviewRequest = () => {
-    const bookingId = request.bookingId || request._id;
-    if (!bookingId) return;
-    navigation.navigate('BookingRequestDetails', { bookingId });
-    clearIncomingBookingRequest();
+  // It stays listed until it is answered or runs out.
+  const reviewRequest = row => {
+    const bookingId = row.bookingId || row._id;
+    if (bookingId) navigation.navigate('BookingRequestDetails', { bookingId });
   };
 
   const openAppointment = appointment => navigation.navigate('Appointments', {
@@ -68,6 +69,6 @@ export default function useBarberDashboard(navigation) {
   return {
     user, sorted, dashboardLoading, dashboardError, unknown, fetchDashboard, refreshing,
     onRefresh, dailyTimeline, timelineLoading, timelineError, fetchDailyTimeline,
-    activeBreak, onBreak, canBreak, barberProfile, request, left, reviewRequest, openAppointment,
+    activeBreak, onBreak, canBreak, barberProfile, requests, reviewRequest, openAppointment,
   };
 }
