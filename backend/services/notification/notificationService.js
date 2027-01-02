@@ -715,6 +715,17 @@ export const notifyRescheduleRejected = (booking) =>
     bookingData(booking),
   );
 
+// Tells the customer the deposit of a cancelled booking is coming back.
+export const notifyRefundStarted = (booking) =>
+  sendNow(
+    booking.customerId,
+    booking._id,
+    "REFUND_INITIATED",
+    "Refund started",
+    `Your appointment of ${bookingDay(booking)} at ${clock12(booking.startTime)} is cancelled. Your deposit of PKR ${booking.depositAmount} will be refunded.`,
+    { ...bookingData(booking), refundedAmount: booking.depositAmount },
+  );
+
 // Tells both sides that nothing changed: the customer did not answer in time.
 export const notifyRescheduleExpired = async (booking) => {
   await sendRepeatable(
@@ -787,6 +798,7 @@ const STATUS_BY_TYPE = {
   BOOKING_COMPLETED: "COMPLETED",
   BOOKING_CANCELLED_BY_SALON: "CANCELLED",
   BOOKING_AUTO_CANCELLED: "CANCELLED",
+  REFUND_INITIATED: "CANCELLED",
 };
 
 const emitStatus = (userId, bookingId, status, type = null) => {

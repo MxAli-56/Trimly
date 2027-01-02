@@ -84,17 +84,60 @@ function AppointmentActions({ booking, account, navigation, refresh }) {
   if (!proposal) return <TouchableOpacity onPress={refresh} style={{ paddingVertical: 10 }}>
     <Text style={styles.link}>Refresh appointment</Text>
   </TouchableOpacity>;
+  const left = Math.max(0, Math.ceil((proposal.expires - now) / 1000));
   return (
-    <View>
-      <Text style={styles.message}>New time: {proposal.date} {clock12(proposal.start)} - {clock12(proposal.end)} PKT</Text>
-      <Text style={styles.message}>Reason: {proposal.reason}</Text>
-      <Text style={styles.message}>Respond by {new Date(proposal.expires).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })} PKT. No response keeps your original time.</Text>
-      <TouchableOpacity disabled={busy} style={styles.action} onPress={() => respond('ACCEPT')}>
+    <View style={styles.proposal}>
+      <View style={styles.newTime}>
+        <Text style={styles.newTimeLabel}>New time proposed</Text>
+        <Text style={styles.newTimeValue}>{clock12(proposal.start)} - {clock12(proposal.end)}</Text>
+        <Text style={styles.newTimeDate}>{dayText(proposal.date)}</Text>
+      </View>
+      <View style={styles.infoRow}>
+        <Ionicons name="chatbox-ellipses-outline" size={16} color={Colors.textSecondary} />
+        <Text style={[styles.info, styles.flex]}>Reason: {proposal.reason}</Text>
+      </View>
+      <View style={styles.infoRow}>
+        <Ionicons name="timer-outline" size={16} color={Colors.secondary} />
+        <Text style={[styles.info, styles.flex]}>
+          Answer within {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. No answer keeps your original time.
+        </Text>
+      </View>
+      <TouchableOpacity accessibilityRole="button" disabled={busy} style={styles.action} onPress={() => respond('ACCEPT')}>
         <Text style={styles.actionText}>{busy ? 'Checking...' : 'Accept new time'}</Text>
       </TouchableOpacity>
-      <TouchableOpacity disabled={busy} style={{ paddingVertical: 12 }} onPress={() => respond('REJECT')}>
-        <Text style={{ color: Colors.error }}>Reject and cancel booking</Text>
+      <TouchableOpacity accessibilityRole="button" disabled={busy} style={styles.reject} onPress={() => respond('REJECT')}>
+        <Text style={styles.rejectText}>Reject and cancel booking</Text>
       </TouchableOpacity>
+    </View>
+  );
+}
+
+const dayText = (date) => {
+  const value = new Date(String(date).slice(0, 10) + 'T00:00:00Z');
+  return Number.isNaN(value.getTime()) ? '' : value.toLocaleDateString('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
+  });
+};
+
+const words = (status) => {
+  const text = String(status).replace(/_/g, ' ').toLowerCase();
+  return text[0].toUpperCase() + text.slice(1);
+};
+
+const STATUS_LABELS = { PENDING_CUSTOMER_RESCHEDULE: 'Needs your answer', PENDING_CUSTOMER: 'Pay deposit' };
+
+// The appointment a notice is about, one fact per line.
+function AppointmentSummary({ detail }) {
+  return (
+    <View style={styles.summaryBox}>
+      <View style={styles.pill}><Text style={styles.pillText}>{STATUS_LABELS[detail.status] || words(detail.status)}</Text></View>
+      {!!detail.salon && <Text style={styles.salon}>{detail.salon}</Text>}
+      {!!detail.barber && <Text style={styles.info}>with {detail.barber}</Text>}
+      <View style={styles.infoRow}>
+        <Ionicons name="calendar-outline" size={16} color={Colors.textSecondary} />
+        <Text style={styles.info}>{[dayText(detail.date), detail.time].filter(Boolean).join(', ')}</Text>
+      </View>
+      {!!detail.code && <Text selectable style={styles.code}>Appointment code {detail.code}</Text>}
     </View>
   );
 }
@@ -111,6 +154,7 @@ const formatWhen = (value) => {
 };
 
 const iconOf = (item) => {
+  if (item.type === 'REFUND_INITIATED') return 'cash-outline';
   if (item.type === 'SUBSTITUTE_NEEDED') return 'people-outline';
   if (String(item.type).startsWith('SCHEDULE_')) return 'calendar-outline';
   if (item.type === 'BOOKING_CONFIRMED') return 'checkmark-circle-outline';
@@ -274,11 +318,12 @@ const NotificationsScreen = ({ navigation, route }) => {
         }
       }
       if (!current()) return;
-      const lines = [row.branchName, row.barberName || row.barberId?.name,
-        String(row.bookingDate || '').slice(0, 10), clock12(row.startTime), status.replace(/_/g, ' ')];
-      if (code && ['string', 'number'].includes(typeof code)) lines.push('Appointment code ' + code);
       setBooking({ row, target });
-      setDetail(lines.filter(value => typeof value === 'string' && value).join(' | '));
+      setDetail({
+        salon: row.branchName, barber: row.barberName || row.barberId?.name,
+        date: String(row.bookingDate || '').slice(0, 10), time: clock12(row.startTime), status,
+        code: ['string', 'number'].includes(typeof code) ? code : '',
+      });
     };
     open().catch(() => {
       if (current()) setDetail('Appointment unavailable. Check My Bookings for the latest status.');
@@ -480,20 +525,21 @@ const NotificationsScreen = ({ navigation, route }) => {
           </View>
         )}
         {target && target.account === account && (
-          <View style={[styles.card, styles.unreadCard]}>
-            <View style={{ flex: 1, maxHeight: 300 }}>
-              <ScrollView style={{ maxHeight: 300 }} nestedScrollEnabled>
-                <Text style={styles.unreadTitle}>Appointment</Text>
-                <Text style={styles.message}>{detail || 'Checking appointment...'}</Text>
-                {booking?.target === target && (
-                  <AppointmentActions booking={booking.row} account={account} navigation={navigation}
-                    refresh={() => setTarget({ ...target })} />
-                )}
-              </ScrollView>
+          <View style={styles.panel}>
+            <View style={styles.panelHead}>
+              <Text style={styles.panelTitle} accessibilityRole="header">Appointment</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={() => setTarget(null)} hitSlop={12}>
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity onPress={() => setTarget(null)} hitSlop={10}>
-              <Text style={styles.link}>Close</Text>
-            </TouchableOpacity>
+            <ScrollView style={{ maxHeight: 400 }} nestedScrollEnabled>
+              {detail?.status ? <AppointmentSummary detail={detail} />
+                : <Text style={styles.message}>{detail || 'Checking appointment...'}</Text>}
+              {booking?.target === target && (
+                <AppointmentActions booking={booking.row} account={account} navigation={navigation}
+                  refresh={() => setTarget({ ...target })} />
+              )}
+            </ScrollView>
           </View>
         )}
         {renderBody()}
@@ -530,7 +576,25 @@ const styles = StyleSheet.create({
   // The appointment and salon-search panels that open above the list.
   card: { flexDirection: 'row', borderWidth: 1, borderColor: Colors.border, padding: 14, marginHorizontal: 12,
     marginTop: 12, ...ui.card },
-  unreadCard: ui.ticket,
+  panel: { ...ui.card, marginHorizontal: 12, marginTop: 12, padding: 16, borderWidth: 1.5, borderColor: Colors.secondary },
+  panelHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  panelTitle: { ...ui.heading, fontSize: 17 },
+  summaryBox: { gap: 5 },
+  pill: { alignSelf: 'flex-start', borderWidth: 1, borderColor: Colors.secondary, borderRadius: 999,
+    paddingHorizontal: 10, paddingVertical: 3, marginBottom: 4 },
+  pillText: { fontSize: 12, fontWeight: '700', color: ui.c.goldOnCard },
+  salon: { fontSize: 16, fontWeight: '800', color: ui.c.onCard },
+  info: { fontSize: 13, lineHeight: 19, color: ui.c.onCardMuted },
+  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  code: { fontSize: 14, fontWeight: '700', color: ui.c.onCard, marginTop: 2 },
+  proposal: { gap: 10, marginTop: 12 },
+  newTime: { borderWidth: 1, borderColor: Colors.secondary, borderRadius: 14, padding: 12, alignItems: 'center' },
+  newTimeLabel: { fontSize: 12, color: ui.c.onCardMuted },
+  newTimeValue: { fontSize: 20, fontWeight: '800', color: ui.c.goldOnCard, marginVertical: 2 },
+  newTimeDate: { fontSize: 13, color: ui.c.onCard },
+  reject: { minHeight: 46, borderRadius: 999, borderWidth: 1, borderColor: Colors.error,
+    alignItems: 'center', justifyContent: 'center' },
+  rejectText: { fontSize: 14, fontWeight: '700', color: Colors.error },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   title: { flex: 1, color: Colors.text, fontSize: 16, fontWeight: '600' },
   unreadTitle: { fontWeight: '800' },

@@ -9,6 +9,7 @@ const bookingEvents = [
   'BOOKING_REJECTED', 'BOOKING_TIMEOUT', 'OFF_PEAK_REJECTED', 'OFF_PEAK_CANCELLED',
   // The salon or the barber changed or ended the appointment.
   'BOOKING_SUBSTITUTED', 'BOOKING_CANCELLED_BY_SALON', 'RESCHEDULE_ACCEPTED', 'RESCHEDULE_REJECTED',
+  'REFUND_INITIATED',
 ];
 // Owner notices that need the owner to act on one booking.
 const ownerActions = ['SUBSTITUTE_NEEDED'];

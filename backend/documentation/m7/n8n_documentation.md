@@ -72,6 +72,7 @@ Workflow: `backend/automation/n8n/loyalty-confirmation.workflow.json`, named **T
 ## 4. P4-43: review request after a completed visit
 
 1. `completeService` stores `VISIT_COMPLETED` for every completed visit, paid or unpaid (a review does not need points), when `M7_REVIEW_ENABLED=true`. `delayMinutes` is `M7_REVIEW_DELAY_MINUTES` (default 120). It is sent to n8n at once.
+   An unpaid visit also stores `LOYALTY_CREDITED` (when `M7_LOYALTY_ENABLED=true`): n8n runs the same flow and the callback answers `SKIPPED` / `VISIT_UNPAID`, so no points and no message.
 2. n8n answers 202, then the **Wait** node holds the run until `occurredAt + delayMinutes`. This is not a fixed 120 minutes from when the webhook arrived, so a late webhook cannot move the request later. The waiting run is stored in the n8n database and survives a restart.
 3. n8n calls `/api/internal/m7/dispatch`. The backend rechecks: feature on, booking exists, status COMPLETED, owner of the booking is the customer, completed less than 14 days ago, no review yet. Then it creates one `REVIEW_REQUESTED` notification.
 

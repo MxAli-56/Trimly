@@ -122,9 +122,11 @@ describe("recording the event on completion", () => {
     expect(String(events[0].bookingId)).toBe(String(booking._id));
   });
 
-  it("stores nothing for an unpaid visit (no points)", async () => {
-    await completed(false);
-    expect(await AutomationEvent.countDocuments({})).toBe(0);
+  it("sends an unpaid visit to n8n too, and the callback answers VISIT_UNPAID", async () => {
+    const booking = await completed(false);
+    expect(await AutomationEvent.countDocuments({ eventId: eventOf(booking) })).toBe(1);
+    expect((await answer(await dispatch(booking))).data).toMatchObject({ status: "SKIPPED", reason: "VISIT_UNPAID" });
+    expect(await Notification.countDocuments({ type: "LOYALTY_EARNED" })).toBe(0);
   });
 
   it("does nothing while the feature is off, and keeps the legacy message", async () => {

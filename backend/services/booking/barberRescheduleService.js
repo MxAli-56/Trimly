@@ -410,6 +410,7 @@ const reject = async (booking) => {
 
   await advanceQueue(updated.barberId);
   await notifications.notifyRescheduleRejected(updated);
+  await notifications.notifyRefundStarted(updated);
 
   return {
     message:

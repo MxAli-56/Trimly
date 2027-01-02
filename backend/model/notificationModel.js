@@ -56,6 +56,8 @@ const notificationSchema = new mongoose.Schema(
         // a paid booking; the whole deposit is refunded.
         "BOOKING_CANCELLED_BY_SALON",
         "BOOKING_AUTO_CANCELLED",
+        // To the customer whose own action refunds the deposit.
+        "REFUND_INITIATED",
         // Reminder to the owner: bookings still need a substitute barber.
         "SUBSTITUTE_NEEDED",
         // To the salon owner: things that happened to a booking of the salon.

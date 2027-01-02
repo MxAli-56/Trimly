@@ -182,14 +182,16 @@ const finishService = async (barberUserId, bookingId, { customerPaid } = {}) => 
       bookingId: booking._id,
       totalAmount: booking.totalAmount,
     });
-    // M7: store the event for n8n (does nothing while the feature is off).
-    if (pointsEarned > 0) {
-      const event = await recordLoyaltyCredited(booking._id);
-      if (event) {
-        deliverEventNow(event.eventId).catch((error) =>
-          console.error("M7 send error:", error.message),
-        );
-      }
+  }
+
+  // M7: store the event for n8n (does nothing while the feature is off). An
+  // unpaid visit is sent too: the callback answers VISIT_UNPAID and sends nothing.
+  if (pointsEarned > 0 || !remainingPaid) {
+    const event = await recordLoyaltyCredited(booking._id);
+    if (event) {
+      deliverEventNow(event.eventId).catch((error) =>
+        console.error("M7 send error:", error.message),
+      );
     }
   }
 

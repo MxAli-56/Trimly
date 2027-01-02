@@ -78,6 +78,7 @@ const previews = {
   OFF_PEAK_REQUEST: "Open Trimly to review the booking request.",
   RESCHEDULE_REQUESTED: "Open Trimly to review the proposed time.",
   LOYALTY_EARNED: "Open Trimly to see your loyalty points.",
+  REFUND_INITIATED: "Open Trimly to see your refund.",
   REVIEW_REQUESTED: "Open Trimly to rate your visit.",
   REVIEW_NEGATIVE: "Open Trimly to see your salon's review trend.",
 };

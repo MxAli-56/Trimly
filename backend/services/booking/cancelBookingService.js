@@ -13,6 +13,7 @@ import { ensureDepositPayment } from "./depositPaymentService.js";
 import { evaluateCancellation } from "./cancellationPolicy.js";
 import {
   notifyBookingCancelled,
+  notifyRefundStarted,
   notifyOwnerBookingCancelled,
   cancelPendingBookingReminders,
 } from "../notification/notificationService.js";
@@ -120,6 +121,7 @@ export const cancelBooking = async (userId, bookingId, payload = {}) => {
     isLateCancel: decision.isLateCancel,
   });
   await notifyOwnerBookingCancelled(booking, { isLateCancel: decision.isLateCancel });
+  if (decision.refundsDeposit) await notifyRefundStarted(booking);
   // The 1-hour reminders (customer and barber) are no longer needed.
   await cancelPendingBookingReminders(booking._id);
 
