@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 import { getBarberSocket } from '../../services/barberSocket';
 import bookingService from '../../services/bookingService';
@@ -22,11 +22,15 @@ const TONES = {
 // A visit that ended while the app was closed is still asked about for this long.
 const RECENT = 24 * 60 * 60 * 1000;
 
+// Kept outside the component: paying a deposit rebuilds the customer screens, and that must not ask
+// again about an older visit as if the app had just been opened.
+const asked = new Set();
+const openingChecked = new Set();
+
 export default function BookingNoticeToast() {
   const account = useAuthStore(accountOf);
   // The completed visit the "Rate your visit" popup is about.
   const [visit, setVisit] = useState(null);
-  const asked = useRef(new Set());
 
   // Asks once per visit. Only the server's own list says whether it can be reviewed.
   const askToRate = useCallback(async bookingId => {
@@ -36,19 +40,20 @@ export default function BookingNoticeToast() {
       const reply = await bookingService.getPastBookings(token, 1, 10);
       if (accountOf(useAuthStore.getState()) !== account) return;
       const rows = reply?.bookings || [];
-      const found = rows.find(row => reviewAction(row) === 'create' && !asked.current.has(row._id) &&
+      const found = rows.find(row => reviewAction(row) === 'create' && !asked.has(row._id) &&
         (bookingId ? row._id === bookingId : Date.now() - Date.parse(row.completedAt) < RECENT));
       if (!found) return;
-      asked.current.add(found._id);
+      asked.add(found._id);
       setVisit(found);
     } catch { /* The visit can still be rated from Bookings. */ }
   }, [account]);
 
   useEffect(() => {
     setVisit(null);
-    asked.current = new Set();
+    if (openingChecked.has(account)) return;
+    openingChecked.add(account);
     askToRate();
-  }, [askToRate]);
+  }, [askToRate, account]);
 
   useEffect(() => {
     let socket = null;

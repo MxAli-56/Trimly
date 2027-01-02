@@ -56,7 +56,6 @@ import {
 
 
 import {
-  createReview,
   getMyReviews,
   getBranchReviews,
   getBarberReviews as getBarberReviewsService,
@@ -361,18 +360,6 @@ export const getMyFavorites = (req, res) => {
 
 
 // ==================== REVIEWS ====================
-export const createCustomerReview = (req, res) => {
-  const userId = getAuthUserId(req);
-  if (!userId) return unauthorized(res);
-
-  return run(
-    res,
-    "createCustomerReview",
-    () => createReview(userId, req.body),
-    201,
-  );
-};
-
 export const getCustomerReviews = (req, res) => {
   const userId = getAuthUserId(req);
   if (!userId) return unauthorized(res);

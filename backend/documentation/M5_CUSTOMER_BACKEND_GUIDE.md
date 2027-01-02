@@ -141,7 +141,6 @@ Auth: **Customer** who owns the completed booking.
 | 409 | `ALREADY_REVIEWED` | booking already has a review |
 | 422 | `REVIEW_WINDOW_CLOSED` | more than 14 days after completion |
 
-`POST /api/customer/me/reviews` also works, but its errors carry only `message` (the code text). Prefer `/api/reviews`.
 
 #### `PATCH /api/reviews/:reviewId`
 Auth: **Customer**, author only. Send at least one of `rating`, `comment`.

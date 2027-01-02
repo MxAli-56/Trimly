@@ -19,7 +19,6 @@ import {
   removeBranchFromFavorites,
   addBarberToFavorites,
   removeBarberFromFavorites,
-  createCustomerReview,
   getCustomerReviews,
   getSalonReviews,
   getBarberReviews,
@@ -273,8 +272,6 @@ router.delete(
 // ========================================
 // RATINGS & REVIEWS
 // ========================================
-
-router.post("/me/reviews", authenticate, createCustomerReview);
 
 router.get("/me/reviews", authenticate, getCustomerReviews);
 

@@ -1,16 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useRef } from 'react';
+import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useOwnerStyle } from '../Profile/profileStyles';
-import { Header, Pager, SalonChoice, Button } from './HubUI';
-import { Panel } from '../../../components/Owner/OwnerSheet';
+import { Header, Pager, SalonChoice } from './HubUI';
 import { initialsOf } from '../../../utils/salonMap';
 import useFeedbackAlert from '../../../hooks/useFeedbackAlert';
 import { reviewDate } from '../../../services/reviewService';
-import { toast } from '../../../utils/toast';
-
-const FILTERS = ['All', 'Replied', 'Unreplied'];
 
 // Why reviews cannot be shown: the salon a feedback alert named, where no other salon is offered in its place, or
 // an account that is not an owner any more.
@@ -52,60 +48,19 @@ const ReviewContent = ({
   onBack,
   onRetry,
   onRefresh,
-  onReply,
-  replying = false,
   alert = null,
   notice = null,
   onNotice,
 }) => {
   const { s, c } = useOwnerStyle();
   const list = useRef(null);
-  const [activeFilter, setActiveFilter] = useState('All');
-  const [selectedReview, setSelectedReview] = useState(null);
-  const [replyText, setReplyText] = useState('');
-
-  const filteredReviews = useMemo(() => {
-    if (activeFilter === 'Replied') {
-      return reviews.filter((review) => Boolean(review.ownerReply));
-    }
-
-    if (activeFilter === 'Unreplied') {
-      return reviews.filter((review) => !review.ownerReply);
-    }
-
-    return reviews;
-  }, [reviews, activeFilter]);
-
   // The server calculates ratings across all pages.
   const averageRating = Number.isFinite(stats?.averageRating) && stats.totalRatings > 0
     ? Number(stats.averageRating.toFixed(2)) : null;
 
-  const openReply = (review) => {
-    setSelectedReview(review);
-    setReplyText(review.ownerReply || '');
-  };
-
-  const closeReply = () => {
-    if (replying) return;
-
-    setSelectedReview(null);
-    setReplyText('');
-  };
-
-  const submitReply = () => {
-    if (!selectedReview || !replyText.trim() || replying) return;
-
-    if (!onReply) {
-      toast.info('Review replies are coming soon.');
-      return;
-    }
-
-    onReply(selectedReview, replyText.trim());
-  };
-
   // Plain elements, so the alert scrolls with the list and never crowds a small screen or large text.
   const renderAlert = () => {
-    const marked = filteredReviews.findIndex((review) => review._id === alert.reviewId);
+    const marked = reviews.findIndex((review) => review._id === alert.reviewId);
     return (
       <View style={[s.paper, { padding: 15, marginBottom: 16, gap: 10, borderColor: c.bronze }]}>
         <View style={s.row}>
@@ -145,8 +100,6 @@ const ReviewContent = ({
     const customerName =
       item.customerName || item.customer?.name || 'Customer';
 
-    const ownerReply = item.ownerReply;
-
     return <View style={[s.paper, { gap: 13, padding: 16, marginBottom: 16 }, marked && { borderColor: c.bronze, borderWidth: 2 }]}>
       {marked && <Text style={[s.text, { color: c.bronze }]}>One of the recent reviews</Text>}
       <View style={s.row}>
@@ -161,10 +114,6 @@ const ReviewContent = ({
         <Text style={s.text}>{Number.isFinite(item.rating) ? item.rating.toFixed(1) : '–'}</Text>
       </View>
       <Text style={[s.line, s.sub, { color: c.text, lineHeight: 23 }]}>{item.comment || item.review || 'No written comment.'}</Text>
-      {!!onReply && <>
-        <Text style={s.sub}>{ownerReply || 'No response yet'}</Text>
-        <Button outline title={ownerReply ? 'Edit response' : 'Reply to review'} onPress={() => openReply(item)} />
-      </>}
     </View>;
   };
 
@@ -215,7 +164,7 @@ const ReviewContent = ({
             key={page}
             ref={list}
             onScrollToIndexFailed={() => list.current?.scrollToEnd()}
-            data={filteredReviews}
+            data={reviews}
             ListFooterComponent={pager}
             keyExtractor={(item, index) =>
               String(item._id || item.id || index)
@@ -243,36 +192,8 @@ const ReviewContent = ({
                   </View>
                 </View>
 
-                {!!onReply && <View style={s.row}>
-                  {FILTERS.map((filter) => {
-                    const active = activeFilter === filter;
-
-                    return (
-                      <TouchableOpacity
-                        key={filter}
-                        onPress={() => setActiveFilter(filter)}
-                        style={[
-                          s.button,
-                          active && s.selectedSalon,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            s.buttonText,
-                            active && s.light,
-                          ]}
-                        >
-                          {filter}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>}
-
                 <Text style={[s.heading, { marginVertical: 18 }]}>
-                  {activeFilter === 'All'
-                    ? 'All reviews'
-                    : `${activeFilter} reviews`}
+                  All reviews
                 </Text>
               </>
             }
@@ -285,9 +206,7 @@ const ReviewContent = ({
                 />
                 <Text style={s.text}>No reviews found</Text>
                 <Text style={s.sub}>
-                  {reviews.length === 0
-                    ? 'Customer reviews will appear here when available.'
-                    : 'There are no reviews in this category.'}
+                  Customer reviews will appear here when available.
                 </Text>
               </View>
             }
@@ -296,13 +215,6 @@ const ReviewContent = ({
       )}
 
     </View>
-    {!!onReply && !!selectedReview && <Panel title="Your response" busy={replying} onClose={closeReply}>
-      <Text style={s.text}>Reply to {selectedReview.customerName || selectedReview.customer?.name || 'customer'}</Text>
-      <TextInput value={replyText} onChangeText={setReplyText} placeholder="Write a thoughtful response..."
-        placeholderTextColor={c.muted} multiline maxLength={1000} style={s.field} editable={!replying} />
-      <Text style={s.sub}>{replyText.length}/1000</Text>
-      <Button title="Submit response" disabled={!replyText.trim() || replying} onPress={submitReply} />
-    </Panel>}
   </SafeAreaView>;
 };
 

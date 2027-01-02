@@ -1,10 +1,8 @@
 import mongoose from "mongoose";
 import {
-  submitReview,
   getCustomerReviewList,
   getReviewsForCustomer,
 } from "../review/reviewService.js";
-import { createReviewSchema } from "../../validation/review/reviewValidation.js";
 
 import { getSalonReviews } from "./salonService.js";
 import * as barberProfileRepository from "../../repository/barberProfileRepository.js";
@@ -36,22 +34,6 @@ export const getBarberReviews = async (barberProfileId, query = {}) => {
       throw httpError("Barber not found", 404);
     }
     throw error;
-  }
-};
-
-export const createReview = async (userId, body) => {
-  const { error, value } = createReviewSchema.validate(body);
-  if (error) throw httpError(error.message, 400);
-  try {
-    return await submitReview(userId, value);
-  } catch (e) {
-    const status = {
-      INVALID_BOOKING: 400,
-      ALREADY_REVIEWED: 409,
-      REVIEW_WINDOW_CLOSED: 422,
-    }[e.message];
-    if (status) throw httpError(e.message, status);
-    throw e;
   }
 };
 
