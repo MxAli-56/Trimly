@@ -10,13 +10,14 @@ import {
     StatusBar,
     ScrollView,
     ActivityIndicator,
-    Alert,
-} from 'react-native';
+    } from 'react-native';
+import { showDialog } from '../../utils/dialog';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import Colors from '../../constants/Colors';
+import { NoShowButton } from '../../components/Barber/NoShowButton';
 import useBarberAction from '../../hooks/useBarberAction';
 import { actionError, atSalon, barberDetail } from '../../services/appointmentActions';
 import formatDuration from '../../utils/formatDuration';
@@ -24,9 +25,8 @@ import { serverNow } from '../../utils/serverClock';
 import { t } from '../../utils/barberText';
 import { toast } from '../../utils/toast';
 
-// Match EARLY_START_MINUTES and NO_SHOW_GRACE_MINUTES on the server.
+// Match EARLY_START_MINUTES on the server.
 const EARLY_START_MS = 10 * 60 * 1000;
-const NO_SHOW_GRACE_MS = 10 * 60 * 1000;
 
 export default function ServiceInProgressScreen({ route, navigation }) {
     const { booking } = route.params;
@@ -43,23 +43,12 @@ export default function ServiceInProgressScreen({ route, navigation }) {
         ? !(Number.isFinite(detail.remainingAmount) && detail.remainingAmount >= 0)
         : detail?.status !== 'CONFIRMED' || tooEarly || !customerPresent);
 
-    // A no-show can be marked once the start time has passed by the server's 10-minute grace.
-    const startsAt = atSalon(detail?.date, detail?.startTime);
-    const noShowShown = detail?.status === 'CONFIRMED' && startsAt <= now;
-    const graceLeft = Math.max(0, Math.ceil((startsAt + NO_SHOW_GRACE_MS - now) / 1000));
-
-    const handleNoShow = () => {
-        if (isBusy || graceLeft > 0) return;
-        Alert.alert(t('Mark as no-show?'), t('The customer forfeits the deposit.'), [
-            { text: t('Back'), style: 'cancel' },
-            { text: t('Mark no-show'), style: 'destructive', onPress: () => {
-                if (!current()) return;
-                run('NO_SHOW', null, () => {
-                    toast.success(t('Marked as no-show'));
-                    navigation.goBack();
-                });
-            } },
-        ]);
+    const markNoShow = () => {
+        if (!current()) return;
+        run('NO_SHOW', null, () => {
+            toast.success(t('Marked as no-show'));
+            navigation.goBack();
+        });
     };
 
     useEffect(() => {
@@ -95,7 +84,7 @@ export default function ServiceInProgressScreen({ route, navigation }) {
                 navigation.goBack();
             });
         };
-        Alert.alert(t('Did the customer pay PKR {amount}?', { amount }),
+        showDialog(t('Did the customer pay PKR {amount}?', { amount }),
             t('Confirm the remaining balance paid at the salon. Unpaid visits earn no loyalty points.'), [
                 { text: t('Back'), style: 'cancel' },
                 { text: t('No, unpaid'), onPress: () => finish(false) },
@@ -316,25 +305,11 @@ export default function ServiceInProgressScreen({ route, navigation }) {
                     )}
                 </TouchableOpacity>
 
-                {noShowShown && (
-                    <>
-                        {graceLeft > 0 && (
-                            <Text style={styles.graceText}>
-                                {t('No-show available in {time}', {
-                                    time: `${Math.floor(graceLeft / 60)}:${String(graceLeft % 60).padStart(2, '0')}`,
-                                })}
-                            </Text>
-                        )}
-                        <TouchableOpacity
-                            style={[styles.noShowButton, (isBusy || graceLeft > 0) && styles.disabled]}
-                            onPress={handleNoShow}
-                            disabled={isBusy || graceLeft > 0}
-                            accessibilityRole="button"
-                        >
-                            <Ionicons name={graceLeft > 0 ? 'lock-closed' : 'person-remove'} size={17} color={Colors.error} />
-                            <Text style={styles.noShowText}>{t("Customer didn't show")}</Text>
-                        </TouchableOpacity>
-                    </>
+                {detail?.status === 'CONFIRMED' && (
+                    <View style={{ marginTop: 10 }}>
+                        <NoShowButton startsAt={atSalon(detail.date, detail.startTime)}
+                            busy={isBusy} onConfirm={markNoShow} />
+                    </View>
                 )}
             </ScrollView>
         </SafeAreaView>
@@ -351,11 +326,6 @@ function DetailRow({ label, value }) {
 }
 
 const styles = StyleSheet.create({
-    graceText: { textAlign: 'center', marginTop: 14, fontSize: 13, fontWeight: '700', color: Colors.textSecondary,
-        fontVariant: ['tabular-nums'] },
-    noShowButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48,
-        marginTop: 10, borderRadius: 999, borderWidth: 1.5, borderColor: Colors.error },
-    noShowText: { color: Colors.error, fontSize: 14, fontWeight: '800' },
     safeArea: { flex: 1, ...ui.canvas },
     header: {
       height: 56,

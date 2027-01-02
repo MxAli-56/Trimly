@@ -9,6 +9,7 @@ import useActiveIncomingRequest from '../../hooks/useActiveIncomingRequest';
 import navigationRef from '../../navigation/navigationRef';
 import useRequestAlert from '../../hooks/useRequestAlert';
 import useRespondToRequest from '../../hooks/useRespondToRequest';
+import { showDialog } from '../../utils/dialog';
 import IncomingRequestSheet from './IncomingRequestSheet';
 import { t } from '../../utils/barberText';
 import { time12 } from '../../utils/bookingUtils';
@@ -65,11 +66,22 @@ export default function IncomingRequestBanner() {
     });
   };
 
+  // One tap on the sheet never answers by itself: the barber confirms first.
+  const confirm = (action, reason) => {
+    const reject = action === 'REJECT';
+    showDialog(reject ? 'Reject booking?' : 'Accept booking?',
+      reject ? reason : 'The customer will be asked to pay the deposit.', [
+        { text: 'Back', style: 'cancel' },
+        { text: reject ? 'Reject' : 'Accept', style: reject ? 'destructive' : 'default',
+          onPress: () => respond(bookingId, action, reason) },
+      ]);
+  };
+
   if (open) {
     return (
       <IncomingRequestSheet key={bookingId} request={request} waiting={waiting} working={working}
         time={secondsLeft != null ? formatTimer(secondsLeft) : ''}
-        onAccept={() => respond(bookingId, 'ACCEPT')} onReject={reason => respond(bookingId, 'REJECT', reason)}
+        onAccept={() => confirm('ACCEPT')} onReject={reason => confirm('REJECT', reason)}
         onLater={() => setLaterId(bookingId)} onDetails={handleReview} />
     );
   }

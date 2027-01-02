@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { showDialog } from '../utils/dialog';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { reviewAction } from '../services/reviewService';
 import { findVisit } from '../services/reviewRequest';
@@ -251,7 +251,7 @@ export default function useMyBookings({ account, route }) {
       }
       await fetchBookings(true);
     } catch (err) {
-      Alert.alert(
+      showDialog(
         'Unable to refresh status',
         err.response?.data?.message ||
         err.message ||

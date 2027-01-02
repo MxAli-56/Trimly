@@ -3,7 +3,6 @@ import { ui, touch } from '../../theme/luxury';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,6 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { showDialog } from '../../utils/dialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -208,7 +208,7 @@ const LeaveModal = ({ navigation }) => {
   };
 
   const handleDeleteLeave = (leaveId) => {
-    Alert.alert('Remove Leave', 'Are you sure you want to remove this leave?', [
+    showDialog('Remove Leave', 'Are you sure you want to remove this leave?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',

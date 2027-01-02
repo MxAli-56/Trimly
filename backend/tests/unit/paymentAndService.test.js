@@ -260,6 +260,16 @@ describe("Phase 9: completing a service", () => {
     expect(await statusOf(booking)).toBe("COMPLETED");
   });
 
+  it("cannot be completed right after it was started", async () => {
+    const booking = await makeBooking("IN_PROGRESS", -30);
+    await Booking.updateOne({ _id: booking._id }, { actualStartTime: new Date() });
+
+    await expect(
+      completeService(barberId, booking._id, { customerPaid: true }),
+    ).rejects.toThrow("SERVICE_TOO_SHORT");
+    expect(await statusOf(booking)).toBe("IN_PROGRESS");
+  });
+
   it("needs the barber to say whether the customer paid", async () => {
     const booking = await makeBooking("IN_PROGRESS", -30);
 

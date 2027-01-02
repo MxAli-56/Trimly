@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { showDialog } from '../../../utils/dialog';
 import { Button, Panel, State, useAction, useResource, ui } from '../../../components/shared/Panel';
 import useAuthStore from '../../../store/useAuthStore';
 import { readQueueEntry, readAppointment } from '../../../services/bookingReads';
@@ -95,12 +96,12 @@ export default function QueueStatus({ entry, token, close, onRebook }) {
   const action = useAction();
   const [left, setLeft] = useState(null);
   // Opening a review request leaves Upcoming, which would remove this panel during a write.
-  React.useEffect(() => (action.busy ? holdEdits(() => Alert.alert(...STILL_SAVING), 'review') : undefined), [action.busy]);
+  React.useEffect(() => (action.busy ? holdEdits(() => showDialog(...STILL_SAVING), 'review') : undefined), [action.busy]);
   // A waiting place can be promoted or taken at any time, so read it while open.
   const watching = !left && !!queue && statusOf(queue) === 'WAITING' && !action.busy;
   useLiveRefresh(() => (watching ? result.refresh() : null), 10000, watching);
 
-  const leave = () => Alert.alert('Leave the queue?', 'You will lose your place.', [
+  const leave = () => showDialog('Leave the queue?', 'You will lose your place.', [
     { text: 'Stay', style: 'cancel' },
     { text: 'Leave queue', style: 'destructive', onPress: () => action.run(async () => {
       try {

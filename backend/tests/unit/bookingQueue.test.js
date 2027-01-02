@@ -24,8 +24,19 @@ import {
   getMyQueueEntry,
   leaveQueue,
 } from "../../services/booking/queueService.js";
-import { startService, completeService } from "../../services/barber/barberOperationService.js";
+import { startService as start, completeService } from "../../services/barber/barberOperationService.js";
+import { MIN_SERVICE_MINUTES } from "../../config/bookingRules.js";
 import { fetchAvailableSlots } from "../../services/customer/bookingDetailsService.js";
+
+// Starts a service and dates the start back, so it can be completed at once.
+const startService = async (barberUserId, bookingId, present) => {
+  const result = await start(barberUserId, bookingId, present);
+  await Booking.updateOne(
+    { _id: bookingId },
+    { actualStartTime: new Date(Date.now() - MIN_SERVICE_MINUTES * 60 * 1000) },
+  );
+  return result;
+};
 
 const DAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 const id = () => new mongoose.Types.ObjectId();

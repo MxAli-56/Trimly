@@ -1,6 +1,7 @@
 import { ui, touch } from '../../theme/luxury';
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { showDialog } from '../../utils/dialog';
 import { Ionicons } from '@expo/vector-icons';
 import Colors from '../../constants/Colors';
 import ownerService from '../../services/ownerService';
@@ -36,7 +37,7 @@ export default function BarberModeCard({ branchId, salonName }) {
         socket?.connect();
       }
       if (!still()) return;
-      Alert.alert('You are now a barber too',
+      showDialog('You are now a barber too',
         `Set your working hours in Staff so customers can book you at ${salonName}.`, [
           { text: 'Later', style: 'cancel' },
           { text: 'Switch to Barber', onPress: () => switchMode(account, 'Barber') },
@@ -54,7 +55,7 @@ export default function BarberModeCard({ branchId, salonName }) {
   const press = () => {
     if (barber) return switchMode(account, 'Barber');
     if (!branchId) return setError('Choose an approved salon first.');
-    Alert.alert('Work as a barber?', `You will be added to ${salonName} as a barber on this same account.`, [
+    showDialog('Work as a barber?', `You will be added to ${salonName} as a barber on this same account.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Yes, add me', onPress: enable },
     ]);

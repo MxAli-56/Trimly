@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { localRupees as money } from '../../utils/formatMoney';
 import usePaymentForm from '../../hooks/usePaymentForm';
 import PaymentFields from './PaymentFields';
+import ToastHost from '../shared/ToastHost';
 
 
 // Off-peak: the barber is not working, so the deposit is paid first and the barber answers later.
@@ -52,6 +53,7 @@ export default function DepositSheet({ visible, amount, busy = false, onClose, o
           </Pressable>
         </KeyboardAvoidingView>
       </Pressable>
+      <ToastHost />
     </Modal>
   );
 }

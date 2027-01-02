@@ -213,6 +213,21 @@ export const findBookingByIdAndCustomer = async (bookingId, customerId) => {
     .lean();
 };
 
+// The status, not only the clock, decides where a visit is listed: a finished one
+// is history before its booked end, a running one stays upcoming after it.
+const customerListStatuses = async () => {
+  const rows = await Status.find({
+    type: "BOOKING",
+    name: { $in: ["COMPLETED", "NO_SHOW", "IN_PROGRESS"] },
+  })
+    .select("name")
+    .lean();
+  return {
+    finished: rows.filter((r) => r.name !== "IN_PROGRESS").map((r) => r._id),
+    running: rows.filter((r) => r.name === "IN_PROGRESS").map((r) => r._id),
+  };
+};
+
 export const findUpcomingBookingsByCustomer = async (
   customerId,
   todayDateStr,
@@ -220,16 +235,19 @@ export const findUpcomingBookingsByCustomer = async (
   { page = 1, limit = 10 } = {},
 ) => {
   const today = new Date(`${todayDateStr}T00:00:00.000Z`);
+  const { finished, running } = await customerListStatuses();
 
   const filter = {
     customerId,
     deletedAt: null,
+    statusId: { $nin: finished },
     $or: [
       { bookingDate: { $gt: today } },
       {
         bookingDate: today,
-        startTime: { $gte: currentTimeStr },
+        endTime: { $gt: currentTimeStr },
       },
+      { statusId: { $in: running } },
     ],
   };
 
@@ -261,15 +279,18 @@ export const findPastBookingsByCustomer = async (
   currentTime,
   { page = 1, limit = 10 } = {},
 ) => {
+  const { finished, running } = await customerListStatuses();
   const filter = {
     customerId,
     deletedAt: null,
+    statusId: { $nin: running },
     $or: [
       { bookingDate: { $lt: today } },
       {
         bookingDate: today,
         endTime: { $lte: currentTime },
       },
+      { statusId: { $in: finished } },
     ],
   };
 

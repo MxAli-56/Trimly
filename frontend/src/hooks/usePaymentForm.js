@@ -42,7 +42,9 @@ export default function usePaymentForm() {
   const validate = () => {
     const issues = validateCard(values);
     setErrors(issues);
-    return Object.keys(issues).length === 0;
+    const ok = Object.keys(issues).length === 0;
+    if (!ok) toast.error('Please check your card details.');
+    return ok;
   };
   // Called on Pay: keeps the card if the box is ticked.
   const remember = async () => {

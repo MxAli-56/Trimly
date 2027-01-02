@@ -6,9 +6,9 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
+import { showDialog } from '../../utils/dialog';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import useAuthStore from '../../store/useAuthStore';
@@ -32,7 +32,7 @@ const confirmation = getConfirmation();
 
     // The pending code is kept in memory only, so an app restart loses it.
     if (!confirmation) {
-      Alert.alert(
+      showDialog(
         'Request a new code',
         'This verification has expired. Go back and request a new code.',
         [{ text: 'Go back', onPress: () => navigation.goBack() }]

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert } from 'react-native';
+import { showDialog } from '../utils/dialog';
 import { statusOf } from '../utils/responseUtils';
 import { accountOf } from '../utils/bookingUtils';
 import bookingService, { slotOptions } from '../services/bookingService';
@@ -192,7 +192,7 @@ export default function useBookingReview({ navigation, route }) {
     });
   }, [navigation, submitted]);
 
-  const refreshTimes = (message, title = 'Check available times') => Alert.alert(title, message,
+  const refreshTimes = (message, title = 'Check available times') => showDialog(title, message,
     [{ text: 'Refresh available times', onPress: () => navigation.goBack() }]);
 
   const checkDiscount = async () => {
@@ -206,7 +206,7 @@ export default function useBookingReview({ navigation, route }) {
     if (isSubmitting || sending.current || submitted) return;
 
     if (!token || !sameAccount()) {
-      Alert.alert(
+      showDialog(
         'Session expired',
         'Please log in again.'
       );
@@ -214,7 +214,7 @@ export default function useBookingReview({ navigation, route }) {
     }
 
     if (!barberProfileId || !branchId) {
-      Alert.alert(
+      showDialog(
         'Barber unavailable',
         'Please select a barber again.'
       );
@@ -222,7 +222,7 @@ export default function useBookingReview({ navigation, route }) {
     }
 
     if (!selectedDate || !selectedSlot?.startTime) {
-      Alert.alert(
+      showDialog(
         'Incomplete booking',
         'Please select your appointment date and time.'
       );
@@ -233,7 +233,7 @@ export default function useBookingReview({ navigation, route }) {
       selectedServices.length === 0 ||
       serviceIds.length !== selectedServices.length || new Set(serviceIds).size !== serviceIds.length
     ) {
-      Alert.alert(
+      showDialog(
         'Invalid services',
         'Please select at least one valid service.'
       );
@@ -256,7 +256,7 @@ export default function useBookingReview({ navigation, route }) {
     const checkBookings = () => {
       stopSubmission();
       markUnconfirmed(accountId);
-      Alert.alert('Check your bookings', 'The server did not confirm the result. Check My Bookings before submitting again.',
+      showDialog('Check your bookings', 'The server did not confirm the result. Check My Bookings before submitting again.',
         [{ text: 'View bookings', onPress: navigateToBookings }]);
     };
     let spending = null;
@@ -270,7 +270,7 @@ export default function useBookingReview({ navigation, route }) {
           exists = await findExisting(token, sameAccount);
         } catch {
           if (!sameAccount()) return;
-          Alert.alert('Check your bookings',
+          showDialog('Check your bookings',
             'Your earlier submission could not be checked, so nothing was sent.',
             [{ text: 'Not now', style: 'cancel' }, { text: 'View bookings', onPress: navigateToBookings }]);
           return;
@@ -278,7 +278,7 @@ export default function useBookingReview({ navigation, route }) {
         if (!sameAccount()) return;
         if (exists) {
           stopSubmission();
-          Alert.alert('Already submitted', 'You have a booking or queue request in My Bookings.',
+          showDialog('Already submitted', 'You have a booking or queue request in My Bookings.',
             [{ text: 'View bookings', onPress: navigateToBookings }]);
           return;
         }
@@ -301,14 +301,14 @@ export default function useBookingReview({ navigation, route }) {
       // A points discount needs a live quote for this exact selection.
       const points = redemption.forBooking();
       if (!points.ok) {
-        Alert.alert('Points discount', points.message);
+        showDialog('Points discount', points.message);
         return;
       }
       spending = points.quote;
       // The total the customer last saw, as the server priced it. If it moved, nothing is created.
       const shownTotal = spending ? spending.totalAmount : priceQuote.price?.totalAmount;
       if (!joiningQueue && !Number.isFinite(shownTotal)) {
-        Alert.alert('Price not confirmed', 'The price has not been confirmed yet. Please wait or try again.');
+        showDialog('Price not confirmed', 'The price has not been confirmed yet. Please wait or try again.');
         priceQuote.retry();
         return;
       }
@@ -380,7 +380,7 @@ export default function useBookingReview({ navigation, route }) {
         stopSubmission();
         const id = serverError.details?.queueId;
         if (typeof id === 'string' && id.trim()) setQueue({ queueId: id });
-        else Alert.alert('Existing booking', message, [{ text: 'View bookings', onPress: navigateToBookings }]);
+        else showDialog('Existing booking', message, [{ text: 'View bookings', onPress: navigateToBookings }]);
       } else if (!error.response || statusCode === 408 || statusCode >= 500) {
         checkBookings();
       } else if (serverError?.code === PRICE_CHANGED) {
@@ -392,16 +392,16 @@ export default function useBookingReview({ navigation, route }) {
         setSentQuote(null);
         setPriceChange({ from, to });
         priceQuote.refresh();
-        Alert.alert('The price changed', (Number.isFinite(to) ? 'The total is now Rs. ' + formatAmount(to) +
+        showDialog('The price changed', (Number.isFinite(to) ? 'The total is now Rs. ' + formatAmount(to) +
           (Number.isFinite(from) ? ' (it was Rs. ' + formatAmount(from) + ')' : '') + '. ' : '') +
           'Review it and confirm again. Nothing was booked.');
       } else if (spending && redemption.refused(serverError?.code, message)) {
-        Alert.alert('Points discount', message + ' Nothing was booked.');
+        showDialog('Points discount', message + ' Nothing was booked.');
       } else if (statusCode === 409 || REFUSALS[serverError?.code] ||
         ['BARBER_ON_BREAK', 'BARBER_UNAVAILABLE_ON_DATE'].includes(serverError?.code)) {
         refreshTimes(message, REFUSALS[serverError?.code]);
       } else {
-        Alert.alert('Booking failed', message);
+        toast.error(message, 5000);
       }
     } finally {
       sending.current = locked;

@@ -8,13 +8,13 @@ import {
   StyleSheet,
   Pressable,
   StatusBar,
-  Alert,
   ActivityIndicator,
   Image,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { showDialog } from '../../../utils/dialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -37,7 +37,7 @@ const EditCustomerProfileScreen = ({ navigation, Form }) => {
   const unsaved = name.trim() !== (user?.name || '').trim();
   useEffect(() => {
     if (!unsaved) return undefined;
-    return holdEdits(leave => Alert.alert(
+    return holdEdits(leave => showDialog(
       'Your profile changes are not saved',
       'Opening Rewards closes this form. If you keep editing, the notice stays in your inbox.',
       [
@@ -104,7 +104,7 @@ const EditCustomerProfileScreen = ({ navigation, Form }) => {
   };
 
   const handleRemovePhoto = () => {
-    Alert.alert(
+    showDialog(
       'Remove Profile Photo',
       'Are you sure you want to remove your profile photo?',
       [

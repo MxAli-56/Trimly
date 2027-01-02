@@ -5,7 +5,6 @@ import { ui, touch } from '../../../theme/luxury';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   TextInput,
   Pressable,
   RefreshControl,
@@ -13,6 +12,7 @@ import {
   View,
   Switch,
 } from 'react-native';
+import { showDialog } from '../../../utils/dialog';
 import { Ionicons } from '@expo/vector-icons';
 import {
   useNavigation,
@@ -107,7 +107,7 @@ const OwnerBarberDetailsScreen = () => {
       () => { navigation.goBack(); toast.success(name + ' has been removed from your salon.'); },
       count => {
         setRemoving(false);
-        Alert.alert('Upcoming bookings', name + ' has ' + (count || 'some') +
+        showDialog('Upcoming bookings', name + ' has ' + (count || 'some') +
           ' upcoming paid bookings. Reassign or cancel each one before removing this barber.',
         [{ text: 'Close' }, { text: 'View bookings', onPress: openBookings }]);
       }

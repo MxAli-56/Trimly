@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   RefreshControl,
@@ -15,6 +14,7 @@ import {
   View,
   StatusBar,
 } from 'react-native';
+import { showDialog } from '../../utils/dialog';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -411,7 +411,7 @@ const BarberScheduleScreen = ({ navigation }) => {
   const handleSubmitRequest = () => {
     if (!pendingChanges.length) return;
 
-    Alert.alert(
+    showDialog(
       'Submit Schedule Request',
       'Your changes will be sent to the salon owner for approval.',
       [
@@ -435,7 +435,7 @@ const BarberScheduleScreen = ({ navigation }) => {
   };
 
   const handleDiscard = () => {
-    Alert.alert(
+    showDialog(
       'Discard Changes',
       'Remove all unsubmitted schedule edits?',
       [

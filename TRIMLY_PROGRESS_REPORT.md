@@ -199,6 +199,21 @@ details, select services, and book appointments.
                                                   contract is ready
   -----------------------------------------------------------------------
 
+#### Update --- 2 January 2027: booking completion and lists
+
+-   **Minimum service time:** a barber can mark a service completed only
+    **5 minutes or more** after starting it. An earlier attempt is refused
+    (`409 SERVICE_TOO_SHORT`) with the time from which it is allowed. The
+    value is `MIN_SERVICE_MINUTES` in `backend/config/bookingRules.js`.
+-   **Completed visits:** a completed or no-show booking moves to the
+    customer's Past list at once, even before its booked end time, so the
+    customer can review a completed visit straight away.
+-   **Ongoing visits:** an in-progress booking stays in Upcoming, with
+    "Message Barber", even when it runs past its booked end time.
+-   Verification: the two list changes were checked with read-only queries
+    on the database. Nothing here has been tested on a phone, and the
+    backend tests were **not run**.
+
 #### Known booking API dependency
 
 The booking implementation reviewed accepts a single `serviceId` in the

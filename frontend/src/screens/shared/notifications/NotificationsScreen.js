@@ -1,7 +1,8 @@
 import { useTheme } from '../../../theme/useTheme';
 import { ui } from '../../../theme/luxury';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, View, Text, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, StatusBar } from 'react-native';
+import { ScrollView, View, Text, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, StatusBar } from 'react-native';
+import { showDialog } from '../../../utils/dialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -41,7 +42,7 @@ function AppointmentActions({ booking, account, navigation, refresh }) {
     accountId(useAuthStore.getState().user) === account;
   const respond = action => {
     const accept = action === 'ACCEPT';
-    Alert.alert(accept ? 'Accept this new time?' : 'Reject and cancel this booking?',
+    showDialog(accept ? 'Accept this new time?' : 'Reject and cancel this booking?',
       accept ? proposal.date + ' at ' + clock12(proposal.start) + ' PKT. Your deposit carries over.'
         : 'Rejecting cancels the appointment and requests a full deposit refund. No response keeps the original time.', [
         { text: 'Back', style: 'cancel' },

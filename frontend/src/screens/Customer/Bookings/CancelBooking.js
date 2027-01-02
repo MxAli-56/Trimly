@@ -1,8 +1,9 @@
 import { ui } from '../../../theme/luxury';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert, View, Text, TextInput, Modal, TouchableOpacity, ActivityIndicator, StyleSheet,
+  View, Text, TextInput, Modal, TouchableOpacity, ActivityIndicator, StyleSheet,
 } from 'react-native';
+import { showDialog } from '../../../utils/dialog';
 import { Ionicons } from '@expo/vector-icons';
 
 import Colors from '../../../constants/Colors';
@@ -137,10 +138,10 @@ export default function CancelBooking({ bookingId, account, onChanged }) {
   // Opening a review request leaves Upcoming, which would remove this panel.
   useEffect(() => (open ? holdEdits(leave => {
     if (busy) {
-      Alert.alert(...STILL_SAVING);
+      showDialog(...STILL_SAVING);
       return;
     }
-    Alert.alert('Close the cancellation screen?', 'Opening the notification closes it. A booking you have not ' +
+    showDialog('Close the cancellation screen?', 'Opening the notification closes it. A booking you have not ' +
       'confirmed cancelling stays booked.', [
       { text: 'Keep it open', style: 'cancel' },
       { text: 'Close and open', onPress: () => { if (here()) { close(); leave(); } } },

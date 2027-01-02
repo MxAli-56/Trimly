@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { pkr as formatMoney } from '../../utils/formatMoney';
 import Colors from '../../constants/Colors';
 import AppointmentOptions from '../../components/Barber/AppointmentOptions';
+import BookingNoShow from '../../components/Barber/NoShowButton';
 import useBarberStore from '../../store/useBarberStore';
 import useBarberAppointmentsStore from '../../store/useBarberAppointmentsStore';
 import formatDuration from '../../utils/formatDuration';
@@ -344,6 +345,8 @@ export default function AppointmentDetailsScreen({ navigation, route }) {
               />
             </TouchableOpacity>
           </View>
+
+          {status === 'CONFIRMED' && <BookingNoShow id={appointmentId} key={appointmentId} />}
         </View>
       );
     }

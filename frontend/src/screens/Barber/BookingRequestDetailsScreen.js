@@ -8,8 +8,8 @@ import {
   ActivityIndicator,
   Pressable,
   TextInput,
-  Alert,
-} from 'react-native';
+  } from 'react-native';
+import { showDialog } from '../../utils/dialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -135,7 +135,7 @@ const BookingRequestDetailsScreen = () => {
 
     expiryAlertShown.current = true;
 
-    Alert.alert(
+    showDialog(
       'Request Expired',
       'The response deadline for this booking has passed.',
       [
@@ -193,9 +193,9 @@ const BookingRequestDetailsScreen = () => {
     }
     const prompt = offPeak ? 'The deposit has already been taken.'
       : 'The customer will be asked to pay the deposit.';
-    Alert.alert(reject ? 'Reject booking?' : 'Accept booking?', reject ? reason.trim() : prompt, [
+    showDialog(reject ? 'Reject booking?' : 'Accept booking?', reject ? reason.trim() : prompt, [
       { text: 'Back', style: 'cancel' },
-      { text: reject ? 'Reject' : 'Accept', onPress: () =>
+      { text: reject ? 'Reject' : 'Accept', style: reject ? 'destructive' : 'default', onPress: () =>
         run(action, { status: booking.status, reason }, result => {
           toast.success(reject ? 'Booking declined.' : 'Booking accepted successfully!');
           navigation.goBack();

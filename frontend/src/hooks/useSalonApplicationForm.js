@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler } from 'react-native';
+import { BackHandler } from 'react-native';
+import { showDialog } from '../utils/dialog';
 import * as ImagePicker from 'expo-image-picker';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
@@ -185,7 +186,7 @@ export default function useSalonApplicationForm() {
       if (stillHere(at) && !error?.stale) setBanner(error?.unconfirmed ? 'The earlier salon still could not be confirmed. Try again.' : applicationMessage(error));
     }
   };
-  const startNew = () => Alert.alert('Start a new salon?', 'If the earlier salon was actually saved, this could create a second one. You can check it first.', [
+  const startNew = () => showDialog('Start a new salon?', 'If the earlier salon was actually saved, this could create a second one. You can check it first.', [
     { text: 'Check it first', style: 'cancel', onPress: checkEarlier },
     { text: 'Start new', style: 'destructive', onPress: () => { attempt.current.discardId = useSalonApplicationStore.getState().recovery?.id || null; setChoice(false); setBanner('Tap Continue to start this as a new salon.'); } },
   ]);
@@ -195,7 +196,7 @@ export default function useSalonApplicationForm() {
   const saveAndExit = async () => {
     if (!app && !dirty) return goBackNow();
     if (await persist()) { toast.success('Changes saved successfully.'); goBackNow(); }
-    else Alert.alert('Not saved', 'Your changes could not be saved. Stay here and retry, or leave without saving.', [
+    else showDialog('Not saved', 'Your changes could not be saved. Stay here and retry, or leave without saving.', [
       { text: 'Stay', style: 'cancel' }, { text: 'Leave', style: 'destructive', onPress: goBackNow },
     ]);
   };
@@ -204,7 +205,7 @@ export default function useSalonApplicationForm() {
   useEffect(() => navigation.addListener('beforeRemove', event => {
     if (leaving.current || !dirty || !editable) return;
     event.preventDefault();
-    Alert.alert('Discard changes?', 'You have edits that are not saved.', [
+    showDialog('Discard changes?', 'You have edits that are not saved.', [
       { text: 'Keep editing', style: 'cancel' },
       { text: 'Discard', style: 'destructive', onPress: () => { leaving.current = true; navigation.dispatch(event.data.action); } },
     ]);
@@ -333,7 +334,7 @@ export default function useSalonApplicationForm() {
   const confirmRemove = (assetId, label, extra = '') => {
     const at = account;
     const appId = formApp.current;
-    Alert.alert('Remove ' + label + '?', extra || 'This cannot be undone.', [
+    showDialog('Remove ' + label + '?', extra || 'This cannot be undone.', [
     { text: 'Keep it', style: 'cancel' },
     { text: 'Remove', style: 'destructive', onPress: async () => {
       if (!appId || !sameApp(at, appId)) return;   // the owner or application changed while the dialog was open

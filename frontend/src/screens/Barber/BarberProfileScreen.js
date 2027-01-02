@@ -5,9 +5,9 @@ import {
   ScrollView,
   Pressable,
   StatusBar,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
+import { showDialog } from '../../utils/dialog';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -78,7 +78,7 @@ export default function BarberProfileScreen({ navigation }) {
   const [deleting, setDeleting] = useState(false);
 
   const handleLogout = () => {
-    Alert.alert('Log Out', 'Are you sure you want to log out?', [
+    showDialog('Log Out', 'Are you sure you want to log out?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Log Out',

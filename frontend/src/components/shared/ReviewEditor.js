@@ -1,9 +1,10 @@
 import { ui, touch } from '../../theme/luxury';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable,
+  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { showDialog } from '../../utils/dialog';
 import { Ionicons } from '@expo/vector-icons';
 import Colors from '../../constants/Colors';
 import useAuthStore from '../../store/useAuthStore';
@@ -46,9 +47,9 @@ export default function ReviewEditor({ account, booking, review, close, refresh,
       dismiss();
       leave();
     };
-    if (lock.current) Alert.alert(...STILL_SAVING);
+    if (lock.current) showDialog(...STILL_SAVING);
     else if (!written) go();
-    else Alert.alert('Your review is not saved', 'Opening the notification closes it and discards what you wrote.', [
+    else showDialog('Your review is not saved', 'Opening the notification closes it and discards what you wrote.', [
       { text: 'Keep editing', style: 'cancel' },
       { text: 'Discard and open', style: 'destructive', onPress: go },
     ]);

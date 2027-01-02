@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, BackHandler, FlatList, Keyboard, Linking, Pressable, ScrollView, StatusBar, Text, View,
+  ActivityIndicator, BackHandler, FlatList, Keyboard, Linking, Pressable, ScrollView, StatusBar, Text, View,
 } from 'react-native';
+import { showDialog } from '../../../utils/dialog';
 import { Ionicons } from '@expo/vector-icons';
 import * as MapLibreGL from '@maplibre/maplibre-react-native';
 import { useIsFocused } from '@react-navigation/native';
@@ -131,7 +132,7 @@ const ExploreScreen = ({ navigation }) => {
       setUserLocation(position);
       cameraRef.current?.easeTo({ center: position, zoom: 14, padding: padding(stops[currentStop]), duration: duration(motion.locate) });
     } else if (reason === 'denied') {
-      Alert.alert('Location is off', 'Allow location for Trimly in your phone settings to see where you are.', [
+      showDialog('Location is off', 'Allow location for Trimly in your phone settings to see where you are.', [
         { text: 'Not now', style: 'cancel' },
         { text: 'Open settings', onPress: () => Linking.openSettings().catch(() => {}) },
       ]);

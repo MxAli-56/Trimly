@@ -12,6 +12,7 @@ import {
 import {
   AUTO_NO_SHOW_AFTER_MINUTES,
   EARLY_START_MINUTES,
+  MIN_SERVICE_MINUTES,
   NO_SHOW_GRACE_MINUTES,
 } from "../../config/bookingRules.js";
 import { karachiDateString, karachiMinutes } from "../../utils/karachiTime.js";
@@ -134,6 +135,15 @@ const finishService = async (barberUserId, bookingId, { customerPaid } = {}) => 
   } else {
     if (booking.statusId.name !== "IN_PROGRESS") {
       throw new Error("INVALID_STATE"); // Pehle start karna zaroori hai
+    }
+    // Visits without a recorded start time are not held back.
+    const allowedAt = booking.actualStartTime
+      ? booking.actualStartTime.getTime() + MIN_SERVICE_MINUTES * 60 * 1000
+      : 0;
+    if (Date.now() < allowedAt) {
+      const error = new Error("SERVICE_TOO_SHORT");
+      error.details = { allowedAt: new Date(allowedAt).toISOString() };
+      throw error;
     }
     if (typeof customerPaid !== "boolean") {
       throw new Error("PAYMENT_CONFIRMATION_REQUIRED");

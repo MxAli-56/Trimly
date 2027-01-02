@@ -1,7 +1,8 @@
 import { Sheet, useStaffStyle } from './StaffUI';
 import { ui, touch } from '../../../theme/luxury';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { showDialog } from '../../../utils/dialog';
 import { Ionicons } from '@expo/vector-icons';
 import staff, { staffDate } from '../../../services/ownerStaffService';
 import { useStaffRead, useStaffScope } from './useOwnerStaff';
@@ -89,7 +90,7 @@ const OwnerBarberBookingsScreen = ({ navigation, route }) => {
   const blocked = leave && (loading || data?.length > 0);
   const remind = () => {
     setStatus('ALL');
-    Alert.alert('Bookings need a barber', 'Reassign or cancel the affected bookings before leaving.',
+    showDialog('Bookings need a barber', 'Reassign or cancel the affected bookings before leaving.',
       [{ text: 'Refresh', onPress: reload }, { text: 'Stay' }]);
   };
   usePreventRemove(!!blocked, shown ? close : remind);

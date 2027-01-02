@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Alert } from 'react-native';
+import { showDialog } from '../utils/dialog';
 import { STILL_SAVING, holdEdits } from '../utils/unsavedEdits';
 
 // An owner form that belongs to one salon. A feedback alert can switch the salon, so the form is asked first:
@@ -14,9 +14,9 @@ export default function useSalonForm({ open = true, dirty = false, busy = false,
       latest.current.close?.();
       leave();
     };
-    if (busy) Alert.alert(...STILL_SAVING);
+    if (busy) showDialog(...STILL_SAVING);
     else if (!dirty) go();
-    else Alert.alert('Your changes are not saved', 'Opening the notification closes this form and discards what you entered.', [
+    else showDialog('Your changes are not saved', 'Opening the notification closes this form and discards what you entered.', [
       { text: 'Keep editing', style: 'cancel' },
       { text: 'Discard and open', style: 'destructive', onPress: go },
     ]);

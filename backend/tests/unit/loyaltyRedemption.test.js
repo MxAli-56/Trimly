@@ -24,7 +24,8 @@ import { getBookingQuote } from "../../services/booking/bookingQuoteService.js";
 import { acceptBooking, rejectBooking, payDeposit } from "../../services/booking/bookingActionService.js";
 import { cancelBooking } from "../../services/booking/cancelBookingService.js";
 import { barberRescheduleRequest, customerRespondToReschedule } from "../../services/booking/barberRescheduleService.js";
-import { startService, completeService } from "../../services/barber/barberOperationService.js";
+import { startService as start, completeService } from "../../services/barber/barberOperationService.js";
+import { MIN_SERVICE_MINUTES } from "../../config/bookingRules.js";
 import { ownerCancelBooking } from "../../services/owner/ownerSubstituteService.js";
 import { getMyBookings } from "../../services/booking/getBookingService.js";
 import {
@@ -33,6 +34,16 @@ import {
   redeemPointsForBooking,
   restoreRedeemedPoints,
 } from "../../services/customer/loyaltyService.js";
+
+// Starts a service and dates the start back, so it can be completed at once.
+const startService = async (barberUserId, bookingId, present) => {
+  const result = await start(barberUserId, bookingId, present);
+  await Booking.updateOne(
+    { _id: bookingId },
+    { actualStartTime: new Date(Date.now() - MIN_SERVICE_MINUTES * 60 * 1000) },
+  );
+  return result;
+};
 
 const DAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 const id = () => new mongoose.Types.ObjectId();

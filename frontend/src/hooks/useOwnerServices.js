@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { showDialog } from '../utils/dialog';
 
 import useAuthStore from '../store/useAuthStore';
 import ownerService from '../services/ownerService';
@@ -189,7 +189,7 @@ export default function useOwnerServices({ account, salonId }) {
       const reloaded = await fetchServices();
       if (!current()) return;
       if (!reloaded) {
-        Alert.alert('Change saved', 'Refresh the list to see your change. Do not submit it again.');
+        showDialog('Change saved', 'Refresh the list to see your change. Do not submit it again.');
       } else if (isEdit) {
         toast.success('Changes saved successfully.');
       } else {
@@ -202,7 +202,7 @@ export default function useOwnerServices({ account, salonId }) {
         // A lost response can follow a successful write. Never repeat it automatically.
         if (isEdit) closePriceEditor();
         else closeModal();
-        Alert.alert('Check your menu', 'We could not confirm the change. Check the service and its history before trying again.');
+        showDialog('Check your menu', 'We could not confirm the change. Check the service and its history before trying again.');
         await fetchServices();
       } else if (isEdit) {
         setEditPriceError(messageOf(error, 'Unable to update the service price.'));

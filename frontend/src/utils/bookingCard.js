@@ -65,7 +65,7 @@ export function bookingCard(booking, activeTab, outcome) {
   return {
     salon, barberName, barberPhoto: barber.profilePhoto || barber.userId?.profilePhoto, bookingId, bookingDate, services, status, isExpired,
     saved, action, canRefreshStatus,
-    canMessage: upcoming && status === 'CONFIRMED',
+    canMessage: upcoming && (status === 'CONFIRMED' || status === 'IN_PROGRESS'),
     awaitingReschedule: upcoming && status === 'PENDING_CUSTOMER_RESCHEDULE',
     canCancel: upcoming && cancellableStatus(status),
     canPay: upcoming && paymentOpen(booking),

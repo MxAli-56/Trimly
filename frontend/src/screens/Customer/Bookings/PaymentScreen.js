@@ -5,7 +5,7 @@ import SummaryRow from '../../../components/Customer/booking/SummaryRow';
 import { bookingCard } from '../../../utils/bookingCard';
 import formatDuration from '../../../utils/formatDuration';
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Alert, KeyboardAvoidingView, StatusBar } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, KeyboardAvoidingView, StatusBar } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -108,11 +108,8 @@ const PaymentScreen = () => {
     } catch (error) {
       if (current()) {
         setUncertain(true);
-        Alert.alert('Check payment status', actionError(error) + ' Check My Bookings before paying again.', [
-          { text: 'My Bookings', onPress: () => {
-            if (current()) navigation.navigate('Customer', { screen: 'CustomerTabs', params: { screen: 'Bookings' } });
-          } },
-        ]);
+        toast.error(actionError(error) + ' Check My Bookings before paying again.', 6000);
+        navigation.navigate('Customer', { screen: 'CustomerTabs', params: { screen: 'Bookings' } });
       }
     } finally {
       setPaying(false);

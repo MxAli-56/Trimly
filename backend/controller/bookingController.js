@@ -13,6 +13,7 @@ import * as bookingActionService from "../services/booking/bookingActionService.
 import * as offPeakBookingService from "../services/booking/offPeakBookingService.js";
 import * as barberRescheduleService from "../services/booking/barberRescheduleService.js";
 import * as barberOperationService from "../services/barber/barberOperationService.js";
+import { MIN_SERVICE_MINUTES } from "../config/bookingRules.js";
 import * as queueService from "../services/booking/queueService.js";
 
 import {
@@ -669,6 +670,14 @@ export const completeBarberBooking = async (req, res) => {
         success: false,
         message: "Booking must be IN_PROGRESS before completing",
       });
+    if (error.message === "SERVICE_TOO_SHORT")
+      return operationFailure(
+        res,
+        409,
+        error.message,
+        `A service can be completed ${MIN_SERVICE_MINUTES} minutes after it is started`,
+        error.details,
+      );
     if (error.message === "PAYMENT_CONFIRMATION_REQUIRED")
       return operationFailure(
         res,

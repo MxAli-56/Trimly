@@ -75,6 +75,9 @@ export const calculateDeposit = (totalAmount) =>
 // who arrives early.
 export const EARLY_START_MINUTES = 10;
 
+// A started service cannot be marked completed before this much time has passed.
+export const MIN_SERVICE_MINUTES = 5;
+
 // A barber may mark a customer as a no-show this long after the start time.
 export const NO_SHOW_GRACE_MINUTES = 10;
 

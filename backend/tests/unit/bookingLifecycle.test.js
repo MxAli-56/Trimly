@@ -30,16 +30,27 @@ import {
   expireReschedules,
 } from "../../services/booking/barberRescheduleService.js";
 import {
-  startService,
+  startService as start,
   completeService,
   markNoShow,
 } from "../../services/barber/barberOperationService.js";
+import { MIN_SERVICE_MINUTES } from "../../config/bookingRules.js";
 import {
   substituteBarberBooking,
   ownerCancelBooking,
 } from "../../services/owner/ownerSubstituteService.js";
 import { processUnassignedBookings } from "../../services/booking/unassignedBookingService.js";
 import { calculateCustomerRiskScore } from "../../services/customer/riskStoreService.js";
+
+// Starts a service and dates the start back, so it can be completed at once.
+const startService = async (barberUserId, bookingId, present) => {
+  const result = await start(barberUserId, bookingId, present);
+  await Booking.updateOne(
+    { _id: bookingId },
+    { actualStartTime: new Date(Date.now() - MIN_SERVICE_MINUTES * 60 * 1000) },
+  );
+  return result;
+};
 
 const DAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 const id = () => new mongoose.Types.ObjectId();

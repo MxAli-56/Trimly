@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { currentToast, subscribeToast } from '../../utils/toast';
 import useMotionEnabled from '../../hooks/useMotionEnabled';
 import Colors from '../../constants/Colors';
+import DialogHost from './DialogHost';
 
 const KINDS = {
   success: { icon: 'checkmark-circle', color: Colors.success },
@@ -13,7 +14,8 @@ const KINDS = {
   info: { icon: 'information-circle', color: Colors.accent },
 };
 
-// An open Modal covers the app, so it mounts its own host. Only the newest one draws.
+// An open Modal covers the app, so it mounts its own host. Only the newest one draws
+// the toast and the dialog.
 let hosts = [];
 const hostListeners = new Set();
 const subscribeHosts = listener => {
@@ -63,7 +65,7 @@ export default function ToastHost() {
   }, [id]);
   const top = useSyncExternalStore(subscribeHosts, topHost);
   const toast = useSyncExternalStore(subscribeToast, currentToast);
-  return top === id ? <Toast toast={toast} /> : null;
+  return top === id ? <><Toast toast={toast} /><DialogHost /></> : null;
 }
 
 const styles = StyleSheet.create({
